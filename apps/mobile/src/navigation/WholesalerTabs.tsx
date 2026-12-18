@@ -6,6 +6,7 @@ import {
   useState,
   type ReactElement,
 } from 'react';
+import { BackHandler } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
   createNativeStackNavigator,
@@ -22,7 +23,9 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 
 import { MoreMenu } from './MoreMenu';
 import { OrgShell } from './OrgShell';
-import { TabMark, tabScreenOptions } from './tab-options';
+import { useSignedInUser } from './session';
+import { TabIcon, tabScreenOptions, tabTone } from './tab-options';
+import { loadAllowedFeatures } from '../services/feature-api';
 import { loadWholesalerShell } from '../services/mobile-directory';
 import { CatalogListScreen } from '../screens/wholesaler/CatalogListScreen';
 import { DashboardHomeScreen } from '../screens/wholesaler/DashboardHomeScreen';
@@ -30,6 +33,24 @@ import { OrderDetailScreen } from '../screens/wholesaler/OrderDetailScreen';
 import { OrdersScreen } from '../screens/wholesaler/OrdersScreen';
 import { ActivityScreen } from '../screens/wholesaler/ActivityScreen';
 import { RetailersScreen } from '../screens/wholesaler/RetailersScreen';
+import { CustomerListScreen } from '../screens/retailer/CustomerListScreen';
+import { CustomerProfileScreen } from '../screens/retailer/CustomerProfileScreen';
+import { SaleRecordScreen } from '../screens/shop/SaleRecordScreen';
+import { InventoryBatchScreen } from '../screens/retailer/InventoryBatchScreen';
+import { POSScreen } from '../screens/retailer/POSScreen';
+import { ShopLabOrdersScreen } from '../screens/retailer/ShopLabOrdersScreen';
+import { ShopLabServicesScreen } from '../screens/retailer/ShopLabServicesScreen';
+import { ReceiptScreen } from '../screens/retailer/ReceiptScreen';
+import {
+  BillPadScreen,
+  LedgerScreen,
+  ListingScreen,
+  PriceControlScreen,
+  SalesReportScreen,
+  SalesScreen,
+  StockScreen,
+  TeamScreen,
+} from '../screens/shop/ShopFeatureScreens';
 import { AlertsScreen } from '../screens/shared/AlertsScreen';
 import { SettingsScreen } from '../screens/shared/SettingsScreen';
 import { colors } from '../theme/colors';
@@ -44,6 +65,22 @@ export type WholesalerMoreParamList = {
   Alerts: undefined;
   Reports: undefined;
   Settings: undefined;
+  POS: { draftId?: string };
+  Receipt: { invoiceId?: string; localId?: string; localRef?: string };
+  Sales: undefined;
+  SalesReports: undefined;
+  LabOrders: undefined;
+  LabServices: undefined;
+  Sale: { invoiceId: string };
+  Ledger: undefined;
+  Stock: undefined;
+  Batch: { batchId: string };
+  Customers: undefined;
+  Customer: { customerId: string };
+  BillPad: undefined;
+  Price: undefined;
+  Listing: undefined;
+  Team: undefined;
 };
 
 export type WholesalerTabParamList = {
@@ -59,6 +96,10 @@ const Tabs = createBottomTabNavigator<WholesalerTabParamList>();
 const Orders = createNativeStackNavigator<OrdersStackParamList>();
 const More = createNativeStackNavigator<WholesalerMoreParamList>();
 const stackOptions = { headerShown: false } as const;
+
+function freshDraftId(): string {
+  return `${Date.now()}`;
+}
 
 export function WholesalerTabs(): ReactElement {
   const [pending, setPending] = useState(0);
@@ -79,7 +120,10 @@ export function WholesalerTabs(): ReactElement {
           <Tabs.Screen
             name="Dashboard"
             component={DashboardRoute}
-            options={{ tabBarIcon: ({ color }) => <TabMark color={color} label="Dashboard" /> }}
+            options={{
+              tabBarActiveTintColor: tabTone('dashboard').solid,
+              tabBarIcon: ({ focused }) => <TabIcon focused={focused} name="dashboard" />,
+            }}
           />
           <Tabs.Screen
             name="Orders"
@@ -87,23 +131,43 @@ export function WholesalerTabs(): ReactElement {
             options={{
               tabBarBadge: pending > 0 ? pending : undefined,
               tabBarBadgeStyle: { backgroundColor: colors.blue, color: colors.white, fontSize: 12 },
-              tabBarIcon: ({ color }) => <TabMark color={color} label="Orders" />,
+              tabBarActiveTintColor: tabTone('orders').solid,
+              tabBarIcon: ({ focused }) => <TabIcon focused={focused} name="orders" />,
             }}
           />
           <Tabs.Screen
             name="Catalog"
             component={CatalogListScreen}
-            options={{ tabBarIcon: ({ color }) => <TabMark color={color} label="Catalog" /> }}
+            options={{
+              tabBarActiveTintColor: tabTone('catalog').solid,
+              tabBarIcon: ({ focused }) => <TabIcon focused={focused} name="catalog" />,
+            }}
           />
           <Tabs.Screen
             name="Retailers"
             component={RetailersScreen}
-            options={{ tabBarIcon: ({ color }) => <TabMark color={color} label="Retailers" /> }}
+            options={{
+              tabBarActiveTintColor: tabTone('retailers').solid,
+              tabBarIcon: ({ focused }) => <TabIcon focused={focused} name="retailers" />,
+            }}
           />
           <Tabs.Screen
             name="More"
             component={MoreStack}
-            options={{ tabBarIcon: ({ color }) => <TabMark color={color} label="More" /> }}
+            listeners={({ navigation }) => ({
+              tabPress: (event) => {
+                const route = navigation.getState().routes.find((item) => item.name === 'More');
+                const index = route?.state && 'index' in route.state ? (route.state.index ?? 0) : 0;
+                if (index > 0) {
+                  event.preventDefault();
+                  navigation.navigate('More', { screen: 'Menu' });
+                }
+              },
+            })}
+            options={{
+              tabBarActiveTintColor: tabTone('more').solid,
+              tabBarIcon: ({ focused }) => <TabIcon focused={focused} name="more" />,
+            }}
           />
         </Tabs.Navigator>
       </OrgShell>
@@ -117,6 +181,10 @@ function DashboardRoute(): ReactElement {
     <DashboardHomeScreen
       onOpenOrder={(orderId) =>
         navigation.navigate('Orders', { screen: 'Detail', params: { orderId } })
+      }
+      onNewOrder={() => navigation.navigate('Orders', { screen: 'Inbox' })}
+      onNewSale={() =>
+        navigation.navigate('More', { screen: 'POS', params: { draftId: freshDraftId() } })
       }
     />
   );
@@ -155,6 +223,22 @@ function MoreStack(): ReactElement {
       <More.Screen name="Alerts" component={AlertsRoute} />
       <More.Screen name="Reports" component={ActivityScreen} />
       <More.Screen name="Settings" component={SettingsScreen} />
+      <More.Screen name="POS" component={PosRoute} />
+      <More.Screen name="Receipt" component={ReceiptRoute} />
+      <More.Screen name="Sales" component={SalesRoute} />
+      <More.Screen name="LabOrders" component={LabOrdersRoute} />
+      <More.Screen name="LabServices" component={LabServicesRoute} />
+      <More.Screen name="SalesReports" component={SalesReportsRoute} />
+      <More.Screen name="Sale" component={SaleRoute} />
+      <More.Screen name="Ledger" component={LedgerRoute} />
+      <More.Screen name="Stock" component={StockRoute} />
+      <More.Screen name="Batch" component={StockBatchRoute} />
+      <More.Screen name="Customers" component={CustomersRoute} />
+      <More.Screen name="Customer" component={CustomerRoute} />
+      <More.Screen name="BillPad" component={BillPadRoute} />
+      <More.Screen name="Price" component={PriceRoute} />
+      <More.Screen name="Listing" component={ListingRoute} />
+      <More.Screen name="Team" component={TeamRoute} />
     </More.Navigator>
   );
 }
@@ -178,13 +262,311 @@ function AlertsRoute(): ReactElement {
 
 function MoreMenuRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  const user = useSignedInUser();
+  const [allowed, setAllowed] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    void loadAllowedFeatures()
+      .then((features) => setAllowed(new Set(features)))
+      .catch(() => setAllowed(null));
+  }, []);
+  const show = (feature: string): boolean => allowed === null || allowed.has(feature);
+  const items = [
+    show('notifications')
+      ? {
+          section: 'Overview',
+          icon: 'alerts' as const,
+          label: 'Alerts',
+          onPress: () => navigation.navigate('Alerts'),
+        }
+      : null,
+    show('billing')
+      ? {
+          section: 'Shop',
+          icon: 'billing' as const,
+          label: 'POS billing',
+          onPress: () => navigation.navigate('POS', { draftId: freshDraftId() }),
+        }
+      : null,
+    show('billing')
+      ? {
+          section: 'Shop',
+          icon: 'laboratories' as const,
+          label: 'Orders in Lab',
+          onPress: () => navigation.navigate('LabOrders'),
+        }
+      : null,
+    show('billing')
+      ? {
+          section: 'Shop',
+          icon: 'services' as const,
+          label: 'Lab services',
+          onPress: () => navigation.navigate('LabServices'),
+        }
+      : null,
+    show('sales')
+      ? {
+          section: 'Shop',
+          icon: 'sales' as const,
+          label: 'Sales',
+          onPress: () => navigation.navigate('Sales'),
+        }
+      : null,
+    show('sales')
+      ? {
+          section: 'Shop',
+          icon: 'reports' as const,
+          label: 'Sales reports',
+          onPress: () => navigation.navigate('SalesReports'),
+        }
+      : null,
+    show('ledger')
+      ? {
+          section: 'Shop',
+          icon: 'ledger' as const,
+          label: 'Ledger',
+          onPress: () => navigation.navigate('Ledger'),
+        }
+      : null,
+    show('inventory')
+      ? {
+          section: 'Shop',
+          icon: 'inventory' as const,
+          label: 'Shop stock',
+          onPress: () => navigation.navigate('Stock'),
+        }
+      : null,
+    show('customers')
+      ? {
+          section: 'Shop',
+          icon: 'customers' as const,
+          label: 'Customers',
+          onPress: () => navigation.navigate('Customers'),
+        }
+      : null,
+    show('billPad')
+      ? {
+          section: 'Shop',
+          icon: 'billPad' as const,
+          label: 'Bill pad',
+          onPress: () => navigation.navigate('BillPad'),
+        }
+      : null,
+    show('priceControl')
+      ? {
+          section: 'Catalog',
+          icon: 'price' as const,
+          label: 'Price control',
+          onPress: () => navigation.navigate('Price'),
+        }
+      : null,
+    show('reports')
+      ? {
+          section: 'Insights',
+          icon: 'reports' as const,
+          label: 'Order activity',
+          onPress: () => navigation.navigate('Reports'),
+        }
+      : null,
+    {
+      section: 'Insights',
+      icon: 'profile' as const,
+      label: 'Listing profile',
+      onPress: () => navigation.navigate('Listing'),
+    },
+    user.role === 'ADMIN'
+      ? {
+          section: 'Account',
+          icon: 'team' as const,
+          label: 'Team',
+          onPress: () => navigation.navigate('Team'),
+        }
+      : null,
+    {
+      section: 'Account',
+      icon: 'settings' as const,
+      label: 'Settings',
+      onPress: () => navigation.navigate('Settings'),
+    },
+  ].filter((item): item is NonNullable<typeof item> => item !== null);
+  return <MoreMenu items={items} />;
+}
+
+function back(navigation: NativeStackNavigationProp<WholesalerMoreParamList>): () => void {
+  return () => navigation.goBack();
+}
+
+function PosRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList, 'POS'>>();
+  const route = useRoute<RouteProp<WholesalerMoreParamList, 'POS'>>();
+  const leaveBill = useCallback((): void => {
+    navigation.goBack();
+    navigation.setParams({ draftId: freshDraftId() });
+  }, [navigation]);
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        leaveBill();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [leaveBill]),
+  );
   return (
-    <MoreMenu
-      items={[
-        { label: 'Alerts', onPress: () => navigation.navigate('Alerts') },
-        { label: 'Order activity', onPress: () => navigation.navigate('Reports') },
-        { label: 'Settings', onPress: () => navigation.navigate('Settings') },
-      ]}
+    <POSScreen
+      key={route.params?.draftId ?? 'bill'}
+      onBack={leaveBill}
+      onReceipt={(target) => navigation.navigate('Receipt', target)}
     />
   );
+}
+
+function ReceiptRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList, 'Receipt'>>();
+  const tabs = navigation.getParent<BottomTabNavigationProp<WholesalerTabParamList>>();
+  const route = useRoute<RouteProp<WholesalerMoreParamList, 'Receipt'>>();
+  const goHome = useCallback((): void => {
+    tabs?.navigate('Dashboard');
+    navigation.reset({ index: 0, routes: [{ name: 'Menu' }] });
+  }, [navigation, tabs]);
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        goHome();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [goHome]),
+  );
+  return (
+    <ReceiptScreen
+      invoiceId={route.params.invoiceId}
+      localId={route.params.localId}
+      localRef={route.params.localRef}
+      onBack={goHome}
+      onNewInvoice={() => navigation.navigate('POS', { draftId: freshDraftId() })}
+    />
+  );
+}
+
+function SalesReportsRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <SalesReportScreen title="Sales reports" onBack={back(navigation)} />;
+}
+
+function LabServicesRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  const user = useSignedInUser();
+  return <ShopLabServicesScreen canEdit={user.role === 'ADMIN'} onBack={back(navigation)} />;
+}
+
+function LabOrdersRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  const user = useSignedInUser();
+  return (
+    <ShopLabOrdersScreen
+      canEdit={user.role === 'ADMIN'}
+      onBack={back(navigation)}
+      onEdit={(invoiceId) => navigation.navigate('Sale', { invoiceId })}
+    />
+  );
+}
+
+function SalesRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  const user = useSignedInUser();
+  return (
+    <SalesScreen
+      canEdit={user.role === 'ADMIN'}
+      onBack={back(navigation)}
+      onOpenInvoice={(invoiceId) => navigation.navigate('Sale', { invoiceId })}
+    />
+  );
+}
+
+function SaleRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList, 'Sale'>>();
+  const route = useRoute<RouteProp<WholesalerMoreParamList, 'Sale'>>();
+  const user = useSignedInUser();
+  return (
+    <SaleRecordScreen
+      canEdit={user.role === 'ADMIN'}
+      invoiceId={route.params.invoiceId}
+      onBack={back(navigation)}
+      onChanged={() => undefined}
+    />
+  );
+}
+
+function LedgerRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <LedgerScreen onBack={back(navigation)} />;
+}
+
+function StockRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return (
+    <StockScreen
+      onBack={back(navigation)}
+      onOpen={(batchId) => navigation.navigate('Batch', { batchId })}
+    />
+  );
+}
+
+function StockBatchRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList, 'Batch'>>();
+  const route = useRoute<RouteProp<WholesalerMoreParamList, 'Batch'>>();
+  const user = useSignedInUser();
+  return (
+    <InventoryBatchScreen
+      batchId={route.params.batchId}
+      isOwner={user.role === 'ADMIN'}
+      onBack={back(navigation)}
+    />
+  );
+}
+
+function CustomersRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return (
+    <CustomerListScreen
+      onBack={back(navigation)}
+      onOpen={(customerId) => navigation.navigate('Customer', { customerId })}
+      onNewInvoice={() => navigation.navigate('POS', { draftId: freshDraftId() })}
+    />
+  );
+}
+
+function CustomerRoute(): ReactElement {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<WholesalerMoreParamList, 'Customer'>>();
+  const route = useRoute<RouteProp<WholesalerMoreParamList, 'Customer'>>();
+  const user = useSignedInUser();
+  return (
+    <CustomerProfileScreen
+      customerId={route.params.customerId}
+      isOwner={user.role === 'ADMIN'}
+      onBack={back(navigation)}
+      onNewInvoice={() => navigation.navigate('POS', { draftId: freshDraftId() })}
+    />
+  );
+}
+
+function BillPadRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <BillPadScreen onBack={back(navigation)} />;
+}
+
+function PriceRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <PriceControlScreen onBack={back(navigation)} />;
+}
+
+function ListingRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <ListingScreen onBack={back(navigation)} />;
+}
+
+function TeamRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <TeamScreen kind="wholesaler" onBack={back(navigation)} />;
 }

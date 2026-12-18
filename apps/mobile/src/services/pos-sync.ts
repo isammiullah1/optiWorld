@@ -1,7 +1,10 @@
 import NetInfo from '@react-native-community/netinfo';
 import type { Database } from '@nozbe/watermelondb';
 import {
+  CustomerListItemSchema,
+  InventoryBatchSchema,
   LabPrescriptionSchema,
+  PageMetaSchema,
   SyncPullResponseSchema,
   SyncPushResponseSchema,
   applyPull,
@@ -21,6 +24,9 @@ import {
   type LabPrescription,
   type PosInvoice,
 } from '@optiworld/shared';
+import { z } from 'zod';
+
+import { shopApi } from './shop-scope';
 
 import {
   LocalCustomer,
@@ -94,13 +100,24 @@ export async function readLocalCatalog(): Promise<{
 
 export async function readLocalReceipt(localId: string): Promise<{
   customerName: string;
+  customerPhone: string | null;
   status: 'PAID' | 'CREDIT';
+  paymentType: 'CASH' | 'CREDIT';
   subtotal: string;
   discount: string;
   deliveryCharge: string | null;
   deliveryAddress: string | null;
   total: string;
-  items: { id: string; productName: string; quantity: number; lineTotal: string }[];
+  items: {
+    id: string;
+    productName: string;
+    priceCode: string;
+    quantity: number;
+    unitPrice: string;
+    lineTotal: string;
+    prescription: PosInvoice['items'][number]['prescription'] | null;
+    prescriptions: PosInvoice['items'][number]['prescriptions'];
+  }[];
 } | null> {
   const snapshot = await readSnapshot(getPosDatabase());
   const invoice = snapshot.invoices.find((entry) => entry.localId === localId);
@@ -110,7 +127,9 @@ export async function readLocalReceipt(localId: string): Promise<{
   const customer = snapshot.customers.find((entry) => entry.id === invoice.customerId);
   return {
     customerName: customer?.name ?? 'Customer',
+    customerPhone: customer?.phone ?? null,
     status: invoice.status,
+    paymentType: invoice.paymentType === 'CREDIT' ? 'CREDIT' : 'CASH',
     subtotal: centsToMoney(
       moneyToCents(invoice.total) +
         moneyToCents(invoice.discount) -
@@ -123,19 +142,34 @@ export async function readLocalReceipt(localId: string): Promise<{
     items: invoice.items.map((item) => ({
       id: item.localItemId,
       productName: item.productName,
+      priceCode: item.priceCode,
       quantity: item.quantity,
+      unitPrice: item.unitPrice,
       lineTotal: centsToMoney(moneyToCents(item.unitPrice) * item.quantity),
+      prescription: item.prescription ?? null,
+      prescriptions: item.prescriptions,
     })),
   };
 }
 
 export async function recordCartSale(input: {
   customerId: string;
-  items: ReadonlyArray<{ inventoryBatchId: string; quantity: number; unitPrice: string }>;
+  items: ReadonlyArray<{
+    inventoryBatchId: string;
+    quantity: number;
+    unitPrice: string;
+    prescription?: PosInvoice['items'][number]['prescription'];
+    prescriptions?: PosInvoice['items'][number]['prescriptions'];
+  }>;
   discount: string;
   status: InvoiceStatus;
   localId: string;
   labJob?: LabPrescription;
+  deliveryAddress?: string;
+  deliveryCharge?: string;
+  billLabOrgId?: string;
+  assignAllToLab?: boolean;
+  sendPrescriptionToLab?: boolean;
 }): Promise<PosInvoice> {
   const database = getPosDatabase();
   const snapshot = await readSnapshot(database);
@@ -149,6 +183,11 @@ export async function recordCartSale(input: {
     now: new Date(),
     localId: input.localId,
     ...(input.labJob ? { labJob: input.labJob } : {}),
+    ...(input.deliveryAddress ? { deliveryAddress: input.deliveryAddress } : {}),
+    ...(input.deliveryCharge ? { deliveryCharge: input.deliveryCharge } : {}),
+    ...(input.billLabOrgId ? { billLabOrgId: input.billLabOrgId } : {}),
+    ...(input.assignAllToLab ? { assignAllToLab: true } : {}),
+    ...(input.sendPrescriptionToLab ? { sendPrescriptionToLab: true } : {}),
   });
   if (!created.ok) {
     throw new Error(created.message);
@@ -164,6 +203,28 @@ export async function recordCartSale(input: {
 export async function syncPos(): Promise<void> {
   await syncPendingInvoices();
   await pullLatestData();
+}
+
+export async function syncShopData(
+  orgType: 'RETAILER' | 'WHOLESALER' | 'LABORATORY' | null,
+): Promise<void> {
+  if (orgType !== 'RETAILER' && orgType !== 'WHOLESALER') {
+    return;
+  }
+  if (orgType === 'RETAILER') {
+    try {
+      await syncPendingInvoices();
+    } catch {
+      // Unsent sales stay on the device. The catalog pull still runs.
+    }
+    try {
+      await pullLatestData();
+      return;
+    } catch {
+      // The shop lists below fill customers and stock when pull is unavailable.
+    }
+  }
+  await cacheShopLists();
 }
 
 export async function syncPendingInvoices(): Promise<void> {
@@ -417,6 +478,96 @@ function syncStatus(value: string): PosInvoice['syncStatus'] {
     return value;
   }
   return 'PENDING';
+}
+
+async function cacheShopLists(): Promise<void> {
+  const [customers, batches] = await Promise.all([fetchAllCustomers(), fetchAllInventory()]);
+  const database = getPosDatabase();
+  const snapshot = await readSnapshot(database);
+  const syncedAt = new Date().toISOString();
+  await writeSnapshot(database, {
+    ...snapshot,
+    customers: customers.map((customer) => ({
+      id: customer.id,
+      name: customer.name,
+      phone: customer.phone,
+      email: customer.email,
+      creditLimit: '0.00',
+      updatedAt: syncedAt,
+    })),
+    batches: batches.map((batch) => ({
+      id: batch.id,
+      priceCode: batch.priceCode,
+      prefix: batch.prefix,
+      productName: batch.productName,
+      category: batch.category,
+      prescriptionRequired: batch.prescriptionRequired,
+      salePrice: batch.salePrice,
+      stockQty: batch.stockQty,
+      lowStockThreshold: batch.lowStockThreshold,
+      updatedAt: syncedAt,
+    })),
+    lastSyncedAt: snapshot.lastSyncedAt ?? syncedAt,
+  });
+}
+
+async function fetchAllCustomers(): Promise<z.infer<typeof CustomerListItemSchema>[]> {
+  const rows: z.infer<typeof CustomerListItemSchema>[] = [];
+  let page = 1;
+  let total = Number.POSITIVE_INFINITY;
+  while (rows.length < total && page <= 50) {
+    const envelope = await readEnvelope(
+      `${shopApi('/customers')}?q=&dues=ALL&sort=NAME&page=${page}&limit=100`,
+    );
+    const batch = z.array(CustomerListItemSchema).parse(envelope.data);
+    total = envelope.meta.total;
+    rows.push(...batch);
+    if (batch.length === 0) {
+      break;
+    }
+    page += 1;
+  }
+  return rows;
+}
+
+async function fetchAllInventory(): Promise<z.infer<typeof InventoryBatchSchema>[]> {
+  const rows: z.infer<typeof InventoryBatchSchema>[] = [];
+  let page = 1;
+  let total = Number.POSITIVE_INFINITY;
+  while (rows.length < total && page <= 50) {
+    const envelope = await readEnvelope(
+      `${shopApi('/inventory')}?q=&sort=NAME&page=${page}&limit=100`,
+    );
+    const body = z.object({ rows: z.array(InventoryBatchSchema) }).parse(envelope.data);
+    total = envelope.meta.total;
+    rows.push(...body.rows);
+    if (body.rows.length === 0) {
+      break;
+    }
+    page += 1;
+  }
+  return rows;
+}
+
+async function readEnvelope(
+  path: string,
+): Promise<{ data: unknown; meta: z.infer<typeof PageMetaSchema> }> {
+  const token = await tokenForSync();
+  const response = await fetch(`${apiBaseUrl()}${path}`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  const payload: unknown = await response.json();
+  if (response.status === 401) {
+    await refreshAccessToken();
+    throw new Error('Sign in is required');
+  }
+  if (!response.ok || !isSuccess(payload)) {
+    throw new Error(readError(payload));
+  }
+  const meta = PageMetaSchema.parse(
+    typeof payload === 'object' && payload !== null && 'meta' in payload ? payload.meta : undefined,
+  );
+  return { data: payload.data, meta };
 }
 
 async function tokenForSync(): Promise<string> {

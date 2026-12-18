@@ -1,19 +1,24 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { TabIcon } from '../../navigation/tab-options';
 import { useConnectivityStore } from '../../store/connectivity.store';
 import { colors } from '../../theme/colors';
 
 type SyncStatusIconProps = {
+  focused?: boolean;
   pendingCount?: number;
 };
 
-export function SyncStatusIcon({ pendingCount }: SyncStatusIconProps): React.ReactElement {
+export function SyncStatusIcon({
+  focused = false,
+  pendingCount,
+}: SyncStatusIconProps): React.ReactElement {
   const stored = useConnectivityStore((state) => state.pendingSyncCount);
   const count = pendingCount ?? stored;
   return (
-    <View accessibilityLabel={`Bills, ${count} pending sync`} style={styles.wrap}>
-      <Text style={styles.glyph}>B</Text>
+    <View accessibilityLabel={`Billing, ${count} waiting to sync`} style={styles.wrap}>
+      <TabIcon focused={focused} name="billing" />
       {count > 0 ? (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{count > 99 ? '99+' : String(count)}</Text>
@@ -26,27 +31,22 @@ export function SyncStatusIcon({ pendingCount }: SyncStatusIconProps): React.Rea
 const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
-    height: 24,
     justifyContent: 'center',
-    width: 24,
-  },
-  glyph: {
-    color: colors.ink,
-    fontSize: 16,
-    fontWeight: '700',
   },
   badge: {
-    backgroundColor: colors.blue,
+    backgroundColor: colors.amber,
+    borderColor: colors.white,
     borderRadius: 8,
+    borderWidth: 1,
     minWidth: 16,
     paddingHorizontal: 4,
     position: 'absolute',
-    right: -10,
-    top: -6,
+    right: -6,
+    top: -4,
   },
   badgeText: {
     color: colors.white,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     textAlign: 'center',
   },

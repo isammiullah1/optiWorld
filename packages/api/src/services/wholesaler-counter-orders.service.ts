@@ -2,10 +2,13 @@ import { prisma } from '@optiworld/db';
 import {
   centsToMoney,
   moneyToCents,
+  type AddWholesalerBookChargeRequest,
   type AuthSessionUser,
+  type CreateWholesalerBookAccountRequest,
   type CreateWholesalerOrderRequest,
   type ReceiveRetailerCreditRequest,
   type WholesalerLedger,
+  type WholesalerLedgerRow,
 } from '@optiworld/shared';
 
 import { AppError } from '../lib/errors.js';
@@ -119,9 +122,18 @@ export async function createWholesalerOrder(
   return { id: order.id };
 }
 
+const CONNECTED_PAYMENT_DAYS = 30;
+
+type BucketCents = {
+  current: number;
+  days31to60: number;
+  days61to90: number;
+  days90plus: number;
+};
+
 export async function getWholesalerLedger(auth: AuthSessionUser): Promise<WholesalerLedger> {
   const wholesalerOrgId = requireWholesaler(auth);
-  const [connections, orders] = await Promise.all([
+  const [connections, orders, accounts] = await Promise.all([
     prisma.retailerConnection.findMany({
       where: { wholesalerOrgId, status: 'APPROVED' },
       include: { retailer: { select: { name: true, city: true, phone: true } } },
@@ -138,57 +150,148 @@ export async function getWholesalerLedger(auth: AuthSessionUser): Promise<Wholes
         settlement: true,
         totalValue: true,
         amountReceived: true,
+        createdAt: true,
       },
+    }),
+    prisma.wholesalerBookAccount.findMany({
+      where: { wholesalerOrgId },
+      include: { entries: { orderBy: { recordedAt: 'asc' } } },
+      orderBy: { name: 'asc' },
     }),
   ]);
 
   const byRetailer = new Map<
     string,
-    { cashCents: number; creditCents: number; openCreditOrders: number }
+    { cashCents: number; openCreditOrders: number; buckets: BucketCents }
   >();
   for (const order of orders) {
     const current = byRetailer.get(order.retailerOrgId) ?? {
       cashCents: 0,
-      creditCents: 0,
       openCreditOrders: 0,
+      buckets: emptyBuckets(),
     };
     const received = moneyToCents(order.amountReceived.toFixed(2));
     current.cashCents += received;
     if (order.settlement === 'CREDIT' && order.totalValue) {
       const due = moneyToCents(order.totalValue.toFixed(2)) - received;
       if (due > 0) {
-        current.creditCents += due;
         current.openCreditOrders += 1;
+        addAge(current.buckets, ageDays(order.createdAt), due);
       }
     }
     byRetailer.set(order.retailerOrgId, current);
   }
 
-  const rows = connections.map((connection) => {
+  const connected: WholesalerLedgerRow[] = connections.map((connection) => {
     const totals = byRetailer.get(connection.retailerOrgId) ?? {
       cashCents: 0,
-      creditCents: 0,
       openCreditOrders: 0,
+      buckets: emptyBuckets(),
     };
-    return {
+    return ledgerRow({
+      id: connection.id,
+      source: 'CONNECTED',
       retailerOrgId: connection.retailerOrgId,
+      accountId: null,
       retailerName: connection.retailer.name,
       city: connection.retailer.city,
       phone: connection.retailer.phone,
-      cashReceived: centsToMoney(totals.cashCents),
-      creditOutstanding: centsToMoney(totals.creditCents),
+      paymentDays: CONNECTED_PAYMENT_DAYS,
+      cashCents: totals.cashCents,
       openCreditOrders: totals.openCreditOrders,
-    };
+      buckets: totals.buckets,
+    });
   });
 
+  const manual: WholesalerLedgerRow[] = accounts.map((account) => {
+    const settled = settleBook(account.entries);
+    return ledgerRow({
+      id: account.id,
+      source: 'MANUAL',
+      retailerOrgId: null,
+      accountId: account.id,
+      retailerName: account.name,
+      city: account.city,
+      phone: account.phone,
+      paymentDays: account.paymentDays,
+      cashCents: settled.cashCents,
+      openCreditOrders: settled.openCharges,
+      buckets: settled.buckets,
+    });
+  });
+
+  const rows = [...connected, ...manual].sort((left, right) =>
+    left.retailerName.localeCompare(right.retailerName),
+  );
   return {
     cashReceived: centsToMoney(rows.reduce((sum, row) => sum + moneyToCents(row.cashReceived), 0)),
     creditOutstanding: centsToMoney(
       rows.reduce((sum, row) => sum + moneyToCents(row.creditOutstanding), 0),
     ),
     retailersWithDues: rows.filter((row) => moneyToCents(row.creditOutstanding) > 0).length,
+    overdue30Plus: rows.filter((row) => row.status !== 'CURRENT').length,
+    overdue60Plus: rows.filter((row) => row.status === 'OVERDUE').length,
     rows,
   };
+}
+
+export async function createWholesalerBookAccount(
+  auth: AuthSessionUser,
+  input: CreateWholesalerBookAccountRequest,
+): Promise<WholesalerLedger> {
+  const wholesalerOrgId = requireWholesaler(auth);
+  const opening = moneyToCents(input.openingBalance);
+  await prisma.$transaction(async (tx) => {
+    const account = await tx.wholesalerBookAccount.create({
+      data: {
+        wholesalerOrgId,
+        name: input.name.trim(),
+        phone: emptyToNull(input.phone),
+        city: emptyToNull(input.city),
+        paymentDays: input.paymentDays,
+        notes: emptyToNull(input.notes),
+      },
+    });
+    if (opening > 0) {
+      await tx.wholesalerBookEntry.create({
+        data: {
+          accountId: account.id,
+          wholesalerOrgId,
+          kind: 'CHARGE',
+          amount: centsToMoney(opening),
+          note: 'Opening balance',
+          recordedByUserId: auth.userId,
+        },
+      });
+    }
+  });
+  return getWholesalerLedger(auth);
+}
+
+export async function addWholesalerBookCharge(
+  auth: AuthSessionUser,
+  accountId: string,
+  input: AddWholesalerBookChargeRequest,
+): Promise<WholesalerLedger> {
+  const wholesalerOrgId = requireWholesaler(auth);
+  const account = await prisma.wholesalerBookAccount.findFirst({
+    where: { id: accountId, wholesalerOrgId },
+    select: { id: true },
+  });
+  if (!account) {
+    throw new AppError(404, 'NOT_FOUND', 'That retailer is not in this ledger');
+  }
+  await prisma.wholesalerBookEntry.create({
+    data: {
+      accountId,
+      wholesalerOrgId,
+      kind: 'CHARGE',
+      amount: input.amount,
+      note: input.note && input.note.length > 0 ? input.note : null,
+      recordedByUserId: auth.userId,
+    },
+  });
+  return getWholesalerLedger(auth);
 }
 
 export async function receiveRetailerCredit(
@@ -196,10 +299,18 @@ export async function receiveRetailerCredit(
   input: ReceiveRetailerCreditRequest,
 ): Promise<WholesalerLedger> {
   const wholesalerOrgId = requireWholesaler(auth);
+  if (input.accountId) {
+    await receiveBookPayment(auth, wholesalerOrgId, input.accountId, input.amount, input.notes);
+    return getWholesalerLedger(auth);
+  }
+  const retailerOrgId = input.retailerOrgId;
+  if (!retailerOrgId) {
+    throw new AppError(422, 'VALIDATION_ERROR', 'Choose one retailer');
+  }
   const connection = await prisma.retailerConnection.findFirst({
     where: {
       wholesalerOrgId,
-      retailerOrgId: input.retailerOrgId,
+      retailerOrgId,
       status: 'APPROVED',
     },
     select: { id: true },
@@ -213,7 +324,7 @@ export async function receiveRetailerCredit(
     const orders = await tx.order.findMany({
       where: {
         wholesalerOrgId,
-        retailerOrgId: input.retailerOrgId,
+        retailerOrgId,
         settlement: 'CREDIT',
         status: { not: 'CANCELLED' },
       },
@@ -240,7 +351,7 @@ export async function receiveRetailerCredit(
         data: {
           orderId: order.id,
           wholesalerOrgId,
-          retailerOrgId: input.retailerOrgId,
+          retailerOrgId,
           amount: centsToMoney(take),
           notes: input.notes && input.notes.length > 0 ? input.notes : null,
           recordedByUserId: auth.userId,
@@ -258,6 +369,148 @@ export async function receiveRetailerCredit(
   });
 
   return getWholesalerLedger(auth);
+}
+
+async function receiveBookPayment(
+  auth: AuthSessionUser,
+  wholesalerOrgId: string,
+  accountId: string,
+  amount: string,
+  notes: string | undefined,
+): Promise<void> {
+  const account = await prisma.wholesalerBookAccount.findFirst({
+    where: { id: accountId, wholesalerOrgId },
+    include: { entries: true },
+  });
+  if (!account) {
+    throw new AppError(404, 'NOT_FOUND', 'That retailer is not in this ledger');
+  }
+  const outstanding = settleBook(account.entries).buckets;
+  const due =
+    outstanding.current + outstanding.days31to60 + outstanding.days61to90 + outstanding.days90plus;
+  if (moneyToCents(amount) > due) {
+    throw new AppError(
+      422,
+      'VALIDATION_ERROR',
+      'That amount is more than the credit still outstanding',
+    );
+  }
+  await prisma.wholesalerBookEntry.create({
+    data: {
+      accountId,
+      wholesalerOrgId,
+      kind: 'PAYMENT',
+      amount,
+      note: notes && notes.length > 0 ? notes : null,
+      recordedByUserId: auth.userId,
+    },
+  });
+}
+
+function settleBook(
+  entries: Array<{
+    kind: 'CHARGE' | 'PAYMENT';
+    amount: { toFixed: (digits: number) => string };
+    recordedAt: Date;
+  }>,
+): { cashCents: number; openCharges: number; buckets: BucketCents } {
+  const charges = entries.filter((entry) => entry.kind === 'CHARGE');
+  const payments = entries.filter((entry) => entry.kind === 'PAYMENT');
+  let remaining = payments.reduce((sum, entry) => sum + moneyToCents(entry.amount.toFixed(2)), 0);
+  const buckets = emptyBuckets();
+  let openCharges = 0;
+  for (const charge of charges) {
+    let open = moneyToCents(charge.amount.toFixed(2));
+    const take = Math.min(open, remaining);
+    open -= take;
+    remaining -= take;
+    if (open > 0) {
+      openCharges += 1;
+      addAge(buckets, ageDays(charge.recordedAt), open);
+    }
+  }
+  return {
+    cashCents: payments.reduce((sum, entry) => sum + moneyToCents(entry.amount.toFixed(2)), 0),
+    openCharges,
+    buckets,
+  };
+}
+
+function ledgerRow(input: {
+  id: string;
+  source: 'CONNECTED' | 'MANUAL';
+  retailerOrgId: string | null;
+  accountId: string | null;
+  retailerName: string;
+  city: string | null;
+  phone: string | null;
+  paymentDays: number;
+  cashCents: number;
+  openCreditOrders: number;
+  buckets: BucketCents;
+}): WholesalerLedgerRow {
+  const due =
+    input.buckets.current +
+    input.buckets.days31to60 +
+    input.buckets.days61to90 +
+    input.buckets.days90plus;
+  return {
+    id: input.id,
+    source: input.source,
+    retailerOrgId: input.retailerOrgId,
+    accountId: input.accountId,
+    retailerName: input.retailerName,
+    city: input.city,
+    phone: input.phone,
+    paymentDays: input.paymentDays,
+    cashReceived: centsToMoney(input.cashCents),
+    creditOutstanding: centsToMoney(due),
+    openCreditOrders: input.openCreditOrders,
+    current: centsToMoney(input.buckets.current),
+    days31to60: centsToMoney(input.buckets.days31to60),
+    days61to90: centsToMoney(input.buckets.days61to90),
+    days90plus: centsToMoney(input.buckets.days90plus),
+    status: statusFor(input.buckets),
+  };
+}
+
+function emptyBuckets(): BucketCents {
+  return { current: 0, days31to60: 0, days61to90: 0, days90plus: 0 };
+}
+
+function addAge(buckets: BucketCents, age: number, cents: number): void {
+  if (age <= 30) {
+    buckets.current += cents;
+    return;
+  }
+  if (age <= 60) {
+    buckets.days31to60 += cents;
+    return;
+  }
+  if (age <= 90) {
+    buckets.days61to90 += cents;
+    return;
+  }
+  buckets.days90plus += cents;
+}
+
+function statusFor(buckets: BucketCents): WholesalerLedgerRow['status'] {
+  if (buckets.days61to90 > 0 || buckets.days90plus > 0) {
+    return 'OVERDUE';
+  }
+  if (buckets.days31to60 > 0) {
+    return 'DAYS_31_60';
+  }
+  return 'CURRENT';
+}
+
+function ageDays(from: Date): number {
+  return Math.max(0, Math.floor((Date.now() - from.getTime()) / 86_400_000));
+}
+
+function emptyToNull(value: string | undefined): string | null {
+  const trimmed = value?.trim() ?? '';
+  return trimmed.length === 0 ? null : trimmed;
 }
 
 function requireWholesaler(auth: AuthSessionUser): string {

@@ -35,7 +35,7 @@ const batch: InventoryCache = {
 };
 
 describe('offline sale merge', () => {
-  it('keeps an oversold local invoice and reserves the stock that was available', () => {
+  it('sells into negative stock down to the floor and refuses a sale past it', () => {
     const created = createLocalSale({
       customerId: customer.id,
       inventoryBatchId: batch.id,
@@ -52,10 +52,27 @@ describe('offline sale merge', () => {
       return;
     }
     assert.equal(created.invoice.syncStatus, 'PENDING');
-    assert.equal(created.invoice.needsReview, true);
-    assert.equal(created.invoice.items[0]?.stockShortfall, 3);
-    assert.equal(created.batches[0]?.stockQty, 0);
+    assert.equal(created.invoice.needsReview, false);
+    assert.equal(created.invoice.items[0]?.stockShortfall, 0);
+    assert.equal(created.batches[0]?.stockQty, -3);
     assert.equal(invoicesToPush([created.invoice]).length, 1);
+
+    const refused = createLocalSale({
+      customerId: customer.id,
+      inventoryBatchId: batch.id,
+      quantity: 11,
+      status: 'PAID',
+      customers: [customer],
+      batches: [batch],
+      now: new Date('2026-09-29T12:00:00.000Z'),
+      localId: '50000000-0000-4000-8000-000000000097',
+      localItemId: '50000000-0000-4000-8000-000000000096',
+    });
+    assert.equal(refused.ok, false);
+    if (refused.ok) {
+      return;
+    }
+    assert.match(refused.message, /out of stock/i);
   });
 
   it('lets the server catalogue win and keeps a pending sale reserved', () => {

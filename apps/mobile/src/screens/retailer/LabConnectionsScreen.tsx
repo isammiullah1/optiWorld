@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import type { ConnectionStatus, LabConnection, LabSearchHit } from '@optiworld/shared';
 
 import { connectLab, loadLabConnections, searchLabs } from '../../services/lab-jobs';
+import { AppHeader } from '../../components/shared';
 import { colors } from '../../theme/colors';
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
@@ -48,79 +49,80 @@ export function LabConnectionsScreen({ onBack }: { onBack: () => void }): React.
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Pressable onPress={onBack} style={styles.back}>
-        <Text style={styles.link}>Back</Text>
-      </Pressable>
-      <Text style={styles.title}>Laboratories</Text>
-      <Text style={styles.meta}>A laboratory receives jobs only after it accepts the request.</Text>
-      <TextInput
-        value={query}
-        onChangeText={(value) => {
-          setQuery(value);
-          setHits([]);
-          setLookedUp(false);
-        }}
-        placeholder="Exact username or ID"
-        placeholderTextColor={colors.ink3}
-        style={styles.input}
-        autoCapitalize="none"
-      />
-      <Pressable onPress={lookup} style={styles.action}>
-        <Text style={styles.actionText}>Find laboratory</Text>
-      </Pressable>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {hits.map((hit) => (
-        <View key={hit.id} style={styles.card}>
-          <Text style={styles.name}>{hit.name}</Text>
-          <Text style={styles.meta}>{hit.city ?? 'Location not set'}</Text>
-          {hit.connectionStatus === 'PENDING' || hit.connectionStatus === 'APPROVED' ? (
-            <Text style={styles.meta}>{STATUS_LABEL[hit.connectionStatus]}</Text>
-          ) : (
-            <Pressable
-              style={styles.back}
-              onPress={() => {
-                void connectLab(hit.id)
-                  .then(() => loadLabConnections())
-                  .then((next) => {
-                    setLabs(next);
-                    setHits((current) =>
-                      current.map((row) =>
-                        row.id === hit.id ? { ...row, connectionStatus: 'PENDING' } : row,
+    <View style={styles.screen}>
+      <AppHeader title="Laboratories" onBack={onBack} />
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <Text style={styles.meta}>
+          A laboratory receives jobs only after it accepts the request.
+        </Text>
+        <TextInput
+          value={query}
+          onChangeText={(value) => {
+            setQuery(value);
+            setHits([]);
+            setLookedUp(false);
+          }}
+          placeholder="Exact username or ID"
+          placeholderTextColor={colors.ink3}
+          style={styles.input}
+          autoCapitalize="none"
+        />
+        <Pressable onPress={lookup} style={styles.action}>
+          <Text style={styles.actionText}>Find laboratory</Text>
+        </Pressable>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {hits.map((hit) => (
+          <View key={hit.id} style={styles.card}>
+            <Text style={styles.name}>{hit.name}</Text>
+            <Text style={styles.meta}>{hit.city ?? 'Location not set'}</Text>
+            {hit.connectionStatus === 'PENDING' || hit.connectionStatus === 'APPROVED' ? (
+              <Text style={styles.meta}>{STATUS_LABEL[hit.connectionStatus]}</Text>
+            ) : (
+              <Pressable
+                style={styles.back}
+                onPress={() => {
+                  void connectLab(hit.id)
+                    .then(() => loadLabConnections())
+                    .then((next) => {
+                      setLabs(next);
+                      setHits((current) =>
+                        current.map((row) =>
+                          row.id === hit.id ? { ...row, connectionStatus: 'PENDING' } : row,
+                        ),
+                      );
+                    })
+                    .catch((caught: unknown) =>
+                      setError(
+                        caught instanceof Error ? caught.message : 'The request could not be sent',
                       ),
                     );
-                  })
-                  .catch((caught: unknown) =>
-                    setError(
-                      caught instanceof Error ? caught.message : 'The request could not be sent',
-                    ),
-                  );
-              }}
-            >
-              <Text style={styles.link}>Send request</Text>
-            </Pressable>
-          )}
-        </View>
-      ))}
-      {lookedUp && hits.length === 0 ? (
-        <Text style={styles.meta}>No laboratory matches that username or ID.</Text>
-      ) : null}
-      {labs.map((lab) => (
-        <View key={lab.id} style={styles.card}>
-          <Text style={styles.name}>{lab.name}</Text>
-          <Text style={styles.meta}>{lab.city ?? 'Location not set'}</Text>
-          <Text style={styles.meta}>{STATUS_LABEL[lab.status]}</Text>
-          {lab.status === 'APPROVED' ? (
-            <Text style={styles.meta}>
-              {lab.activeJobs} active ·{' '}
-              {lab.averageTurnaroundDays === null
-                ? 'No turnaround yet'
-                : `${lab.averageTurnaroundDays} days`}
-            </Text>
-          ) : null}
-        </View>
-      ))}
-    </ScrollView>
+                }}
+              >
+                <Text style={styles.link}>Send request</Text>
+              </Pressable>
+            )}
+          </View>
+        ))}
+        {lookedUp && hits.length === 0 ? (
+          <Text style={styles.meta}>No laboratory matches that username or ID.</Text>
+        ) : null}
+        {labs.map((lab) => (
+          <View key={lab.id} style={styles.card}>
+            <Text style={styles.name}>{lab.name}</Text>
+            <Text style={styles.meta}>{lab.city ?? 'Location not set'}</Text>
+            <Text style={styles.meta}>{STATUS_LABEL[lab.status]}</Text>
+            {lab.status === 'APPROVED' ? (
+              <Text style={styles.meta}>
+                {lab.activeJobs} active ·{' '}
+                {lab.averageTurnaroundDays === null
+                  ? 'No turnaround yet'
+                  : `${lab.averageTurnaroundDays} days`}
+              </Text>
+            ) : null}
+          </View>
+        ))}
+      </ScrollView>
+    </View>
   );
 }
 

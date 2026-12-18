@@ -5,6 +5,7 @@ import {
   UpdateRetailerAccountSchema,
   UpdateRetailerShopProfileSchema,
   UpdateRetailerStaffSchema,
+  UploadShopLogoSchema,
 } from '@optiworld/shared';
 import { z } from 'zod';
 
@@ -19,6 +20,7 @@ import {
   updateRetailerShopProfile,
   updateRetailerStaff,
 } from '../services/retailer-account.service.js';
+import { clearShopLogo, saveShopLogo } from '../services/shop-logo.service.js';
 
 const UserIdSchema = z.object({ userId: z.string().uuid() });
 
@@ -31,6 +33,15 @@ export function createRetailerAccountController() {
     updateProfile: asyncHandler(async (req: Request, res: Response) => {
       const input = UpdateRetailerShopProfileSchema.parse(req.body);
       const data = await updateRetailerShopProfile(session(req), input);
+      res.status(200).json({ success: true, data });
+    }),
+    uploadShopLogo: asyncHandler(async (req: Request, res: Response) => {
+      const input = UploadShopLogoSchema.parse(req.body);
+      const data = await saveShopLogo(session(req), input.image, input.useForBillPad === true);
+      res.status(200).json({ success: true, data });
+    }),
+    removeShopLogo: asyncHandler(async (req: Request, res: Response) => {
+      const data = await clearShopLogo(session(req));
       res.status(200).json({ success: true, data });
     }),
     updateAccount: asyncHandler(async (req: Request, res: Response) => {

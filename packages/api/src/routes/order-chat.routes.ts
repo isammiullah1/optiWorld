@@ -7,6 +7,7 @@ import { requireActiveSubscription } from '../middleware/require-active-subscrip
 import { requireAuth } from '../middleware/require-auth.middleware.js';
 import { requireOrgType } from '../middleware/require-org-type.middleware.js';
 import { requireRole } from '../middleware/require-role.middleware.js';
+import { requireWholesalerFeature } from '../middleware/wholesaler-access.middleware.js';
 
 const sessionChain = [requireAuth, requireActiveOrg, requireActiveSubscription] as const;
 
@@ -24,13 +25,15 @@ export function createOrderChatRouter(): Router {
   router.patch('/:orderId/items', ...retailer, catalog.updateItems);
   router.post('/:orderId/cancel', ...retailer, catalog.cancelPending);
   router.post('/:orderId/cancel-request', ...retailer, controller.requestCancellation);
-  router.get('/:orderId', ...sessionChain, catalog.getOrder);
-  router.get('/:orderId/chat/messages', ...sessionChain, controller.messages);
+  const orders = requireWholesalerFeature('orders');
+  router.get('/:orderId', ...sessionChain, orders, catalog.getOrder);
+  router.get('/:orderId/chat/messages', ...sessionChain, orders, controller.messages);
   router.get(
     '/:orderId/chat/suggested-replies',
     ...sessionChain,
     requireOrgType('WHOLESALER'),
     requireRole('ADMIN', 'ORDER_HANDLER'),
+    orders,
     controller.suggestedReplies,
   );
   router.post(
@@ -38,6 +41,7 @@ export function createOrderChatRouter(): Router {
     ...sessionChain,
     requireOrgType('RETAILER', 'WHOLESALER'),
     requireRole('OWNER', 'STAFF', 'ADMIN', 'ORDER_HANDLER'),
+    orders,
     controller.confirm,
   );
   router.patch(
@@ -45,6 +49,7 @@ export function createOrderChatRouter(): Router {
     ...sessionChain,
     requireOrgType('WHOLESALER'),
     requireRole('ADMIN', 'ORDER_HANDLER'),
+    orders,
     controller.updateStatus,
   );
 

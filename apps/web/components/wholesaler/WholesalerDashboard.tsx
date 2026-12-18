@@ -1,45 +1,59 @@
 'use client';
 
-import type { WholesalerDashboard as DashboardData } from '@optiworld/shared';
-import { Calendar, Check, Clock, PackageCheck, Tags, Truck, Users } from 'lucide-react';
+import type { AlertType, WholesalerDashboard as DashboardData } from '@optiworld/shared';
+import {
+  ArrowUpRight,
+  Bell,
+  Calendar,
+  Check,
+  ClipboardList,
+  Clock,
+  FlaskConical,
+  Package,
+  PackageCheck,
+  Plus,
+  Receipt,
+  Tags,
+  Truck,
+  Users,
+} from 'lucide-react';
+import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { firstName, greeting } from '@/components/retailer/dashboard-format';
-import { PosBilling } from '@/components/retailer/PosBilling';
 
 import { OrderTable } from './OrderTable';
 import { loadWholesalerDashboard } from './wholesaler-api';
-import { AMBER_CARD, BLUE_CARD, MetricCard, NAVY_CARD, TEAL_CARD } from './wholesaler-surface';
 
 const PIPELINE = [
   {
     status: 'PENDING',
     label: 'Pending',
     icon: Clock,
-    card: AMBER_CARD,
-    mark: 'bg-amber-soft text-amber',
+    card: 'border-amber bg-amber-soft',
+    mark: 'bg-white text-amber',
   },
   {
     status: 'CONFIRMED',
     label: 'Confirmed',
     icon: Check,
-    card: BLUE_CARD,
-    mark: 'bg-action-soft text-action',
+    card: 'border-action bg-action-soft',
+    mark: 'bg-white text-action',
   },
   {
     status: 'DISPATCHED',
     label: 'Dispatched',
     icon: Truck,
-    card: TEAL_CARD,
-    mark: 'bg-teal-soft text-teal',
+    card: 'border-teal bg-teal-soft',
+    mark: 'bg-white text-teal',
   },
   {
     status: 'DELIVERED',
     label: 'Delivered',
     icon: PackageCheck,
-    card: NAVY_CARD,
+    card: 'border-navy bg-[color-mix(in_srgb,var(--ow-navy)_10%,white)]',
     mark: 'bg-white text-navy',
   },
 ] as const;
@@ -91,81 +105,349 @@ export function WholesalerDashboard(): React.ReactElement {
   const userName = session?.user.name ?? '';
 
   return (
-    <div className="space-y-4">
-      <section>
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink2">
           {userName ? `${greeting(new Date())}, ${firstName(userName)}` : greeting(new Date())}
         </p>
-        <h2 className="text-lg font-semibold text-ink">New bill</h2>
-        <p className="text-sm text-ink2">
-          Search a product, choose the customer, and complete the sale.
-        </p>
-      </section>
-      <Suspense
-        fallback={
-          <div
-            className="h-96 animate-pulse rounded-2xl border border-line bg-white"
-            aria-busy="true"
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/wholesaler/orders?new=1"
+            className="inline-flex min-h-16 items-center gap-3 rounded-xl border-2 border-amber bg-amber px-3 pr-5 text-md font-semibold text-white"
+          >
+            <span className="grid h-12 w-12 place-items-center rounded-lg bg-white text-amber">
+              <ClipboardList size={22} aria-hidden="true" />
+            </span>
+            <Plus size={22} aria-hidden="true" />
+            New order
+          </Link>
+          <Link
+            href="/wholesaler/billing/new"
+            className="inline-flex min-h-16 items-center gap-3 rounded-xl border-2 border-navy bg-navy px-3 pr-5 text-md font-semibold text-white"
+          >
+            <span className="grid h-12 w-12 place-items-center rounded-lg bg-white text-navy">
+              <Receipt size={22} aria-hidden="true" />
+            </span>
+            <Plus size={22} aria-hidden="true" />
+            New sale
+          </Link>
+        </div>
+      </div>
+      <section className="grid gap-2" aria-label="Order book">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {PIPELINE.map((stage) => {
+            const Icon = stage.icon;
+            return (
+              <button
+                key={stage.status}
+                type="button"
+                onClick={() => router.push(`/wholesaler/orders?status=${stage.status}`)}
+                className={`flex min-h-[5.25rem] items-center gap-3 rounded-xl border px-3 py-3 text-left ${stage.card}`}
+              >
+                <span
+                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${stage.mark}`}
+                >
+                  <Icon size={20} aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-2xl font-semibold leading-none text-navy">
+                    {data.pipeline[stage.status]}
+                  </span>
+                  <span className="mt-1.5 flex items-center gap-1.5 text-sm text-ink2">
+                    {stage.label}
+                    <Delta value={data.pipelineDelta[stage.status]} />
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <LedgerLink
+            label="Retailers"
+            value={String(data.activeConnections)}
+            icon={Users}
+            card="border-action bg-white"
+            mark="bg-action-soft text-action"
+            onClick={() => router.push('/wholesaler/retailers')}
           />
-        }
-      >
-        <PosBilling />
-      </Suspense>
-      <section className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        <MetricCard
-          label="Active retailer connections"
-          value={String(data.activeConnections)}
-          card={BLUE_CARD}
-          mark="bg-action-soft text-action"
-          icon={Users}
-          onClick={() => router.push('/wholesaler/retailers')}
-        />
-        <MetricCard
-          label="Catalog products"
-          value={String(data.catalogProducts)}
-          hint={`${data.outOfStockProducts} out of stock`}
-          card={TEAL_CARD}
-          mark="bg-teal-soft text-teal"
-          icon={Tags}
-          onClick={() => router.push('/wholesaler/catalog')}
-        />
-        <MetricCard
-          label="Orders today"
-          value={String(data.ordersToday)}
-          card={NAVY_CARD}
-          mark="bg-white text-navy"
-          icon={Calendar}
-          onClick={() => router.push('/wholesaler/orders')}
-        />
-      </section>
-      <section className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4" aria-label="Order pipeline">
-        {PIPELINE.map((stage) => (
-          <MetricCard
-            key={stage.status}
-            label={stage.label}
-            value={String(data.pipeline[stage.status])}
-            card={stage.card}
-            mark={stage.mark}
-            icon={stage.icon}
-            onClick={() => router.push(`/wholesaler/orders?status=${stage.status}`)}
+          <LedgerLink
+            label="Catalog"
+            value={String(data.catalogProducts)}
+            icon={Tags}
+            card="border-teal bg-[color-mix(in_srgb,var(--ow-teal)_16%,white)]"
+            mark="bg-white text-teal"
+            note={
+              data.outOfStockProducts > 0 ? `${data.outOfStockProducts} out of stock` : undefined
+            }
+            onClick={() => router.push('/wholesaler/catalog')}
           />
-        ))}
+          <LedgerLink
+            label="Today"
+            value={String(data.ordersToday)}
+            icon={Calendar}
+            card="border-amber bg-[color-mix(in_srgb,var(--ow-amber)_14%,white)]"
+            mark="bg-white text-amber"
+            delta={data.ordersTodayDelta}
+            onClick={() => router.push('/wholesaler/orders')}
+          />
+        </div>
       </section>
-      <section>
-        <h2 className="mb-2 text-md font-semibold text-ink">Recent orders</h2>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_22.5rem]">
+        <div className="grid gap-4">
+          <NoticeBoard notices={data.notices} />
+          <StockBoard notes={data.stockNotes} />
+        </div>
         <OrderTable orders={data.recentOrders} onChanged={refresh} />
-      </section>
+      </div>
     </div>
+  );
+}
+
+function Delta({ value }: { value: number }): React.ReactElement {
+  if (value > 0) {
+    return <span className="font-medium text-teal">↑ {value}</span>;
+  }
+  if (value < 0) {
+    return <span className="font-medium text-danger">↓ {Math.abs(value)}</span>;
+  }
+  return <span className="text-ink3">—</span>;
+}
+
+function LedgerLink({
+  label,
+  value,
+  note,
+  icon: Icon,
+  card,
+  mark,
+  delta,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  note?: string;
+  icon: typeof Users;
+  card: string;
+  mark: string;
+  delta?: number;
+  onClick: () => void;
+}): React.ReactElement {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex min-h-[4.5rem] items-center gap-3 rounded-xl border px-3 py-2.5 text-left ${card}`}
+    >
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${mark}`}>
+        <Icon size={18} aria-hidden="true" />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-xl font-semibold leading-none text-navy">{value}</span>
+        <span className="mt-1 flex items-center gap-1.5 text-sm text-ink2">
+          {label}
+          {delta === undefined ? null : <Delta value={delta} />}
+        </span>
+        {note ? <span className="block text-xs leading-tight text-amber">{note}</span> : null}
+      </span>
+    </button>
+  );
+}
+
+function noticeTone(type: AlertType): {
+  label: string;
+  row: string;
+  mark: string;
+  labelClass: string;
+  icon: typeof Bell;
+} {
+  switch (type) {
+    case 'LOW_STOCK':
+      return {
+        label: 'Stock',
+        row: 'bg-amber-soft',
+        mark: 'bg-white text-amber',
+        labelClass: 'text-amber',
+        icon: Package,
+      };
+    case 'PAYMENT_DUE':
+    case 'PAYMENT_OVERDUE':
+      return {
+        label: 'Payment',
+        row: 'bg-danger-soft',
+        mark: 'bg-white text-danger',
+        labelClass: 'text-danger',
+        icon: Clock,
+      };
+    case 'ORDER_PLACED':
+      return {
+        label: 'New order',
+        row: 'bg-action-soft',
+        mark: 'bg-white text-action',
+        labelClass: 'text-action',
+        icon: ClipboardList,
+      };
+    case 'ORDER_CONFIRMED':
+      return {
+        label: 'Confirmed',
+        row: 'bg-action-soft',
+        mark: 'bg-white text-action',
+        labelClass: 'text-action',
+        icon: Check,
+      };
+    case 'ORDER_DISPATCHED':
+      return {
+        label: 'Dispatched',
+        row: 'bg-teal-soft',
+        mark: 'bg-white text-teal',
+        labelClass: 'text-teal',
+        icon: Truck,
+      };
+    case 'ORDER_DELIVERED':
+      return {
+        label: 'Delivered',
+        row: 'bg-[color-mix(in_srgb,var(--ow-navy)_8%,white)]',
+        mark: 'bg-white text-navy',
+        labelClass: 'text-navy',
+        icon: PackageCheck,
+      };
+    case 'INVOICE_REVIEW':
+      return {
+        label: 'Sale',
+        row: 'bg-teal-soft',
+        mark: 'bg-white text-teal',
+        labelClass: 'text-teal',
+        icon: Receipt,
+      };
+    case 'CONNECTION_REQUEST':
+      return {
+        label: 'Retailer',
+        row: 'bg-[color-mix(in_srgb,var(--ow-navy)_8%,white)]',
+        mark: 'bg-white text-navy',
+        labelClass: 'text-navy',
+        icon: Users,
+      };
+    case 'LAB_JOB_STATUS':
+    case 'LAB_JOB_READY':
+      return {
+        label: 'Laboratory',
+        row: 'bg-teal-soft',
+        mark: 'bg-white text-teal',
+        labelClass: 'text-teal',
+        icon: FlaskConical,
+      };
+    default:
+      return {
+        label: 'Notice',
+        row: 'bg-white',
+        mark: 'bg-canvas text-navy',
+        labelClass: 'text-ink3',
+        icon: Bell,
+      };
+  }
+}
+
+function NoticeBoard({ notices }: { notices: DashboardData['notices'] }): React.ReactElement {
+  return (
+    <section className="overflow-hidden rounded-xl border border-line bg-white">
+      <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-navy">
+          <Bell size={16} aria-hidden="true" />
+          Notifications
+        </h2>
+        <Link
+          href="/wholesaler/notifications"
+          className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-action px-3 text-xs font-medium text-white"
+        >
+          Open
+          <ArrowUpRight size={14} aria-hidden="true" />
+        </Link>
+      </header>
+      {notices.length === 0 ? (
+        <p className="px-4 py-6 text-sm text-ink2">No new notifications.</p>
+      ) : (
+        <ul className="grid gap-2 p-3">
+          {notices.map((notice) => {
+            const tone = noticeTone(notice.type);
+            const Icon = tone.icon;
+            return (
+              <li
+                key={notice.id}
+                className={`flex items-start gap-3 rounded-xl border border-line px-3 py-3 ${tone.row}`}
+              >
+                <span
+                  className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${tone.mark}`}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span
+                    className={`block text-xs font-medium uppercase tracking-wide ${tone.labelClass}`}
+                  >
+                    {tone.label}
+                  </span>
+                  <span className="mt-0.5 block text-sm font-medium text-ink">{notice.title}</span>
+                  <span className="mt-0.5 block text-xs text-ink2">{notice.body}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function StockBoard({ notes }: { notes: DashboardData['stockNotes'] }): React.ReactElement {
+  return (
+    <section className="overflow-hidden rounded-xl border border-line bg-white">
+      <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-navy">
+          <Package size={16} aria-hidden="true" />
+          Stock
+        </h2>
+        <Link href="/wholesaler/inventory" className="text-xs font-medium text-action">
+          Inventory
+        </Link>
+      </header>
+      {notes.length === 0 ? (
+        <p className="px-4 py-6 text-sm text-ink2">Stock levels look steady.</p>
+      ) : (
+        <ul>
+          {notes.map((note) => (
+            <li
+              key={`${note.kind}-${note.id}`}
+              className={`flex items-center justify-between gap-3 border-b border-line px-4 py-3 last:border-0 ${
+                note.kind === 'LOW' ? 'bg-amber-soft' : 'bg-teal-soft'
+              }`}
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-ink">
+                  {note.productName}
+                </span>
+                <span className="block text-xs text-ink2">{note.priceCode}</span>
+              </span>
+              <span
+                className={`shrink-0 text-xs font-medium ${note.kind === 'LOW' ? 'text-amber' : 'text-teal'}`}
+              >
+                {note.kind === 'LOW'
+                  ? `${note.stockQty} left · threshold ${note.lowStockThreshold}`
+                  : `Added · ${note.stockQty} in stock`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
 function DashboardSkeleton(): React.ReactElement {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 3 }, (_, index) => (
-          <div key={index} className="h-24 animate-pulse rounded-xl border border-line bg-white" />
-        ))}
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1.25fr)_22.5rem]">
+        <div className="h-96 animate-pulse rounded-2xl border border-line bg-white" />
+        <div className="h-64 animate-pulse rounded-xl border border-line bg-white" />
       </div>
       <div className="h-48 animate-pulse rounded-xl border border-line bg-white" />
     </div>

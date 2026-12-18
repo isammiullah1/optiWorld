@@ -1,6 +1,7 @@
 'use client';
 
 import type { CustomerLedger, CustomerProfile as CustomerProfileData } from '@optiworld/shared';
+import { Banknote, Clock, Receipt, Wallet } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -178,20 +179,55 @@ export function CustomerProfile({ customerId }: { customerId: string }): React.R
 
 function Overview({ profile }: { profile: CustomerProfileData }): React.ReactElement {
   const stats = [
-    ['Total spent', formatRupee(profile.totalSpent)],
-    ['Outstanding', formatRupee(profile.outstanding)],
-    ['Credit limit', formatRupee(profile.creditLimit)],
-    ['Invoices', String(profile.invoiceCount)],
-  ];
+    {
+      label: 'Total spent',
+      value: formatRupee(profile.totalSpent),
+      icon: Banknote,
+      mark: 'bg-teal-soft text-teal',
+      card: 'border-teal bg-teal-soft',
+    },
+    {
+      label: 'Outstanding',
+      value: formatRupee(profile.outstanding),
+      icon: Clock,
+      mark: 'bg-amber-soft text-amber',
+      card: 'border-amber bg-amber-soft',
+    },
+    {
+      label: 'Credit limit',
+      value: formatRupee(profile.creditLimit),
+      icon: Wallet,
+      mark: 'bg-action-soft text-action',
+      card: 'border-action bg-action-soft',
+    },
+    {
+      label: 'Invoices',
+      value: String(profile.invoiceCount),
+      icon: Receipt,
+      mark: 'bg-[color-mix(in_srgb,var(--ow-navy)_8%,white)] text-navy',
+      card: 'border-navy bg-white',
+    },
+  ] as const;
   return (
     <div className="grid gap-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map(([label, value]) => (
-          <article key={label} className="rounded-xl border border-line bg-white p-4">
-            <p className="text-sm uppercase tracking-wide text-ink3">{label}</p>
-            <p className="mt-1 text-lg font-semibold text-ink">{value}</p>
-          </article>
-        ))}
+        {stats.map((stat) => {
+          const Icon = stat.icon;
+          return (
+            <article
+              key={stat.label}
+              className={`flex items-center gap-3 rounded-xl border p-4 ${stat.card}`}
+            >
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${stat.mark}`}>
+                <Icon size={16} aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <p className="text-xs uppercase tracking-wide text-ink3">{stat.label}</p>
+                <p className="mt-0.5 text-lg font-semibold text-navy">{stat.value}</p>
+              </span>
+            </article>
+          );
+        })}
       </div>
       <article className="rounded-xl border border-line bg-white p-4">
         <h2 className="text-md font-semibold text-ink">Prescriptions</h2>

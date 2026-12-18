@@ -236,7 +236,7 @@ export function LinePrescriptionDialog({
             setIssues({});
           }}
         />
-        <LabChoice labs={labs} labId={labId} onLab={setLabId} />
+        {labs.length > 0 ? <LabChoice labs={labs} labId={labId} onLab={setLabId} /> : null}
         {formError ? (
           <p role="alert" className="text-sm text-danger">
             {formError}

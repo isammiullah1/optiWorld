@@ -27,6 +27,92 @@ export function centsToMoney(cents: number): string {
   return `${sign}${whole}.${fraction}`;
 }
 
+/** Sales may drive stock negative, but not past this floor. Restock is not limited by it. */
+export const NEGATIVE_STOCK_FLOOR = -5;
+
+export type OutOfStockPrompt = 'none' | 'confirm' | 'stop';
+
+export function saleWithinStockFloor(currentStock: number, quantity: number): boolean {
+  return (
+    Number.isInteger(quantity) &&
+    quantity >= 1 &&
+    Number.isInteger(currentStock) &&
+    currentStock - quantity >= NEGATIVE_STOCK_FLOOR
+  );
+}
+
+/**
+ * `currentStock` is what remains before this quantity, after other lines already on the bill.
+ * Confirm when that stock is already out (0 or below) and the sale stays on the floor.
+ * Stop when the sale would pass the floor.
+ */
+export function outOfStockPrompt(currentStock: number, quantity: number): OutOfStockPrompt {
+  if (!saleWithinStockFloor(currentStock, quantity)) {
+    return 'stop';
+  }
+  if (currentStock <= 0) {
+    return 'confirm';
+  }
+  return 'none';
+}
+
+/** Units still allowed on the bill before stock must be updated. Never negative. */
+export function unitsBeforeStockFloor(currentStock: number): number {
+  if (!Number.isInteger(currentStock)) {
+    return 0;
+  }
+  return Math.max(0, currentStock - NEGATIVE_STOCK_FLOOR);
+}
+
+/**
+ * Copy for the out-of-stock prompt.
+ * `stock` is the inventory quantity shown to the seller.
+ * `allowance` comes from `unitsBeforeStockFloor` using the same stock figure as `outOfStockPrompt`.
+ */
+export function stockFloorDialogCopy(
+  mode: 'confirm' | 'stop',
+  productName: string,
+  stock: number,
+  allowance: number,
+): string {
+  const atMost = `You can add at most ${allowance} before updating the stock.`;
+  const blocked = 'You cannot add any more until the stock is updated.';
+  if (mode === 'stop') {
+    return `${productName} is out of stock. ${allowance <= 0 ? blocked : atMost}`;
+  }
+  const current = `${productName} is out of stock. Current stock is ${stock}.`;
+  if (allowance <= 0 || allowance > -NEGATIVE_STOCK_FLOOR) {
+    return current;
+  }
+  return `${current} ${atMost}`;
+}
+
+export function outOfStockSaleMessage(productName: string): string {
+  return `${productName} is out of stock. Update the stock before selling it.`;
+}
+
+export function cartFitsStockFloor(
+  lines: readonly { inventoryBatchId: string; quantity: number; productName: string }[],
+  stockOf: (batchId: string) => number | undefined,
+): { ok: true } | { ok: false; productName: string } {
+  const totals = new Map<string, { name: string; quantity: number }>();
+  for (const line of lines) {
+    const current = totals.get(line.inventoryBatchId) ?? { name: line.productName, quantity: 0 };
+    current.quantity += line.quantity;
+    totals.set(line.inventoryBatchId, current);
+  }
+  for (const [batchId, row] of totals) {
+    const stock = stockOf(batchId);
+    if (stock === undefined) {
+      continue;
+    }
+    if (!saleWithinStockFloor(stock, row.quantity)) {
+      return { ok: false, productName: row.name };
+    }
+  }
+  return { ok: true };
+}
+
 export function paymentTypeForStatus(status: InvoiceStatus): PaymentMethod {
   return status === 'CREDIT' ? 'CREDIT' : 'CASH';
 }
@@ -93,6 +179,7 @@ export type CartLineInput = {
   unitPrice: string;
   localItemId: string;
   prescription?: PosInvoice['items'][number]['prescription'];
+  prescriptions?: PosInvoice['items'][number]['prescriptions'];
 };
 
 export type CartSaleInput = {
@@ -111,6 +198,7 @@ export type CartSaleInput = {
   labJob?: PosInvoice['labJob'];
   billLabOrgId?: string;
   assignAllToLab?: boolean;
+  sendPrescriptionToLab?: boolean;
 };
 
 export type LocalSaleInput = {
@@ -128,7 +216,7 @@ export type LocalSaleInput = {
 export type LocalSaleResult =
   { ok: true; invoice: PosInvoice; batches: InventoryCache[] } | { ok: false; message: string };
 
-/** Records a sale on the device and deducts cached stock. The sale is kept even when stock is short. */
+/** Records a sale on the device and deducts cached stock, down to the negative floor. */
 export function createLocalSale(input: LocalSaleInput): LocalSaleResult {
   if (!Number.isInteger(input.quantity) || input.quantity < 1) {
     return { ok: false, message: 'Quantity must be at least 1' };
@@ -143,9 +231,10 @@ export function createLocalSale(input: LocalSaleInput): LocalSaleResult {
   if (!batch) {
     return { ok: false, message: 'Choose a product that is saved on this device' };
   }
+  if (!saleWithinStockFloor(batch.stockQty, input.quantity)) {
+    return { ok: false, message: outOfStockSaleMessage(batch.productName) };
+  }
 
-  const deducted = Math.min(batch.stockQty, input.quantity);
-  const shortfall = input.quantity - deducted;
   const unitPrice = centsToMoney(moneyToCents(batch.salePrice));
   const total = centsToMoney(moneyToCents(unitPrice) * input.quantity);
   const issuedAt = input.now.toISOString();
@@ -160,11 +249,8 @@ export function createLocalSale(input: LocalSaleInput): LocalSaleResult {
     total,
     discount: '0.00',
     syncStatus: 'PENDING',
-    needsReview: shortfall > 0,
-    reviewReason:
-      shortfall > 0
-        ? `This device only had ${deducted} in stock. The sale was kept for the owner to review.`
-        : null,
+    needsReview: false,
+    reviewReason: null,
     issuedAt,
     items: [
       {
@@ -175,19 +261,19 @@ export function createLocalSale(input: LocalSaleInput): LocalSaleResult {
         quantity: input.quantity,
         unitPrice,
         salePrice: unitPrice,
-        stockShortfall: shortfall,
+        stockShortfall: 0,
       },
     ],
   };
 
   const batches = input.batches.map((entry) =>
-    entry.id === batch.id ? { ...entry, stockQty: entry.stockQty - deducted } : entry,
+    entry.id === batch.id ? { ...entry, stockQty: entry.stockQty - input.quantity } : entry,
   );
 
   return { ok: true, invoice, batches };
 }
 
-/** Records a multi-line sale on the device. Stock shortfalls are kept with the sale. */
+/** Records a multi-line sale on the device. Stock may go negative down to the floor. */
 export function createCartSale(input: CartSaleInput): LocalSaleResult {
   if (input.items.length === 0) {
     return { ok: false, message: 'Add a product before completing the sale' };
@@ -199,7 +285,6 @@ export function createCartSale(input: CartSaleInput): LocalSaleResult {
 
   const working = input.batches.map((batch) => ({ ...batch }));
   const lines: PosInvoice['items'] = [];
-  let shortUnits = 0;
   for (const item of input.items) {
     if (!Number.isInteger(item.quantity) || item.quantity < 1) {
       return { ok: false, message: 'Quantity must be at least 1' };
@@ -211,10 +296,10 @@ export function createCartSale(input: CartSaleInput): LocalSaleResult {
     if (!batch) {
       return { ok: false, message: 'Choose a product that is saved on this device' };
     }
-    const deducted = Math.min(batch.stockQty, item.quantity);
-    const shortfall = item.quantity - deducted;
-    batch.stockQty -= deducted;
-    shortUnits += shortfall;
+    if (!saleWithinStockFloor(batch.stockQty, item.quantity)) {
+      return { ok: false, message: outOfStockSaleMessage(batch.productName) };
+    }
+    batch.stockQty -= item.quantity;
     const unitPrice = centsToMoney(moneyToCents(item.unitPrice));
     lines.push({
       localItemId: item.localItemId,
@@ -224,8 +309,11 @@ export function createCartSale(input: CartSaleInput): LocalSaleResult {
       quantity: item.quantity,
       unitPrice,
       salePrice: centsToMoney(moneyToCents(batch.salePrice)),
-      stockShortfall: shortfall,
+      stockShortfall: 0,
       ...(item.prescription ? { prescription: item.prescription } : {}),
+      ...(item.prescriptions && item.prescriptions.length > 0
+        ? { prescriptions: item.prescriptions }
+        : {}),
     });
   }
 
@@ -270,16 +358,14 @@ export function createCartSale(input: CartSaleInput): LocalSaleResult {
     total: centsToMoney(totalCents),
     discount: centsToMoney(discount),
     syncStatus: 'PENDING',
-    needsReview: shortUnits > 0,
-    reviewReason:
-      shortUnits > 0
-        ? `This device was short by ${shortUnits} units. The sale was kept for the owner to review.`
-        : null,
+    needsReview: false,
+    reviewReason: null,
     issuedAt: input.now.toISOString(),
     items: lines,
     ...(input.labJob ? { labJob: input.labJob } : {}),
     ...(input.billLabOrgId ? { billLabOrgId: input.billLabOrgId } : {}),
     ...(input.assignAllToLab ? { assignAllToLab: true } : {}),
+    ...(input.sendPrescriptionToLab ? { sendPrescriptionToLab: true } : {}),
   };
 
   return { ok: true, invoice, batches: working };
@@ -334,7 +420,7 @@ export function applyInventoryPull(
     const held = reserved.get(batch.id) ?? 0;
     next.set(batch.id, {
       ...batch,
-      stockQty: Math.max(0, batch.stockQty - held),
+      stockQty: batch.stockQty - held,
     });
   }
   return [...next.values()];
@@ -467,10 +553,20 @@ export function invoicesToPush(local: readonly PosInvoice[]): OfflineInvoice[] {
         quantity: item.quantity,
         unitPrice: item.unitPrice,
         ...(item.prescription ? { prescription: item.prescription } : {}),
+        ...(item.prescriptions && item.prescriptions.length > 0
+          ? { prescriptions: item.prescriptions }
+          : {}),
       })),
       ...(invoice.labJob ? { labJob: invoice.labJob } : {}),
       ...(invoice.billLabOrgId ? { billLabOrgId: invoice.billLabOrgId } : {}),
       ...(invoice.assignAllToLab ? { assignAllToLab: true } : {}),
+      ...(invoice.sendPrescriptionToLab ? { sendPrescriptionToLab: true } : {}),
+      ...(invoice.deliveryAddress
+        ? {
+            deliveryAddress: invoice.deliveryAddress,
+            deliveryCharge: invoice.deliveryCharge ?? '0.00',
+          }
+        : {}),
     }));
 }
 

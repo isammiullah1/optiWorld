@@ -1,11 +1,12 @@
 'use client';
 
 import type { RetailerFeature } from '@optiworld/shared';
-import { Glasses, Settings } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import Link from 'next/link';
 
 import { SignOutButton } from '@/components/auth/SignOutButton';
 
+import { SidebarShopMark } from './SidebarShopMark';
 import {
   RETAILER_SECTIONS,
   canSeeRetailerNav,
@@ -18,6 +19,7 @@ import {
 type RetailerSidebarProps = {
   pathname: string;
   orgName: string;
+  logoUrl: string | null;
   userName: string;
   role: string;
   pendingCount: number;
@@ -30,6 +32,7 @@ type RetailerSidebarProps = {
 export function RetailerSidebar({
   pathname,
   orgName,
+  logoUrl,
   userName,
   role,
   pendingCount,
@@ -47,12 +50,7 @@ export function RetailerSidebar({
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-16 flex-col bg-navy print:hidden md:flex lg:w-[280px]">
       <div className="flex items-center gap-2 border-b border-white/10 px-3 py-4 lg:px-4">
-        <span
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-action text-white"
-          aria-hidden="true"
-        >
-          <Glasses size={18} />
-        </span>
+        <SidebarShopMark logoUrl={logoUrl} />
         <span className="hidden min-w-0 lg:block">
           {orgName ? (
             <span className="block truncate text-md font-semibold text-white">{orgName}</span>

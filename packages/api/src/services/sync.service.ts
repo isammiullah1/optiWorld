@@ -2,6 +2,8 @@ import { prisma } from '@optiworld/db';
 import {
   centsToMoney,
   moneyToCents,
+  outOfStockSaleMessage,
+  saleWithinStockFloor,
   type AuthSessionUser,
   type OfflineInvoice,
   type ResolveConflictRequest,
@@ -14,7 +16,12 @@ import {
 import { persistLinePrescription } from './customers.service.js';
 import { recordSaleMovements } from './inventory.service.js';
 import { recordInvoiceDelivery } from './deliveries.service.js';
-import { attachInvoiceLabJob, attachLineLabJobs } from './pos-billing.service.js';
+import { attachInvoiceLabJob, attachLineLabJobs, packLineReadings } from './pos-billing.service.js';
+import {
+  ensureShopLabServices,
+  openShopLabOrder,
+  recordShopLabExpenses,
+} from './shop-lab-orders.service.js';
 import { AppError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 
@@ -399,26 +406,79 @@ async function syncOneInvoice(
         customerName: customer.name,
         billLabOrgId: invoice.billLabOrgId,
         assignAllToLab: invoice.assignAllToLab === true,
-        lines: invoice.items.map((item, index) => {
+        lines: invoice.items.flatMap((item) => {
           const batch = locked.get(item.inventoryBatchId);
-          return {
-            productName: applied.lines[index]?.productName ?? batch?.productName ?? '',
-            category: batch?.category ?? '',
-            prescriptionRequired: batch?.prescriptionRequired ?? null,
-            reading: item.prescription
-              ? {
-                  right: item.prescription.right,
-                  left: item.prescription.left,
-                  add: item.prescription.add,
-                  pd: item.prescription.pd,
-                  notes: item.prescription.notes,
-                }
-              : null,
-            labOrgId: item.prescription?.labOrgId,
-            serviceIds: item.prescription?.labServiceIds,
-          };
+          const slots =
+            item.prescriptions && item.prescriptions.length > 0
+              ? item.prescriptions
+              : item.prescription
+                ? [item.prescription]
+                : [];
+          return slots.flatMap((reading) =>
+            reading
+              ? [
+                  {
+                    productName: batch?.productName ?? '',
+                    category: batch?.category ?? '',
+                    prescriptionRequired: batch?.prescriptionRequired ?? null,
+                    reading: {
+                      title: reading.title,
+                      right: reading.right,
+                      left: reading.left,
+                      add: reading.add,
+                      pd: reading.pd,
+                      notes: reading.notes,
+                    },
+                    labOrgId: reading.labOrgId,
+                    serviceIds: reading.labServiceIds,
+                  },
+                ]
+              : [],
+          );
         }),
       });
+      if (invoice.sendPrescriptionToLab) {
+        const hasReading = invoice.items.some(
+          (item) =>
+            item.prescription !== undefined ||
+            (item.prescriptions?.some((slot) => slot !== null) ?? false),
+        );
+        if (hasReading) {
+          await ensureShopLabServices(orgId);
+          const orderId = await openShopLabOrder(tx, { orgId, invoiceId: created.id, userId });
+          try {
+            await recordShopLabExpenses(tx, {
+              orgId,
+              invoiceId: created.id,
+              orderId,
+              readings: invoice.items.flatMap((item) =>
+                item.prescriptions && item.prescriptions.length > 0
+                  ? item.prescriptions
+                  : item.prescription
+                    ? [item.prescription]
+                    : [],
+              ),
+            });
+          } catch (error) {
+            if (!(error instanceof AppError) || created.needsReview) {
+              throw error;
+            }
+            await tx.invoice.update({
+              where: { id: created.id },
+              data: { needsReview: true, reviewReason: error.message },
+            });
+          }
+        } else if (!created.needsReview) {
+          await tx.invoice.update({
+            where: { id: created.id },
+            data: {
+              needsReview: true,
+              reviewReason: 'This bill was marked for the lab, but it has no prescription.',
+            },
+          });
+        }
+      }
+
       if (missingLineLab && !created.needsReview) {
         await tx.invoice.update({
           where: { id: created.id },
@@ -464,7 +524,7 @@ async function syncOneInvoice(
   } catch (error) {
     if (error instanceof SaleNotApplied) {
       await recordConflictAlert(orgId, error.message);
-      return conflictResult(invoice.localId, error.message);
+      return conflictResult(invoice.localId, error.message, undefined, true);
     }
     if (!isUniqueConstraint(error)) {
       throw error;
@@ -604,16 +664,26 @@ async function linePrescriptions(
   orgId: string,
   customerId: string,
   items: OfflineInvoice['items'],
-): Promise<Map<string, { summary: string }>> {
-  const snapshots = new Map<string, { summary: string }>();
+): Promise<Map<string, object>> {
+  const snapshots = new Map<string, object>();
   for (const item of items) {
-    if (!item.prescription) {
+    const slots =
+      item.prescriptions && item.prescriptions.length > 0
+        ? item.prescriptions
+        : item.prescription
+          ? [item.prescription]
+          : [];
+    if (slots.length === 0) {
       continue;
     }
-    snapshots.set(
-      item.localItemId,
-      await persistLinePrescription(orgId, customerId, item.prescription),
-    );
+    const stored: Array<object | null> = [];
+    for (const slot of slots) {
+      stored.push(slot ? await persistLinePrescription(orgId, customerId, slot) : null);
+    }
+    const packed = packLineReadings(stored);
+    if (packed) {
+      snapshots.set(item.localItemId, packed);
+    }
   }
   return snapshots;
 }
@@ -621,7 +691,7 @@ async function linePrescriptions(
 function applySaleToStock(
   invoice: OfflineInvoice,
   locked: Map<string, LockedBatch>,
-  prescriptions: Map<string, { summary: string }> = new Map(),
+  prescriptions: Map<string, object> = new Map(),
 ): {
   lines: Array<{
     inventoryBatchId: string;
@@ -631,7 +701,7 @@ function applySaleToStock(
     unitPrice: string;
     salePrice: string;
     stockShortfall: number;
-    prescription?: { summary: string };
+    prescription?: object;
   }>;
   stockWrites: Map<string, number>;
   needsReview: boolean;
@@ -639,7 +709,6 @@ function applySaleToStock(
   shortfalls: SyncInvoiceResult['stockShortfalls'];
 } {
   const lines = [];
-  let shortUnits = 0;
   const shortfalls: SyncInvoiceResult['stockShortfalls'] = [];
 
   for (const item of invoice.items) {
@@ -649,10 +718,12 @@ function applySaleToStock(
         'A product on this sale is not in the organisation. The sale is still on this device.',
       );
     }
-    const deducted = Math.min(batch.stockQty, item.quantity);
-    const shortfall = item.quantity - deducted;
-    batch.stockQty -= deducted;
-    shortUnits += shortfall;
+    if (!saleWithinStockFloor(batch.stockQty, item.quantity)) {
+      throw new SaleNotApplied(
+        `${outOfStockSaleMessage(batch.productName)} The sale is still on this device.`,
+      );
+    }
+    batch.stockQty -= item.quantity;
     const unitPrice = centsToMoney(moneyToCents(item.unitPrice));
     lines.push({
       inventoryBatchId: item.inventoryBatchId,
@@ -661,7 +732,7 @@ function applySaleToStock(
       quantity: item.quantity,
       unitPrice,
       salePrice: batch.salePrice,
-      stockShortfall: shortfall,
+      stockShortfall: 0,
       ...(prescriptions.get(item.localItemId)
         ? { prescription: prescriptions.get(item.localItemId) }
         : {}),
@@ -669,8 +740,8 @@ function applySaleToStock(
     shortfalls.push({
       inventoryBatchId: item.inventoryBatchId,
       requested: item.quantity,
-      deducted,
-      shortfall,
+      deducted: item.quantity,
+      shortfall: 0,
     });
   }
 
@@ -679,16 +750,11 @@ function applySaleToStock(
     stockWrites.set(batchId, batch.stockQty);
   }
 
-  const reviewReason =
-    shortUnits > 0
-      ? `Stock was short by ${shortUnits} units. The sale was kept and needs an owner review.`
-      : null;
-
   return {
     lines,
     stockWrites,
-    needsReview: shortUnits > 0,
-    reviewReason,
+    needsReview: false,
+    reviewReason: null,
     shortfalls,
   };
 }
@@ -887,13 +953,14 @@ function conflictResult(
   localId: string,
   reason: string,
   existing?: StoredInvoice,
+  needsReview = false,
 ): SyncInvoiceResult {
   return {
     localId,
     syncStatus: 'CONFLICT',
     serverId: existing?.id ?? null,
     invoiceNumber: existing?.invoiceNumber ?? null,
-    needsReview: existing?.needsReview ?? false,
+    needsReview: needsReview || (existing?.needsReview ?? false),
     reviewReason: reason,
     stockShortfalls: [],
   };

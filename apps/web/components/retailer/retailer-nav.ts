@@ -1,10 +1,12 @@
 import type { RetailerFeature } from '@optiworld/shared';
 import {
+  Banknote,
   BarChart3,
   Bell,
   BookOpen,
   ClipboardList,
   Clock,
+  Scissors,
   FlaskConical,
   LayoutDashboard,
   ListChecks,
@@ -44,7 +46,25 @@ export const RETAILER_SECTIONS: readonly {
         badge: 'pending',
         feature: 'billing',
       },
-      { href: '/retailer/reports/sales', label: 'Sales', icon: BarChart3, feature: 'reports' },
+      {
+        href: '/retailer/lab-orders',
+        label: 'Orders in Lab',
+        icon: Clock,
+        feature: 'billing',
+      },
+      {
+        href: '/retailer/lab-services',
+        label: 'Lab services',
+        icon: Scissors,
+        feature: 'billing',
+      },
+      { href: '/retailer/reports/sales', label: 'Sales', icon: Banknote, feature: 'reports' },
+      {
+        href: '/retailer/reports/sales/reports',
+        label: 'Reports',
+        icon: BarChart3,
+        feature: 'reports',
+      },
       { href: '/retailer/inventory', label: 'Inventory', icon: Package, feature: 'inventory' },
       { href: '/retailer/bill-pad', label: 'Bill pad', icon: ScrollText, feature: 'billPad' },
       { href: '/retailer/ledger', label: 'Ledger', icon: BookOpen, ownerOnly: true },
@@ -128,6 +148,9 @@ export function isRetailerNavActive(pathname: string, href: string): boolean {
   }
   if (href.startsWith('/retailer/billing')) {
     return pathname.startsWith('/retailer/billing');
+  }
+  if (href === '/retailer/reports/sales') {
+    return pathname === href;
   }
   return pathname === href || pathname.startsWith(`${href}/`);
 }

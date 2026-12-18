@@ -25,6 +25,7 @@ import {
   saveLaboratoryNotes,
   setLaboratoryUrgent,
 } from '../../services/laboratory-jobs';
+import { AppHeader, ShopIdentity } from '../../components/shared';
 import { colors } from '../../theme/colors';
 
 const TABS = [
@@ -101,6 +102,7 @@ export function JobsScreen(): React.ReactElement {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
     >
       <Text style={styles.title}>Jobs</Text>
+      <ShopIdentity />
       <View style={styles.tabs}>
         {TABS.map((item) => (
           <Pressable
@@ -194,60 +196,60 @@ function JobDetail({
   const [notes, setNotes] = useState(job.notes ?? '');
   const next = NEXT[job.status];
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Pressable onPress={onBack} style={styles.button}>
-        <Text style={styles.buttonText}>Back</Text>
-      </Pressable>
-      <Text style={styles.ref}>{job.referenceNumber}</Text>
-      <Text style={styles.name}>{job.patientName}</Text>
-      <Text style={styles.meta}>
-        via {job.retailerName ?? 'Walk-in'} · {LABELS[job.status]}
-      </Text>
-      <Text style={styles.meta}>
-        R {job.prescription.right.sphere || '—'} / {job.prescription.right.cylinder || '—'} ×{' '}
-        {job.prescription.right.axis || '—'}
-      </Text>
-      <Text style={styles.meta}>
-        L {job.prescription.left.sphere || '—'} / {job.prescription.left.cylinder || '—'} ×{' '}
-        {job.prescription.left.axis || '—'}
-      </Text>
-      <Text style={styles.meta}>
-        ADD {job.prescription.add || '—'} · PD {job.prescription.pd || '—'}
-      </Text>
-      <TextInput
-        value={notes}
-        onChangeText={setNotes}
-        multiline
-        style={styles.input}
-        placeholder="Internal lab notes"
-      />
-      <Pressable
-        onPress={() => {
-          void saveLaboratoryNotes(job.id, notes).then(() => onChanged(job.id));
-        }}
-        style={styles.secondary}
-      >
-        <Text style={styles.secondaryText}>Save notes</Text>
-      </Pressable>
-      {next ? (
+    <View style={styles.screen}>
+      <AppHeader title={job.referenceNumber} onBack={onBack} />
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <Text style={styles.ref}>{job.referenceNumber}</Text>
+        <Text style={styles.name}>{job.patientName}</Text>
+        <Text style={styles.meta}>
+          via {job.retailerName ?? 'Walk-in'} · {LABELS[job.status]}
+        </Text>
+        <Text style={styles.meta}>
+          R {job.prescription.right.sphere || '—'} / {job.prescription.right.cylinder || '—'} ×{' '}
+          {job.prescription.right.axis || '—'}
+        </Text>
+        <Text style={styles.meta}>
+          L {job.prescription.left.sphere || '—'} / {job.prescription.left.cylinder || '—'} ×{' '}
+          {job.prescription.left.axis || '—'}
+        </Text>
+        <Text style={styles.meta}>
+          ADD {job.prescription.add || '—'} · PD {job.prescription.pd || '—'}
+        </Text>
+        <TextInput
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+          style={styles.input}
+          placeholder="Internal lab notes"
+        />
         <Pressable
           onPress={() => {
-            void advanceLaboratoryJob(job.id, next).then(() => onChanged(job.id));
+            void saveLaboratoryNotes(job.id, notes).then(() => onChanged(job.id));
           }}
-          style={styles.button}
+          style={styles.secondary}
         >
-          <Text style={styles.buttonText}>Move to {LABELS[next]}</Text>
+          <Text style={styles.secondaryText}>Save notes</Text>
         </Pressable>
-      ) : null}
-      <Pressable
-        onPress={() => {
-          void setLaboratoryUrgent(job.id, !job.isUrgent).then(() => onChanged(job.id));
-        }}
-        style={styles.secondary}
-      >
-        <Text style={styles.secondaryText}>{job.isUrgent ? 'Clear urgent' : 'Flag urgent'}</Text>
-      </Pressable>
-    </ScrollView>
+        {next ? (
+          <Pressable
+            onPress={() => {
+              void advanceLaboratoryJob(job.id, next).then(() => onChanged(job.id));
+            }}
+            style={styles.button}
+          >
+            <Text style={styles.buttonText}>Move to {LABELS[next]}</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={() => {
+            void setLaboratoryUrgent(job.id, !job.isUrgent).then(() => onChanged(job.id));
+          }}
+          style={styles.secondary}
+        >
+          <Text style={styles.secondaryText}>{job.isUrgent ? 'Clear urgent' : 'Flag urgent'}</Text>
+        </Pressable>
+      </ScrollView>
+    </View>
   );
 }
 

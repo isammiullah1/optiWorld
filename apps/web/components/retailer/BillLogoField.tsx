@@ -1,10 +1,17 @@
 'use client';
 
-import { ImagePlus, Trash2 } from 'lucide-react';
+import { Crop, ImagePlus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
-const MAX_LOGO_BYTES = 1_048_576;
+import { LogoCropDialog } from './LogoCropDialog';
+import { MAX_LOGO_BYTES, logoOutputMime, type LogoMime } from './logo-crop';
+
 const ACCEPTED = new Set(['image/png', 'image/jpeg', 'image/webp']);
+
+type PendingLogo = {
+  src: string;
+  mime: LogoMime;
+};
 
 export function BillLogoField({
   logoUrl,
@@ -21,6 +28,29 @@ export function BillLogoField({
 }): React.ReactElement {
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingLogo | null>(null);
+  const [opening, setOpening] = useState(false);
+
+  async function openSavedLogo(): Promise<void> {
+    if (!logoUrl || disabled || busy || opening) {
+      return;
+    }
+    setOpening(true);
+    setError(null);
+    try {
+      const response = await fetch(logoUrl);
+      if (!response.ok) {
+        throw new Error('The logo could not be read.');
+      }
+      const blob = await response.blob();
+      const src = await readBlob(blob);
+      setPending({ src, mime: logoOutputMime(mimeFromLogo(blob.type, logoUrl)) });
+    } catch (caught: unknown) {
+      setError(caught instanceof Error ? caught.message : 'The logo could not be read.');
+    } finally {
+      setOpening(false);
+    }
+  }
 
   return (
     <div className="grid gap-2">
@@ -54,9 +84,7 @@ export function BillLogoField({
                 return;
               }
               setError(null);
-              void onUpload(image).catch((caught: unknown) => {
-                setError(caught instanceof Error ? caught.message : 'The logo could not be saved');
-              });
+              setPending({ src: image, mime: logoOutputMime(file.type) });
             };
             reader.onerror = () => setError('The logo could not be read.');
             reader.readAsDataURL(file);
@@ -89,12 +117,69 @@ export function BillLogoField({
             Remove logo
           </button>
         ) : null}
+        {logoUrl ? (
+          <button
+            type="button"
+            disabled={disabled || busy || opening}
+            onClick={() => {
+              void openSavedLogo();
+            }}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-action bg-white px-4 text-sm text-action disabled:opacity-50"
+          >
+            <Crop size={16} aria-hidden="true" />
+            {opening ? 'Opening logo…' : 'Adjust logo'}
+          </button>
+        ) : null}
       </div>
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}
+      {pending ? (
+        <LogoCropDialog
+          src={pending.src}
+          mime={pending.mime}
+          onCancel={() => {
+            if (!busy) {
+              setPending(null);
+            }
+          }}
+          onConfirm={async (image) => {
+            await onUpload(image);
+            setPending(null);
+          }}
+        />
+      ) : null}
     </div>
   );
+}
+
+function readBlob(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+        return;
+      }
+      reject(new Error('The logo could not be read.'));
+    };
+    reader.onerror = () => reject(new Error('The logo could not be read.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function mimeFromLogo(blobType: string, url: string): string {
+  if (blobType === 'image/png' || blobType === 'image/jpeg' || blobType === 'image/webp') {
+    return blobType;
+  }
+  const path = url.split('?')[0]?.toLowerCase() ?? '';
+  if (path.endsWith('.jpg') || path.endsWith('.jpeg')) {
+    return 'image/jpeg';
+  }
+  if (path.endsWith('.webp')) {
+    return 'image/webp';
+  }
+  return 'image/png';
 }

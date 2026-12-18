@@ -4,23 +4,60 @@ import {
   CustomerProfileSchema,
   CustomerRecordSchema,
   PageMetaSchema,
+  SavedPrescriptionSchema,
   RecordPaymentResultSchema,
   type CreateCustomerRequest,
   type CustomerLedger,
+  type UpdateCustomerRequest,
   type CustomerListItem,
   type CustomerListQuery,
   type CustomerProfile,
   type CustomerRecord,
+  type ItemPrescription,
   type RecordPaymentRequest,
+  type SavedPrescription,
   type RecordPaymentResult,
 } from '@optiworld/shared';
 import { z } from 'zod';
 
 import { getAccessToken } from './auth-service';
+import { shopApi } from './shop-scope';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
 
+const customerPageSchema = z.object({
+  success: z.literal(true),
+  data: z.array(CustomerListItemSchema),
+  meta: PageMetaSchema,
+});
+
 export async function loadMobileCustomers(query: CustomerListQuery): Promise<CustomerListItem[]> {
+  const response = await getJson(customerPagePath(query), customerPageSchema);
+  return response.data;
+}
+
+export async function loadAllMobileCustomers(
+  query: CustomerListQuery,
+): Promise<CustomerListItem[]> {
+  const rows: CustomerListItem[] = [];
+  let page = 1;
+  let total = Number.POSITIVE_INFINITY;
+  while (rows.length < total && page <= 50) {
+    const response = await getJson(
+      customerPagePath({ ...query, page, limit: 100 }),
+      customerPageSchema,
+    );
+    total = response.meta.total;
+    rows.push(...response.data);
+    if (response.data.length === 0) {
+      break;
+    }
+    page += 1;
+  }
+  return rows;
+}
+
+function customerPagePath(query: CustomerListQuery): string {
   const params = new URLSearchParams({
     q: query.q,
     dues: query.dues,
@@ -28,21 +65,26 @@ export async function loadMobileCustomers(query: CustomerListQuery): Promise<Cus
     page: String(query.page),
     limit: String(query.limit),
   });
-  const response = await getJson(
-    `/api/v1/retailer/customers?${params.toString()}`,
-    z.object({
-      success: z.literal(true),
-      data: z.array(CustomerListItemSchema),
-      meta: PageMetaSchema,
-    }),
-  );
-  return response.data;
+  return `${shopApi('/customers')}?${params.toString()}`;
 }
 
 export async function createMobileCustomer(input: CreateCustomerRequest): Promise<CustomerRecord> {
   const response = await send(
-    '/api/v1/retailer/customers',
+    shopApi('/customers'),
     'POST',
+    input,
+    z.object({ success: z.literal(true), data: CustomerRecordSchema }),
+  );
+  return response.data;
+}
+
+export async function updateMobileCustomer(
+  customerId: string,
+  input: UpdateCustomerRequest,
+): Promise<CustomerRecord> {
+  const response = await send(
+    `${shopApi('/customers')}/${customerId}`,
+    'PATCH',
     input,
     z.object({ success: z.literal(true), data: CustomerRecordSchema }),
   );
@@ -51,7 +93,7 @@ export async function createMobileCustomer(input: CreateCustomerRequest): Promis
 
 export async function loadMobileCustomer(customerId: string): Promise<CustomerProfile> {
   const response = await getJson(
-    `/api/v1/retailer/customers/${customerId}`,
+    `${shopApi('/customers')}/${customerId}`,
     z.object({ success: z.literal(true), data: CustomerProfileSchema }),
   );
   return response.data;
@@ -59,8 +101,43 @@ export async function loadMobileCustomer(customerId: string): Promise<CustomerPr
 
 export async function loadMobileLedger(customerId: string): Promise<CustomerLedger> {
   const response = await getJson(
-    `/api/v1/retailer/customers/${customerId}/ledger`,
+    `${shopApi('/customers')}/${customerId}/ledger`,
     z.object({ success: z.literal(true), data: CustomerLedgerSchema }),
+  );
+  return response.data;
+}
+
+export async function loadMobilePrescriptions(customerId: string): Promise<SavedPrescription[]> {
+  const response = await getJson(
+    `${shopApi('/customers')}/${customerId}/prescriptions`,
+    z.object({ success: z.literal(true), data: z.array(SavedPrescriptionSchema) }),
+  );
+  return response.data;
+}
+
+export async function saveMobilePrescription(
+  customerId: string,
+  input: ItemPrescription,
+): Promise<SavedPrescription> {
+  const response = await send(
+    `${shopApi('/customers')}/${customerId}/prescriptions`,
+    'POST',
+    input,
+    z.object({ success: z.literal(true), data: SavedPrescriptionSchema }),
+  );
+  return response.data;
+}
+
+export async function updateMobilePrescription(
+  customerId: string,
+  prescriptionId: string,
+  input: ItemPrescription,
+): Promise<SavedPrescription> {
+  const response = await send(
+    `${shopApi('/customers')}/${customerId}/prescriptions/${prescriptionId}`,
+    'PATCH',
+    input,
+    z.object({ success: z.literal(true), data: SavedPrescriptionSchema }),
   );
   return response.data;
 }
@@ -70,7 +147,7 @@ export async function recordMobilePayment(
   input: RecordPaymentRequest,
 ): Promise<RecordPaymentResult> {
   const response = await send(
-    `/api/v1/retailer/customers/${customerId}/payments`,
+    `${shopApi('/customers')}/${customerId}/payments`,
     'POST',
     input,
     z.object({ success: z.literal(true), data: RecordPaymentResultSchema }),

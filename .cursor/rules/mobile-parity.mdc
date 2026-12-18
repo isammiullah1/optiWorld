@@ -1,0 +1,19 @@
+---
+description: Keep the Expo mobile app in step with web features and screens
+alwaysApply: true
+---
+
+# Web and mobile stay together
+
+OptiWorld has two clients on one API: `apps/web` and `apps/mobile` (Expo, Android). A feature is not done when only the website has it.
+
+When you add or change a website screen, flow, or API the website calls:
+
+- Add or update the matching screen in `apps/mobile/src/screens`.
+- Call the same `/api/v1` route and shared Zod schema. Do not invent a second contract.
+- Put the screen on the retailer, wholesaler, or laboratory navigator, including the More menu.
+- Wholesaler shop routes (`/api/v1/retailer/...` on the web) use `/api/v1/wholesaler/counter/...` on the phone through `shopApi()`.
+- Keep phone layout usable: scroll, wrap, no fixed wide rows, and press targets at least 44pt.
+- Hide actions the API would reject, including wholesaler confirm on orders the wholesaler opened, and staff sections the account cannot use.
+
+Do not copy web JSX or Tailwind into React Native. Rebuild the screen with the mobile theme in `apps/mobile/src/theme/colors.ts`.

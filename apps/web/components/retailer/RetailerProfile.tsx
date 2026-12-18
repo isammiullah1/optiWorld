@@ -8,10 +8,15 @@ import { useEffect, useState } from 'react';
 import { CustomerPhoneField } from './CustomerPhoneField';
 import { RetailerTeam } from './RetailerTeam';
 import { SettingsPanel } from './SettingsPanel';
+import { ShopLogoField } from './ShopLogoField';
+import { resolveBillLogoUrl } from './ShopMark';
 import {
   loadRetailerProfile,
+  notifyShopProfileChanged,
+  removeRetailerShopLogo,
   saveRetailerAccount,
   saveRetailerShopProfile,
+  uploadRetailerShopLogo,
 } from './retailer-account-api';
 
 const fieldClass =
@@ -68,6 +73,7 @@ export function RetailerProfile(): React.ReactElement {
             description="Laboratories and wholesalers use the username when they send a connection request."
             icon={Store}
             tone="blue"
+            defaultOpen
           >
             <ShopForm
               profile={profile}
@@ -75,6 +81,25 @@ export function RetailerProfile(): React.ReactElement {
               onSave={async (input) => {
                 const next = await saveRetailerShopProfile(token, input);
                 setProfile(next);
+                notifyShopProfileChanged();
+              }}
+              onUploadLogo={async (image, useForBillPad) => {
+                const result = await uploadRetailerShopLogo(token, image, useForBillPad);
+                setProfile((current) =>
+                  current
+                    ? { ...current, shop: { ...current.shop, logoUrl: result.logoUrl } }
+                    : current,
+                );
+                notifyShopProfileChanged();
+              }}
+              onRemoveLogo={async () => {
+                const result = await removeRetailerShopLogo(token);
+                setProfile((current) =>
+                  current
+                    ? { ...current, shop: { ...current.shop, logoUrl: result.logoUrl } }
+                    : current,
+                );
+                notifyShopProfileChanged();
               }}
             />
           </SettingsPanel>
@@ -112,6 +137,8 @@ function ShopForm({
   profile,
   canEdit,
   onSave,
+  onUploadLogo,
+  onRemoveLogo,
 }: {
   profile: RetailerSessionProfile;
   canEdit: boolean;
@@ -123,6 +150,8 @@ function ShopForm({
     whatsappNumber: string;
     about: string;
   }) => Promise<void>;
+  onUploadLogo: (image: string, useForBillPad: boolean) => Promise<void>;
+  onRemoveLogo: () => Promise<void>;
 }): React.ReactElement {
   const shop = profile.shop;
   const [name, setName] = useState(shop.name);
@@ -132,6 +161,7 @@ function ShopForm({
   const [whatsappNumber, setWhatsappNumber] = useState(shop.whatsappNumber ?? '');
   const [about, setAbout] = useState(shop.about ?? '');
   const [saving, setSaving] = useState(false);
+  const [logoBusy, setLogoBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -156,6 +186,36 @@ function ShopForm({
           .finally(() => setSaving(false));
       }}
     >
+      <ShopLogoField
+        shopName={name || shop.name}
+        logoUrl={resolveBillLogoUrl(shop.logoUrl)}
+        disabled={!canEdit}
+        busy={logoBusy}
+        onUpload={async (image, useForBillPad) => {
+          setLogoBusy(true);
+          setError(null);
+          setMessage(null);
+          try {
+            await onUploadLogo(image, useForBillPad);
+            setMessage(
+              useForBillPad ? 'Shop logo saved and copied to the bill pad.' : 'Shop logo saved.',
+            );
+          } finally {
+            setLogoBusy(false);
+          }
+        }}
+        onRemove={async () => {
+          setLogoBusy(true);
+          setError(null);
+          setMessage(null);
+          try {
+            await onRemoveLogo();
+            setMessage('Shop logo removed.');
+          } finally {
+            setLogoBusy(false);
+          }
+        }}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Shop name" value={name} disabled={!canEdit} onChange={setName} />
         <Field label="Username" value={shop.username ?? ''} disabled onChange={() => undefined} />

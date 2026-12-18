@@ -38,7 +38,7 @@ const DAY_MS = 86_400_000;
 // A missing review note is a normal bill. `not` alone drops those rows in SQL.
 const excludeOpeningCredit = {
   OR: [{ reviewReason: null }, { reviewReason: { not: 'Opening credit' } }],
-} as const;
+};
 const MAX_DAYS = 366;
 const MONTH_LABELS = [
   'Jan',

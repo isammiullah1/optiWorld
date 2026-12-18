@@ -1,7 +1,7 @@
 'use client';
 
 import type { WholesalerCatalogItem } from '@optiworld/shared';
-import { Banknote, Package, PackageX, Search } from 'lucide-react';
+import { Banknote, Eye, Package, PackageX, Pencil, Plus, Search, Tags } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -129,7 +129,10 @@ export function CatalogManager(): React.ReactElement {
               </span>
             </label>
             <label className="grid gap-1 text-xs text-ink2">
-              Category
+              <span className="inline-flex items-center gap-1">
+                <Tags size={14} className="text-action" aria-hidden="true" />
+                Category
+              </span>
               <select
                 aria-label="Category"
                 value={category}
@@ -146,19 +149,21 @@ export function CatalogManager(): React.ReactElement {
             </label>
             <button
               type="button"
-              className="h-9 rounded-lg border border-line bg-white px-3 text-sm text-ink2"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-sm text-ink2"
               onClick={() => setPreview((current) => (current === 'OFF' ? 'FULL' : 'OFF'))}
             >
+              <Eye size={15} aria-hidden="true" />
               Preview as retailer
             </button>
             <button
               type="button"
-              className="h-9 rounded-lg bg-action px-4 text-sm font-medium text-white"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-action px-4 text-sm font-medium text-white"
               onClick={() => {
                 setEditing(null);
                 setDrawerOpen(true);
               }}
             >
+              <Plus size={15} aria-hidden="true" />
               Add product
             </button>
           </div>
@@ -310,12 +315,13 @@ export function CatalogManager(): React.ReactElement {
                     <td className="px-3 py-2">
                       <button
                         type="button"
-                        className="inline-flex h-8 items-center text-xs font-medium text-action"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-white px-2 text-xs font-medium text-ink"
                         onClick={() => {
                           setEditing(product);
                           setDrawerOpen(true);
                         }}
                       >
+                        <Pencil size={14} aria-hidden="true" />
                         Edit
                       </button>
                     </td>

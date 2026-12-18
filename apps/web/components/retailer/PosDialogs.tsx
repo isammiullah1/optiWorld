@@ -2,9 +2,11 @@
 
 import {
   CreateCustomerSchema,
+  stockFloorDialogCopy,
   type CreateCustomerRequest,
   type CustomerSearchHit,
 } from '@optiworld/shared';
+import { PackageX } from 'lucide-react';
 import { useState } from 'react';
 
 import { formatRupee } from './dashboard-format';
@@ -227,6 +229,78 @@ export function CustomerPicker({
             Add customer
           </button>
         )}
+      </div>
+    </div>
+  );
+}
+
+export function StockFloorDialog({
+  mode,
+  productName,
+  stock,
+  allowance,
+  onRemove,
+  onAdd,
+}: {
+  mode: 'stop' | 'confirm';
+  productName: string;
+  stock: number;
+  allowance: number;
+  onRemove: () => void;
+  onAdd: () => void;
+}): React.ReactElement {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center"
+      role="presentation"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="stock-floor-title"
+        aria-describedby="stock-floor-product stock-floor-copy"
+        className="w-full max-w-md overflow-hidden rounded-t-xl border-2 border-danger bg-white sm:rounded-xl"
+      >
+        <div className="flex items-center gap-2 bg-danger-soft px-4 py-3">
+          <PackageX className="h-6 w-6 shrink-0 text-danger" aria-hidden="true" />
+          <h2 id="stock-floor-title" className="text-lg font-bold text-danger">
+            OUT OF STOCK
+          </h2>
+        </div>
+        <div className="grid gap-3 p-4">
+          <p id="stock-floor-product" className="text-sm font-medium text-ink">
+            {productName}
+          </p>
+          <p id="stock-floor-copy" className="text-sm text-ink2">
+            {stockFloorDialogCopy(mode, productName, stock, allowance)}
+          </p>
+          {mode === 'stop' ? (
+            <button
+              type="button"
+              onClick={onRemove}
+              className="min-h-[44px] rounded-lg bg-action text-sm font-medium text-white"
+            >
+              Close
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onRemove}
+                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-lg bg-danger px-2 text-[13px] font-medium leading-none text-white"
+              >
+                Remove item from bill
+              </button>
+              <button
+                type="button"
+                onClick={onAdd}
+                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-lg bg-teal px-2 text-[13px] font-medium leading-none text-white"
+              >
+                Add item in the bill
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

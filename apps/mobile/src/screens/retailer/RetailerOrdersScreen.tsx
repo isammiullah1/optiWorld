@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { RetailerOrderRow } from '@optiworld/shared';
 
 import { loadRetailerOrders } from '../../services/catalog-orders';
+import { AppHeader } from '../../components/shared';
 import { colors } from '../../theme/colors';
 
 const FILTERS = ['ALL', 'PENDING', 'CONFIRMED', 'DISPATCHED', 'DELIVERED'] as const;
@@ -27,37 +28,36 @@ export function RetailerOrdersScreen({
   }, [filter]);
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Pressable onPress={onBack} style={styles.back}>
-        <Text style={styles.link}>Back</Text>
-      </Pressable>
-      <Text style={styles.title}>Orders</Text>
-      <View style={styles.row}>
-        {FILTERS.map((status) => (
-          <Pressable
-            key={status}
-            onPress={() => setFilter(status)}
-            style={[styles.chip, filter === status && styles.chipOn]}
-          >
-            <Text style={filter === status ? styles.chipOnText : styles.meta}>
-              {status === 'ALL' ? 'All' : status}
+    <View style={styles.screen}>
+      <AppHeader title="Orders" onBack={onBack} />
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <View style={styles.row}>
+          {FILTERS.map((status) => (
+            <Pressable
+              key={status}
+              onPress={() => setFilter(status)}
+              style={[styles.chip, filter === status && styles.chipOn]}
+            >
+              <Text style={filter === status ? styles.chipOnText : styles.meta}>
+                {status === 'ALL' ? 'All' : status}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {rows.map((row) => (
+          <Pressable key={row.id} style={styles.card} onPress={() => onOpen(row.id)}>
+            <Text style={styles.name}>
+              #{row.reference} · {row.wholesalerName}
             </Text>
+            <Text style={styles.meta}>
+              {row.itemCount} items · {row.status}
+            </Text>
+            <Text style={styles.link}>View</Text>
           </Pressable>
         ))}
-      </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {rows.map((row) => (
-        <Pressable key={row.id} style={styles.card} onPress={() => onOpen(row.id)}>
-          <Text style={styles.name}>
-            #{row.reference} · {row.wholesalerName}
-          </Text>
-          <Text style={styles.meta}>
-            {row.itemCount} items · {row.status}
-          </Text>
-          <Text style={styles.link}>View</Text>
-        </Pressable>
-      ))}
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 

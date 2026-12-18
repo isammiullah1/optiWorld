@@ -5,6 +5,7 @@ import type {
   WholesalerListingProfile,
 } from '@optiworld/shared';
 
+import { billLogoPath } from '../lib/bill-logo-store.js';
 import { AppError } from '../lib/errors.js';
 
 export async function getListingProfile(auth: AuthSessionUser): Promise<WholesalerListingProfile> {
@@ -19,6 +20,7 @@ export async function getListingProfile(auth: AuthSessionUser): Promise<Wholesal
       phone: true,
       whatsappNumber: true,
       listingProfileNotes: true,
+      shopLogoKey: true,
     },
   });
   if (!org) {
@@ -32,6 +34,7 @@ export async function getListingProfile(auth: AuthSessionUser): Promise<Wholesal
     phone: org.phone,
     whatsappNumber: org.whatsappNumber,
     listingProfileNotes: org.listingProfileNotes,
+    logoUrl: billLogoPath(org.shopLogoKey),
   };
 }
 

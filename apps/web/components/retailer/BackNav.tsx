@@ -14,6 +14,14 @@ function rootPrefix(): '/retailer' | '/wholesaler' {
   return shopScope() === 'wholesaler' ? '/wholesaler' : '/retailer';
 }
 
+function isDashboard(pathname: string): boolean {
+  return (
+    pathname === '/retailer/dashboard' ||
+    pathname === '/wholesaler/dashboard' ||
+    pathname === '/laboratory/dashboard'
+  );
+}
+
 function readStack(): string[] {
   const prefix = rootPrefix();
   try {
@@ -99,7 +107,7 @@ export function BackNav(): React.ReactElement | null {
     setPrevious(remember(location));
   }, [location]);
 
-  if (!previous) {
+  if (isDashboard(pathname) || !previous) {
     return null;
   }
 

@@ -2,15 +2,22 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { WholesalerDashboard } from '@optiworld/shared';
 
-import { EmptyState, SkeletonCard, StatusBadge } from '../../components/shared';
+import { EmptyState, ShopIdentity, SkeletonCard, StatusBadge } from '../../components/shared';
+import { AppIcon } from '../../components/shared/AppIcon';
 import { loadWholesalerDashboard } from '../../services/mobile-directory';
 import { colors } from '../../theme/colors';
 
 type DashboardHomeScreenProps = {
   onOpenOrder: (orderId: string) => void;
+  onNewOrder: () => void;
+  onNewSale: () => void;
 };
 
-export function DashboardHomeScreen({ onOpenOrder }: DashboardHomeScreenProps): React.ReactElement {
+export function DashboardHomeScreen({
+  onOpenOrder,
+  onNewOrder,
+  onNewSale,
+}: DashboardHomeScreenProps): React.ReactElement {
   const [data, setData] = useState<WholesalerDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,14 +44,101 @@ export function DashboardHomeScreen({ onOpenOrder }: DashboardHomeScreenProps): 
 
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
+      <ShopIdentity />
+      <View style={styles.actions}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onNewOrder}
+          style={[styles.action, styles.orderAction]}
+        >
+          <AppIcon color={colors.white} name="orders" size={20} />
+          <Text style={styles.actionText}>New order</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onNewSale}
+          style={[styles.action, styles.saleAction]}
+        >
+          <AppIcon color={colors.white} name="billing" size={20} />
+          <Text style={styles.actionText}>New sale</Text>
+        </Pressable>
+      </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {data ? (
         <View style={styles.grid}>
-          <Count label="Pending" value={data.pendingOrders} />
-          <Count label="Connections" value={data.activeConnections} />
-          <Count label="Catalog" value={data.catalogProducts} />
-          <Count label="Out of stock" value={data.outOfStockProducts} />
-          <Count label="Orders today" value={data.ordersToday} />
+          <Count
+            label="Pending"
+            tone={colors.amberSoft}
+            mark={colors.amber}
+            value={data.pipeline.PENDING}
+            delta={data.pipelineDelta.PENDING}
+          />
+          <Count
+            label="Confirmed"
+            tone={colors.blueSoft}
+            mark={colors.blue}
+            value={data.pipeline.CONFIRMED}
+            delta={data.pipelineDelta.CONFIRMED}
+          />
+          <Count
+            label="Dispatched"
+            tone={colors.tealSoft}
+            mark={colors.teal}
+            value={data.pipeline.DISPATCHED}
+            delta={data.pipelineDelta.DISPATCHED}
+          />
+          <Count
+            label="Delivered"
+            tone={colors.tealSoft}
+            mark={colors.navy}
+            value={data.pipeline.DELIVERED}
+            delta={data.pipelineDelta.DELIVERED}
+          />
+          <Count
+            label="Retailers"
+            tone={colors.blueSoft}
+            mark={colors.blue}
+            value={data.activeConnections}
+          />
+          <Count
+            label="Catalog"
+            tone={colors.canvas}
+            mark={colors.navy}
+            value={data.catalogProducts}
+          />
+          <Count
+            label="Today"
+            tone={colors.amberSoft}
+            mark={colors.amber}
+            value={data.ordersToday}
+            delta={data.ordersTodayDelta}
+          />
+        </View>
+      ) : null}
+      {data && data.notices.length > 0 ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Notifications</Text>
+          {data.notices.map((notice) => (
+            <View key={notice.id} style={styles.card}>
+              <Text style={styles.title}>{notice.title}</Text>
+              <Text style={styles.detail}>{notice.body}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {data && data.stockNotes.length > 0 ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Stock</Text>
+          {data.stockNotes.map((note) => (
+            <View key={`${note.kind}-${note.id}`} style={styles.card}>
+              <Text style={styles.title}>{note.productName}</Text>
+              <Text style={styles.detail}>
+                {note.kind === 'LOW'
+                  ? `${note.stockQty} left · threshold ${note.lowStockThreshold}`
+                  : `Added · ${note.stockQty} in stock`}
+              </Text>
+            </View>
+          ))}
         </View>
       ) : null}
       {data && data.recentOrders.length === 0 ? (
@@ -70,11 +164,28 @@ export function DashboardHomeScreen({ onOpenOrder }: DashboardHomeScreenProps): 
   );
 }
 
-function Count({ label, value }: { label: string; value: number }): React.ReactElement {
+function Count({
+  label,
+  value,
+  delta,
+  tone,
+  mark,
+}: {
+  label: string;
+  value: number;
+  delta?: number;
+  tone: string;
+  mark: string;
+}): React.ReactElement {
+  const change =
+    delta === undefined || delta === 0 ? '' : delta > 0 ? ` ↑ ${delta}` : ` ↓ ${Math.abs(delta)}`;
   return (
-    <View style={styles.count}>
-      <Text style={styles.value}>{value}</Text>
-      <Text style={styles.label}>{label}</Text>
+    <View style={[styles.count, { backgroundColor: tone, borderColor: mark, borderLeftWidth: 5 }]}>
+      <Text style={[styles.value, { color: mark }]}>{value}</Text>
+      <Text style={styles.label}>
+        {label}
+        {change}
+      </Text>
     </View>
   );
 }
@@ -82,7 +193,23 @@ function Count({ label, value }: { label: string; value: number }): React.ReactE
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.canvas, flex: 1 },
   content: { gap: 8, padding: 12 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  action: {
+    alignItems: 'center',
+    borderRadius: 12,
+    flexDirection: 'row',
+    flexGrow: 1,
+    gap: 8,
+    justifyContent: 'center',
+    minHeight: 64,
+    paddingHorizontal: 18,
+  },
+  orderAction: { backgroundColor: colors.amber },
+  saleAction: { backgroundColor: colors.navy },
+  actionText: { color: colors.white, fontSize: 18, fontWeight: '600' },
   error: { color: colors.red, fontSize: 14 },
+  section: { gap: 8 },
+  sectionTitle: { color: colors.navy, fontSize: 16, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   count: {
     backgroundColor: colors.white,

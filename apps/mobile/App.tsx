@@ -10,7 +10,7 @@ import { enableScreens } from 'react-native-screens';
 import { ErrorBoundary } from './src/components/shared';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { SessionProvider, useSessionValue } from './src/navigation/session';
-import { pullLatestData, syncPendingInvoices } from './src/services/syncService';
+import { syncShopData } from './src/services/syncService';
 import { useConnectivityStore } from './src/store/connectivity.store';
 
 enableScreens();
@@ -40,12 +40,11 @@ function ConnectivityHost(): null {
     let cancelled = false;
 
     async function syncRetailer(): Promise<void> {
-      if (orgType !== 'RETAILER') {
+      if (orgType !== 'RETAILER' && orgType !== 'WHOLESALER') {
         return;
       }
       try {
-        await syncPendingInvoices();
-        await pullLatestData();
+        await syncShopData(orgType);
       } catch {
         // Invoices stay on the device until the next connection.
       }

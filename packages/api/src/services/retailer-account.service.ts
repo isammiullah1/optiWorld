@@ -11,6 +11,7 @@ import type {
 } from '@optiworld/shared';
 import { resolveRetailerFeatures } from '@optiworld/shared';
 
+import { billLogoPath } from '../lib/bill-logo-store.js';
 import { AppError } from '../lib/errors.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
 
@@ -40,6 +41,7 @@ export async function getRetailerSessionProfile(
         address: true,
         whatsappNumber: true,
         listingProfileNotes: true,
+        shopLogoKey: true,
       },
     }),
     prisma.user.findFirst({
@@ -60,6 +62,7 @@ export async function getRetailerSessionProfile(
       address: org.address,
       whatsappNumber: org.whatsappNumber,
       about: org.listingProfileNotes,
+      logoUrl: billLogoPath(org.shopLogoKey),
     },
     account: {
       id: user.id,

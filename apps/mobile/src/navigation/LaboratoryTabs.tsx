@@ -1,37 +1,61 @@
-import type { ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
   createNativeStackNavigator,
   type NativeStackNavigationProp,
 } from '@react-navigation/native-stack';
-import { useNavigation, type NavigatorScreenParams } from '@react-navigation/native';
+import {
+  useNavigation,
+  useRoute,
+  type NavigatorScreenParams,
+  type RouteProp,
+} from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 
 import { MoreMenu } from './MoreMenu';
 import { OrgShell } from './OrgShell';
-import { TabMark, tabScreenOptions } from './tab-options';
+import { useSignedInUser } from './session';
+import { TabIcon, tabScreenOptions, tabTone } from './tab-options';
+import { loadAllowedFeatures } from '../services/feature-api';
 import { ClientsScreen } from '../screens/laboratory/ClientsScreen';
 import { InventoryScreen } from '../screens/laboratory/InventoryScreen';
+import { LabItemScreen } from '../screens/laboratory/LabItemScreen';
 import { JobsScreen } from '../screens/laboratory/JobsScreen';
 import { ReportsScreen } from '../screens/laboratory/ReportsScreen';
 import { AlertsScreen } from '../screens/shared/AlertsScreen';
 import { SettingsScreen } from '../screens/shared/SettingsScreen';
+import {
+  BillsScreen,
+  LabHomeScreen,
+  ServicesScreen,
+  TeamScreen,
+} from '../screens/shop/ShopFeatureScreens';
 
 export type LaboratoryMoreParamList = {
   Menu: undefined;
   Alerts: undefined;
   Settings: undefined;
+  Workshop: undefined;
+  Bills: undefined;
+  Services: undefined;
+  Team: undefined;
+};
+
+export type LabInventoryParamList = {
+  List: undefined;
+  Item: { itemId: string };
 };
 
 export type LaboratoryTabParamList = {
   Jobs: undefined;
-  Inventory: undefined;
+  Inventory: NavigatorScreenParams<LabInventoryParamList>;
   Clients: undefined;
   Reports: undefined;
   More: NavigatorScreenParams<LaboratoryMoreParamList>;
 };
 
 const Tabs = createBottomTabNavigator<LaboratoryTabParamList>();
+const Inventory = createNativeStackNavigator<LabInventoryParamList>();
 const More = createNativeStackNavigator<LaboratoryMoreParamList>();
 const stackOptions = { headerShown: false } as const;
 
@@ -42,31 +66,76 @@ export function LaboratoryTabs(): ReactElement {
         <Tabs.Screen
           name="Jobs"
           component={JobsScreen}
-          options={{ tabBarIcon: ({ color }) => <TabMark color={color} label="Jobs" /> }}
+          options={{
+            tabBarActiveTintColor: tabTone('jobs').solid,
+            tabBarIcon: ({ focused }) => <TabIcon focused={focused} name="jobs" />,
+          }}
         />
         <Tabs.Screen
           name="Inventory"
-          component={InventoryScreen}
-          options={{ tabBarIcon: ({ color }) => <TabMark color={color} label="Inventory" /> }}
+          component={InventoryStack}
+          options={{
+            tabBarActiveTintColor: tabTone('inventory').solid,
+            tabBarIcon: ({ focused }) => <TabIcon focused={focused} name="inventory" />,
+          }}
         />
         <Tabs.Screen
           name="Clients"
           component={ClientsScreen}
-          options={{ tabBarIcon: ({ color }) => <TabMark color={color} label="Clients" /> }}
+          options={{
+            tabBarActiveTintColor: tabTone('customers').solid,
+            tabBarIcon: ({ focused }) => <TabIcon focused={focused} name="customers" />,
+          }}
         />
         <Tabs.Screen
           name="Reports"
           component={ReportsScreen}
-          options={{ tabBarIcon: ({ color }) => <TabMark color={color} label="Reports" /> }}
+          options={{
+            tabBarActiveTintColor: tabTone('reports').solid,
+            tabBarIcon: ({ focused }) => <TabIcon focused={focused} name="reports" />,
+          }}
         />
         <Tabs.Screen
           name="More"
           component={MoreStack}
-          options={{ tabBarIcon: ({ color }) => <TabMark color={color} label="More" /> }}
+          listeners={({ navigation }) => ({
+            tabPress: (event) => {
+              const route = navigation.getState().routes.find((item) => item.name === 'More');
+              const index = route?.state && 'index' in route.state ? (route.state.index ?? 0) : 0;
+              if (index > 0) {
+                event.preventDefault();
+                navigation.navigate('More', { screen: 'Menu' });
+              }
+            },
+          })}
+          options={{
+            tabBarActiveTintColor: tabTone('more').solid,
+            tabBarIcon: ({ focused }) => <TabIcon focused={focused} name="more" />,
+          }}
         />
       </Tabs.Navigator>
     </OrgShell>
   );
+}
+
+function InventoryStack(): ReactElement {
+  return (
+    <Inventory.Navigator screenOptions={stackOptions}>
+      <Inventory.Screen name="List" component={InventoryListRoute} />
+      <Inventory.Screen name="Item" component={LabItemRoute} />
+    </Inventory.Navigator>
+  );
+}
+
+function InventoryListRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<LabInventoryParamList>>();
+  return <InventoryScreen onOpen={(itemId) => navigation.navigate('Item', { itemId })} />;
+}
+
+function LabItemRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<LabInventoryParamList, 'Item'>>();
+  const route = useRoute<RouteProp<LabInventoryParamList, 'Item'>>();
+  return <LabItemScreen itemId={route.params.itemId} onBack={() => navigation.goBack()} />;
 }
 
 function MoreStack(): ReactElement {
@@ -75,6 +144,10 @@ function MoreStack(): ReactElement {
       <More.Screen name="Menu" component={MoreMenuRoute} />
       <More.Screen name="Alerts" component={AlertsRoute} />
       <More.Screen name="Settings" component={SettingsScreen} />
+      <More.Screen name="Workshop" component={WorkshopRoute} />
+      <More.Screen name="Bills" component={BillsRoute} />
+      <More.Screen name="Services" component={ServicesRoute} />
+      <More.Screen name="Team" component={TeamRoute} />
     </More.Navigator>
   );
 }
@@ -99,12 +172,81 @@ function AlertsRoute(): ReactElement {
 
 function MoreMenuRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<LaboratoryMoreParamList>>();
-  return (
-    <MoreMenu
-      items={[
-        { label: 'Alerts', onPress: () => navigation.navigate('Alerts') },
-        { label: 'Settings', onPress: () => navigation.navigate('Settings') },
-      ]}
-    />
-  );
+  const user = useSignedInUser();
+  const [allowed, setAllowed] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    void loadAllowedFeatures()
+      .then((features) => setAllowed(new Set(features)))
+      .catch(() => setAllowed(null));
+  }, []);
+  const show = (feature: string): boolean => allowed === null || allowed.has(feature);
+  const items = [
+    show('jobs')
+      ? {
+          section: 'Workshop',
+          icon: 'jobs' as const,
+          label: 'Workshop',
+          onPress: () => navigation.navigate('Workshop'),
+        }
+      : null,
+    show('jobs')
+      ? {
+          section: 'Workshop',
+          icon: 'billing' as const,
+          label: 'Bills',
+          onPress: () => navigation.navigate('Bills'),
+        }
+      : null,
+    show('jobs')
+      ? {
+          section: 'Workshop',
+          icon: 'services' as const,
+          label: 'Services',
+          onPress: () => navigation.navigate('Services'),
+        }
+      : null,
+    show('notifications')
+      ? {
+          section: 'Connected',
+          icon: 'alerts' as const,
+          label: 'Alerts',
+          onPress: () => navigation.navigate('Alerts'),
+        }
+      : null,
+    user.role === 'ADMIN'
+      ? {
+          section: 'Account',
+          icon: 'team' as const,
+          label: 'Team',
+          onPress: () => navigation.navigate('Team'),
+        }
+      : null,
+    {
+      section: 'Account',
+      icon: 'settings' as const,
+      label: 'Settings',
+      onPress: () => navigation.navigate('Settings'),
+    },
+  ].filter((item): item is NonNullable<typeof item> => item !== null);
+  return <MoreMenu items={items} />;
+}
+
+function WorkshopRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<LaboratoryMoreParamList>>();
+  return <LabHomeScreen onBack={() => navigation.goBack()} />;
+}
+
+function BillsRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<LaboratoryMoreParamList>>();
+  return <BillsScreen kind="lab" onBack={() => navigation.goBack()} />;
+}
+
+function ServicesRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<LaboratoryMoreParamList>>();
+  return <ServicesScreen onBack={() => navigation.goBack()} />;
+}
+
+function TeamRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<LaboratoryMoreParamList>>();
+  return <TeamScreen kind="lab" onBack={() => navigation.goBack()} />;
 }

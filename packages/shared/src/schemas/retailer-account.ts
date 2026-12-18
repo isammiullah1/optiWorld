@@ -40,6 +40,7 @@ export const RetailerShopProfileSchema = z.object({
   address: z.string().nullable(),
   whatsappNumber: z.string().nullable(),
   about: z.string().nullable(),
+  logoUrl: z.string().nullable(),
 });
 
 export const RetailerAccountSchema = z.object({
@@ -68,6 +69,19 @@ export const UpdateRetailerShopProfileSchema = z.object({
 });
 
 export type UpdateRetailerShopProfileRequest = z.infer<typeof UpdateRetailerShopProfileSchema>;
+
+export const UploadShopLogoSchema = z.object({
+  image: z.string().trim().min(32).max(1_500_000),
+  useForBillPad: z.boolean().optional(),
+});
+
+export type UploadShopLogoRequest = z.infer<typeof UploadShopLogoSchema>;
+
+export const ShopLogoResultSchema = z.object({
+  logoUrl: z.string().nullable(),
+});
+
+export type ShopLogoResult = z.infer<typeof ShopLogoResultSchema>;
 
 export const UpdateRetailerAccountSchema = z
   .object({

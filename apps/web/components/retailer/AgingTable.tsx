@@ -316,7 +316,9 @@ function InvoiceDrop({
                 <td className="px-3 py-2 text-sm text-ink">
                   {item.productName} {item.priceCode}
                   {item.prescriptionSummary ? (
-                    <span className="block text-xs text-ink3">{item.prescriptionSummary}</span>
+                    <span className="block whitespace-pre-line text-xs text-ink3">
+                      {item.prescriptionSummary}
+                    </span>
                   ) : null}
                 </td>
                 <td className="px-3 py-2 text-sm text-ink">{item.quantity}</td>

@@ -3,21 +3,26 @@
 import {
   centsToMoney,
   moneyToCents,
+  nextOpenPrescriptionSlot,
   type ConnectedLab,
   type InventorySearchHit,
 } from '@optiworld/shared';
-import { Fragment } from 'react';
-import { Eye, EyeOff, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Fragment, type ReactElement } from 'react';
+import { EyeOff, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 
+import { shopPagePath } from '@/lib/shop-scope';
+
 import { formatRupee, formatShortDate } from './dashboard-format';
-import { needsPrescription, prescriptionLabel } from './item-prescription';
+import { hasFilledPrescription, needsPrescription, prescriptionLabel } from './item-prescription';
 import { LabServiceChecks, type LabServiceOption } from './LabServiceChecks';
 import { BillSettlement } from './BillSettlement';
 import { ShopMark } from './ShopMark';
 import type { CartLine } from './SaleCart';
 
 export function BillingPad({
+  stacked = false,
+  dense = false,
   shopName,
   billHeading,
   billTagline,
@@ -44,6 +49,7 @@ export function BillingPad({
   busy,
   canComplete,
   prescriptionLineId,
+  prescriptionSlot = 0,
   prescriptionPanel,
   onQuery,
   onAdd,
@@ -60,9 +66,16 @@ export function BillingPad({
   onDeliveryCharge,
   onAssignAll,
   onBillLab,
+  ownLab = false,
+  ownLabChecked = false,
+  ownLabReady = false,
+  onOwnLab,
   onComplete,
   servicesByLab,
   onToggleLabService,
+  shopServices = [],
+  onToggleShopService,
+  onShopServicePrice,
 }: {
   shopName: string;
   billHeading: string;
@@ -90,13 +103,14 @@ export function BillingPad({
   busy: boolean;
   canComplete: boolean;
   prescriptionLineId: string | null;
+  prescriptionSlot?: number;
   prescriptionPanel: React.ReactNode;
   onQuery: (value: string) => void;
   onAdd: (product: InventorySearchHit) => void;
   onQuantity: (id: string, quantity: number) => void;
   onPrice: (id: string, unitPrice: string) => void;
   onRemove: (id: string) => void;
-  onLinePrescription: (id: string | null) => void;
+  onLinePrescription: (id: string | null, slot?: number) => void;
   onDiscountMode: (mode: 'AMOUNT' | 'PERCENT') => void;
   onDiscountInput: (value: string) => void;
   onPayment: (paymentType: 'CASH' | 'CREDIT') => void;
@@ -106,9 +120,18 @@ export function BillingPad({
   onDeliveryCharge: (value: string) => void;
   onAssignAll: (value: boolean) => void;
   onBillLab: (labOrgId: string) => void;
+  ownLab?: boolean;
+  ownLabChecked?: boolean;
+  ownLabReady?: boolean;
+  onOwnLab?: (value: boolean) => void;
   onComplete: () => void;
   servicesByLab: Readonly<Record<string, readonly LabServiceOption[]>>;
   onToggleLabService: (lineId: string, serviceId: string) => void;
+  shopServices?: readonly LabServiceOption[];
+  onToggleShopService?: (lineId: string, slot: number, serviceId: string) => void;
+  onShopServicePrice?: (lineId: string, slot: number, serviceId: string, price: string) => void;
+  stacked?: boolean;
+  dense?: boolean;
 }): React.ReactElement {
   const heading = billHeading.trim() || shopName || 'Shop';
   const needle = query.trim().toLowerCase();
@@ -133,39 +156,58 @@ export function BillingPad({
     paymentType === 'CREDIT' && receivedOk && receivedCents !== null ? receivedCents : 0;
   const previewBalance = Math.max(0, totalCents - previewPaid);
   return (
-    <article className="w-full min-w-0 max-w-full rounded-2xl border border-navy bg-action-soft p-2">
+    <article
+      className={`w-full min-w-0 max-w-full rounded-2xl border border-navy bg-action-soft ${dense ? 'p-1.5' : 'p-2'}`}
+    >
       <div className="min-w-0 overflow-hidden rounded-xl border border-action-soft bg-white">
-        <header className="flex items-start justify-between gap-4 border-b border-action-soft bg-action-soft px-4 py-4 sm:px-5">
+        <header
+          className={`flex items-start justify-between gap-3 border-b border-action-soft bg-action-soft ${dense ? 'px-3 py-2.5' : 'gap-4 px-4 py-4 sm:px-5'}`}
+        >
           <div className="flex min-w-0 items-center gap-3">
-            <ShopMark name={heading} logoUrl={billLogoUrl} size="lg" />
+            <ShopMark name={heading} logoUrl={billLogoUrl} size={dense ? 'sm' : 'lg'} />
             <div className="min-w-0">
-              <h2 className="truncate text-xl font-semibold text-ink">{heading}</h2>
+              <h2 className={`truncate font-semibold text-navy ${dense ? 'text-md' : 'text-xl'}`}>
+                {heading}
+              </h2>
               <p className="truncate text-sm italic text-ink2">
                 {billTagline.trim() || 'Optical bill'}
               </p>
-              {headerContact ? <p className="truncate text-xs text-ink3">{headerContact}</p> : null}
+              {headerContact ? (
+                <p className="truncate text-xs text-action">{headerContact}</p>
+              ) : null}
             </div>
           </div>
-          <p className="shrink-0 rounded-lg border border-action-soft bg-white px-3 py-2 text-right text-sm text-ink">
-            <span className="block text-xs font-medium uppercase tracking-wide text-ink3">
+          <p className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-right text-sm text-navy">
+            <span className="block text-xs font-medium uppercase tracking-wide text-action">
               Date
             </span>
             {formatShortDate(new Date().toISOString())}
           </p>
         </header>
 
-        <div className="grid min-w-0 items-start gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:p-5">
+        {dense ? <div className="border-b border-action-soft px-3 py-3">{customer}</div> : null}
+        <div
+          className={`grid min-w-0 items-start ${dense ? 'gap-3 p-3' : 'gap-4 p-4'} ${stacked ? '' : 'lg:grid-cols-[minmax(0,1fr)_18rem]'} ${stacked || dense ? '' : 'lg:p-5'}`}
+        >
           <div className="grid min-w-0 gap-4">
-            {customer}
+            {dense ? null : customer}
 
-            <div className="min-w-0 overflow-x-auto rounded-lg border border-action-soft">
-              <table className="w-full border-collapse">
+            <div className="min-w-0 overflow-hidden rounded-lg border border-action-soft">
+              <table className="w-full table-fixed border-collapse">
                 <thead>
                   <tr className="border-b border-action-soft bg-action-soft text-left">
-                    {['No.', 'Item', 'Qty', 'Rate', 'Amount'].map((headingCell) => (
+                    {(
+                      [
+                        ['No.', 'w-8'],
+                        ['Item', ''],
+                        ['Qty', 'w-11 sm:w-16'],
+                        ['Rate', 'w-[3.75rem] sm:w-24'],
+                        ['Amount', 'w-[4.5rem] sm:w-28'],
+                      ] as const
+                    ).map(([headingCell, width]) => (
                       <th
                         key={headingCell}
-                        className="px-3 py-2 text-xs font-medium uppercase tracking-wide text-ink3"
+                        className={`${width} px-1 py-1.5 text-[10px] font-medium uppercase tracking-tight text-ink3 sm:px-3 sm:py-2 sm:text-xs sm:tracking-wide`}
                       >
                         {headingCell}
                       </th>
@@ -174,18 +216,49 @@ export function BillingPad({
                 </thead>
                 <tbody>
                   {lines.map((line, index) => (
-                    <Fragment key={line.inventoryBatchId}>
+                    <Fragment key={line.lineId}>
                       <tr className="border-b border-action-soft align-top">
-                        <td className="px-3 py-2 text-sm text-ink2">{index + 1}</td>
-                        <td className="px-3 py-2">
-                          <p className="text-sm text-ink">
+                        <td className="px-1 py-1.5 text-[12px] text-ink2 sm:px-3 sm:py-2 sm:text-sm">
+                          {index + 1}
+                        </td>
+                        <td className="min-w-0 px-1 py-1.5 sm:px-3 sm:py-2">
+                          <p className="break-words text-[13px] leading-snug text-ink sm:text-sm">
                             {line.productName} {line.priceCode}
                           </p>
-                          {line.prescription ? (
-                            <p className="mt-1 text-xs text-ink2">
-                              {prescriptionLabel(line.prescription)}
-                            </p>
-                          ) : null}
+                          {line.prescriptions.map((reading, slot) =>
+                            reading && hasFilledPrescription(reading) ? (
+                              <div key={slot}>
+                                <p className="mt-1 whitespace-pre-line break-words text-[11px] leading-snug text-ink2 sm:text-xs">
+                                  {line.quantity > 1 ? `Prescription ${slot + 1}: ` : ''}
+                                  {prescriptionLabel(reading)}
+                                </p>
+                                {ownLab && ownLabChecked && onToggleShopService ? (
+                                  <LabServiceChecks
+                                    services={shopServices}
+                                    selected={reading.labServiceIds ?? []}
+                                    prices={shopPriceMap(reading, shopServices)}
+                                    title={
+                                      line.quantity > 1
+                                        ? `Prescription ${slot + 1} jobs`
+                                        : 'Lab jobs'
+                                    }
+                                    chargeLabel="Lab expense"
+                                    note="Recorded as lab expense. Not added to this bill."
+                                    emptyMessage="Lab jobs are still loading."
+                                    onToggle={(serviceId) =>
+                                      onToggleShopService(line.lineId, slot, serviceId)
+                                    }
+                                    onPriceChange={
+                                      onShopServicePrice
+                                        ? (serviceId, price) =>
+                                            onShopServicePrice(line.lineId, slot, serviceId, price)
+                                        : undefined
+                                    }
+                                  />
+                                ) : null}
+                              </div>
+                            ) : null,
+                          )}
                           {lineLabId(line, assignAllToLab, billLabId) ? (
                             <>
                               <span className="block text-xs text-ink3">
@@ -199,11 +272,9 @@ export function BillingPad({
                                   servicesByLab[lineLabId(line, assignAllToLab, billLabId) ?? ''] ??
                                   []
                                 }
-                                selected={line.prescription?.labServiceIds ?? []}
+                                selected={line.prescriptions[0]?.labServiceIds ?? []}
                                 showPrices={false}
-                                onToggle={(serviceId) =>
-                                  onToggleLabService(line.inventoryBatchId, serviceId)
-                                }
+                                onToggle={(serviceId) => onToggleLabService(line.lineId, serviceId)}
                               />
                             </>
                           ) : null}
@@ -213,55 +284,37 @@ export function BillingPad({
                               line.productName,
                               line.prescriptionRequired,
                             ) ? (
-                              <>
-                                <button
-                                  type="button"
-                                  title={
-                                    prescriptionLineId === line.inventoryBatchId ? 'Hide' : 'View'
-                                  }
-                                  aria-expanded={prescriptionLineId === line.inventoryBatchId}
-                                  onClick={() =>
-                                    onLinePrescription(
-                                      prescriptionLineId === line.inventoryBatchId
-                                        ? null
-                                        : line.inventoryBatchId,
-                                    )
-                                  }
-                                  className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-xs font-medium text-action"
-                                >
-                                  {prescriptionLineId === line.inventoryBatchId ? (
-                                    <EyeOff size={14} aria-hidden="true" />
-                                  ) : (
-                                    <Eye size={14} aria-hidden="true" />
-                                  )}
-                                  {prescriptionLineId === line.inventoryBatchId ? 'Hide' : 'View'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onLinePrescription(line.inventoryBatchId)}
-                                  className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-xs font-medium text-action"
-                                >
-                                  {line.prescription ? (
-                                    <Pencil size={14} aria-hidden="true" />
-                                  ) : (
-                                    <Plus size={14} aria-hidden="true" />
-                                  )}
-                                  {line.prescription ? 'Edit' : 'Add prescription'}
-                                </button>
-                              </>
+                              <PrescriptionActions
+                                addSlot={nextOpenPrescriptionSlot(
+                                  line.prescriptions,
+                                  line.quantity,
+                                  hasFilledPrescription,
+                                )}
+                                line={line}
+                                openSlot={
+                                  prescriptionLineId === line.lineId
+                                    ? (prescriptionSlot ?? 0)
+                                    : null
+                                }
+                                onToggle={(slot) => {
+                                  const open =
+                                    prescriptionLineId === line.lineId && prescriptionSlot === slot;
+                                  onLinePrescription(open ? null : line.lineId, slot);
+                                }}
+                              />
                             ) : null}
                             <button
                               type="button"
                               aria-label={`Remove ${line.productName}`}
-                              onClick={() => onRemove(line.inventoryBatchId)}
-                              className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-xs font-medium text-danger"
+                              onClick={() => onRemove(line.lineId)}
+                              className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-[12px] font-medium text-danger sm:text-xs"
                             >
                               <Trash2 size={14} aria-hidden="true" />
                               Remove
                             </button>
                           </div>
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-1 py-1.5 sm:px-3 sm:py-2">
                           <input
                             aria-label={`Quantity for ${line.productName}`}
                             inputMode="numeric"
@@ -269,26 +322,26 @@ export function BillingPad({
                             onChange={(event) => {
                               const parsed = Number(event.target.value.replace(/\D/g, ''));
                               onQuantity(
-                                line.inventoryBatchId,
+                                line.lineId,
                                 Number.isInteger(parsed) && parsed > 0 ? parsed : 1,
                               );
                             }}
-                            className="w-16 min-h-[44px] rounded-lg border border-line px-2 text-center text-sm text-ink outline-none focus:border-action"
+                            className="w-full min-w-0 min-h-11 rounded-md border border-line px-0.5 text-center text-[13px] text-ink outline-none focus:border-action sm:min-h-[44px] sm:rounded-lg sm:px-2 sm:text-sm"
                           />
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-1 py-1.5 sm:px-3 sm:py-2">
                           <input
                             aria-label={`Rate for ${line.productName}`}
                             value={line.unitPrice}
-                            onChange={(event) => onPrice(line.inventoryBatchId, event.target.value)}
-                            className="w-24 min-h-[44px] rounded-lg border border-line px-2 text-sm text-ink outline-none focus:border-action"
+                            onChange={(event) => onPrice(line.lineId, event.target.value)}
+                            className="w-full min-w-0 min-h-11 rounded-md border border-line px-0.5 text-center text-[12px] text-ink outline-none focus:border-action sm:min-h-[44px] sm:rounded-lg sm:px-2 sm:text-sm"
                           />
                         </td>
-                        <td className="px-3 py-2 text-sm text-ink">
+                        <td className="break-words px-1 py-1.5 text-[11px] leading-tight text-ink sm:px-3 sm:py-2 sm:text-sm">
                           {formatRupee(lineTotal(line.unitPrice, line.quantity))}
                         </td>
                       </tr>
-                      {prescriptionLineId === line.inventoryBatchId ? (
+                      {prescriptionLineId === line.lineId ? (
                         <tr className="border-b border-action-soft">
                           <td colSpan={5} className="px-3 pb-3">
                             {prescriptionPanel}
@@ -298,15 +351,15 @@ export function BillingPad({
                     </Fragment>
                   ))}
                   <tr className="border-t border-action bg-action-soft">
-                    <td className="px-3 py-3">
+                    <td className="px-1 py-2 sm:px-3 sm:py-3">
                       <span
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-action text-white"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-action text-white sm:h-8 sm:w-8"
                         aria-hidden="true"
                       >
-                        <Plus size={16} />
+                        <Plus size={14} />
                       </span>
                     </td>
-                    <td className="px-3 py-3" colSpan={4}>
+                    <td className="min-w-0 px-1 py-2 sm:px-3 sm:py-3" colSpan={4}>
                       <label className="grid gap-1">
                         <span className="inline-flex items-center gap-1 text-sm font-semibold text-action">
                           <Search size={14} aria-hidden="true" />
@@ -315,7 +368,7 @@ export function BillingPad({
                         <input
                           aria-label="Add an item by name or code"
                           value={query}
-                          placeholder="Search by name or code, then choose it"
+                          placeholder="Name or code"
                           onChange={(event) => onQuery(event.target.value)}
                           className="w-full min-h-[44px] rounded-lg border border-action bg-white px-3 text-sm text-ink outline-none focus:border-action"
                         />
@@ -358,7 +411,9 @@ export function BillingPad({
             </div>
           </div>
 
-          <div className="grid min-w-0 content-start gap-3 rounded-lg border border-action-soft bg-[linear-gradient(165deg,color-mix(in_srgb,var(--ow-blue)_28%,white)_0%,white_42%,var(--ow-blue-soft)_100%)] p-4">
+          <div
+            className={`grid min-w-0 content-start rounded-lg border border-action-soft bg-action-soft ${dense ? 'gap-2 p-3' : 'gap-3 p-4'}`}
+          >
             <div className="grid gap-3 text-sm">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-ink2">Subtotal</span>
@@ -449,19 +504,41 @@ export function BillingPad({
                 )}
               </div>
             ) : null}
-            <label
-              className={`flex min-h-[44px] items-center gap-2 text-sm ${labLines.length > 0 ? 'text-ink' : 'text-ink3'}`}
-            >
-              <input
-                type="checkbox"
-                checked={labLines.length > 0 && assignAllToLab}
-                disabled={labLines.length === 0}
-                onChange={(event) => onAssignAll(event.target.checked)}
-                className="h-4 w-4 accent-action disabled:accent-ink3"
-              />
-              Send every prescription on this bill to one lab
-            </label>
-            {labLines.length > 0 && assignAllToLab ? (
+            {ownLab ? (
+              ownLabReady ? (
+                <>
+                  <label className="flex min-h-[44px] items-center gap-2 text-sm text-ink">
+                    <input
+                      type="checkbox"
+                      checked={ownLabChecked}
+                      onChange={(event) => onOwnLab?.(event.target.checked)}
+                      className="h-4 w-4 accent-action"
+                    />
+                    Send Prescription to Lab
+                  </label>
+                  {ownLabChecked ? (
+                    <p className="text-xs text-ink2">
+                      Every prescription on this bill needs at least one lab job. The price is kept
+                      as lab expense and stays off the customer total.
+                    </p>
+                  ) : null}
+                </>
+              ) : null
+            ) : dense && labLines.length === 0 ? null : (
+              <label
+                className={`flex min-h-[44px] items-center gap-2 text-sm ${labLines.length > 0 ? 'text-ink' : 'text-ink3'}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={labLines.length > 0 && assignAllToLab}
+                  disabled={labLines.length === 0}
+                  onChange={(event) => onAssignAll(event.target.checked)}
+                  className="h-4 w-4 accent-action disabled:accent-ink3"
+                />
+                Send every prescription on this bill to one lab
+              </label>
+            )}
+            {ownLab ? null : labLines.length > 0 && assignAllToLab ? (
               <label className="grid gap-1 text-xs text-ink3">
                 Laboratory
                 <select
@@ -479,7 +556,7 @@ export function BillingPad({
                 </select>
                 <span>This laboratory receives every prescription on the bill.</span>
               </label>
-            ) : (
+            ) : dense && labLines.length === 0 ? null : (
               <p className="text-xs text-ink3">
                 Each prescription keeps the laboratory chosen on that line.
               </p>
@@ -524,20 +601,36 @@ export function BillingPad({
                 </div>
               ) : null}
             </div>
-            <section className="rounded-lg border border-action-soft bg-white px-3 py-3">
-              <h3 className="text-sm italic text-ink">Terms & Conditions</h3>
-              {billTerms.trim() ? (
-                <p className="mt-1 whitespace-pre-wrap text-xs text-ink2">{billTerms}</p>
-              ) : (
-                <p className="mt-1 text-xs text-ink3">
-                  No terms yet.{' '}
-                  <Link href="/retailer/bill-pad" className="text-action">
-                    Set them on the bill pad
-                  </Link>
-                  . They are added to every printed bill and WhatsApp receipt.
-                </p>
-              )}
-            </section>
+            {dense ? (
+              <p className="text-xs text-ink3">
+                {billTerms.trim() ? (
+                  'Terms print on the receipt.'
+                ) : (
+                  <>
+                    No terms yet.{' '}
+                    <Link href={shopPagePath('/retailer/bill-pad')} className="text-action">
+                      Set them on the bill pad
+                    </Link>
+                    .
+                  </>
+                )}
+              </p>
+            ) : (
+              <section className="rounded-lg border border-action-soft bg-white px-3 py-3">
+                <h3 className="text-sm italic text-ink">Terms & Conditions</h3>
+                {billTerms.trim() ? (
+                  <p className="mt-1 whitespace-pre-wrap text-xs text-ink2">{billTerms}</p>
+                ) : (
+                  <p className="mt-1 text-xs text-ink3">
+                    No terms yet.{' '}
+                    <Link href={shopPagePath('/retailer/bill-pad')} className="text-action">
+                      Set them on the bill pad
+                    </Link>
+                    . They are added to every printed bill and WhatsApp receipt.
+                  </p>
+                )}
+              </section>
+            )}
             <button
               type="button"
               onClick={onComplete}
@@ -554,17 +647,97 @@ export function BillingPad({
   );
 }
 
+function PrescriptionActions({
+  line,
+  addSlot,
+  openSlot,
+  onToggle,
+}: {
+  line: CartLine;
+  addSlot: number | null;
+  openSlot: number | null;
+  onToggle: (slot: number) => void;
+}): ReactElement {
+  const filled = line.prescriptions.flatMap((reading, slot) =>
+    reading && hasFilledPrescription(reading) ? [slot] : [],
+  );
+  return (
+    <>
+      {filled.map((slot) => {
+        const open = openSlot === slot;
+        const label =
+          line.quantity > 1
+            ? open
+              ? `Hide ${slot + 1}`
+              : `Prescription ${slot + 1}`
+            : open
+              ? 'Hide'
+              : 'Edit prescription';
+        return (
+          <button
+            key={slot}
+            type="button"
+            aria-expanded={open}
+            onClick={() => onToggle(slot)}
+            className="inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-[12px] font-medium text-action sm:text-xs"
+          >
+            {open ? (
+              <EyeOff size={14} aria-hidden="true" />
+            ) : (
+              <Pencil size={14} aria-hidden="true" />
+            )}
+            {label}
+          </button>
+        );
+      })}
+      {addSlot === null ? null : (
+        <button
+          type="button"
+          aria-expanded={openSlot === addSlot}
+          onClick={() => onToggle(addSlot)}
+          className="inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-[12px] font-medium text-action sm:text-xs"
+        >
+          {openSlot === addSlot ? (
+            <EyeOff size={14} aria-hidden="true" />
+          ) : (
+            <Plus size={14} aria-hidden="true" />
+          )}
+          {openSlot === addSlot
+            ? 'Hide'
+            : filled.length === 0
+              ? 'Add prescription'
+              : 'Add Another Prescription'}
+        </button>
+      )}
+    </>
+  );
+}
+
+function shopPriceMap(
+  reading: { labServicePrices?: readonly { serviceId: string; price: string }[] },
+  services: readonly LabServiceOption[],
+): Record<string, string> {
+  const prices: Record<string, string> = {};
+  for (const service of services) {
+    const override = reading.labServicePrices?.find((row) => row.serviceId === service.id)?.price;
+    prices[service.id] =
+      override !== undefined ? override : moneyToCents(service.price) === 0 ? '' : service.price;
+  }
+  return prices;
+}
+
 function lineLabId(line: CartLine, assignAll: boolean, billLabId: string): string | null {
   if (!needsPrescription(line.category, line.productName, line.prescriptionRequired)) {
     return null;
   }
-  if (!line.prescription) {
+  const reading = line.prescriptions.find((slot) => slot?.labOrgId) ?? line.prescriptions[0];
+  if (!reading) {
     return null;
   }
   if (assignAll) {
     return billLabId.length > 0 ? billLabId : null;
   }
-  return line.prescription.labOrgId ?? null;
+  return reading.labOrgId ?? null;
 }
 
 function lineTotal(unitPrice: string, quantity: number): string {

@@ -5,4 +5,5 @@ export {
   readSyncCounts,
   startRetailerPosSync,
   syncPendingInvoices,
+  syncShopData,
 } from './pos-sync';

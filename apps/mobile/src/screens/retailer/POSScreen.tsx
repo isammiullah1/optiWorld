@@ -1,66 +1,172 @@
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import NetInfo from '@react-native-community/netinfo';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { format } from 'date-fns';
 import {
+  cartFitsStockFloor,
+  categoryRequiresPrescription,
   centsToMoney,
-  makeLabReference,
+  fitPrescriptionSlots,
+  nextOpenPrescriptionSlot,
   moneyToCents,
+  isShopPhone,
+  nationalPhoneDigits,
+  outOfStockPrompt,
+  phoneNumberMatches,
+  stockFloorDialogCopy,
+  unitsBeforeStockFloor,
   resolveDiscountCents,
   type ConnectedLab,
   type CustomerSearchHit,
   type InventorySearchHit,
-  type LabPrescription,
+  type ItemPrescription,
+  type RetailerSettings,
+  type SavedPrescription,
+  type ShopLabService,
 } from '@optiworld/shared';
 
-import { SearchBar } from '../../components/shared';
-import { createLabJob } from '../../services/lab-jobs';
+import { AppHeader } from '../../components/shared';
+import {
+  createMobileCustomer,
+  loadAllMobileCustomers,
+  loadMobilePrescriptions,
+  saveMobilePrescription,
+  updateMobileCustomer,
+  updateMobilePrescription,
+} from '../../services/customers';
+import { loadBillPad, loadShopLabServices } from '../../services/feature-api';
 import {
   createMobileInvoice,
   loadMobileLabs,
   searchMobileCustomers,
   searchMobileInventory,
 } from '../../services/pos-billing';
-import { readLocalCatalog, recordCartSale } from '../../services/pos-sync';
+import { readLocalCatalog, recordCartSale, syncShopData } from '../../services/pos-sync';
+import { useSessionValue } from '../../navigation/session';
 import { useConnectivityStore } from '../../store/connectivity.store';
 import { colors } from '../../theme/colors';
-import { CartScreen, nextQuantity, type CartLine } from './CartScreen';
+import {
+  BillCustomerFields,
+  customerFieldIssues,
+  draftFromHit,
+  EMPTY_BILL_CUSTOMER,
+  type BillCustomerDraft,
+} from './BillCustomerFields';
+import {
+  hasFilledPrescription,
+  linePrescription,
+  LinePrescriptionPanel,
+  prescriptionLabel,
+  type BillLinePrescription,
+} from './BillPrescription';
+import { ShopLabJobs, shopJobPrices } from './ShopLabJobs';
+import { type CartLine } from './CartScreen';
 
 type PosScreenProps = {
   onReceipt: (target: { invoiceId?: string; localId?: string; localRef?: string }) => void;
   onBack: () => void;
 };
 
-const emptyEye = { sphere: '', cylinder: '', axis: '' };
-
 export function POSScreen({ onReceipt, onBack }: PosScreenProps): ReactElement {
+  const orgType = useSessionValue().user?.orgType ?? null;
   const offline = !useConnectivityStore((state) => state.isOnline);
+  const scrollRef = useRef<ScrollView>(null);
+  const itemsOffset = useRef(0);
   const refreshPendingCount = useConnectivityStore((state) => state.refreshPendingCount);
   const [query, setQuery] = useState('');
   const [products, setProducts] = useState<InventorySearchHit[]>([]);
-  const [recent, setRecent] = useState<InventorySearchHit[]>([]);
   const [lines, setLines] = useState<CartLine[]>([]);
-  const [customer, setCustomer] = useState<CustomerSearchHit | null>(null);
+  const [stockPrompt, setStockPrompt] = useState<StockPrompt | null>(null);
+  const stockRef = useRef(new Map<string, number>());
+  const [draft, setDraft] = useState<BillCustomerDraft>(EMPTY_BILL_CUSTOMER);
   const [customers, setCustomers] = useState<CustomerSearchHit[]>([]);
-  const [customerQuery, setCustomerQuery] = useState('');
-  const [pickingCustomer, setPickingCustomer] = useState(false);
-  const [customerHint, setCustomerHint] = useState<string | null>(null);
-  const [cartOpen, setCartOpen] = useState(false);
+  const [customerLookup, setCustomerLookup] = useState('');
+  const [match, setMatch] = useState<CustomerSearchHit | null>(null);
+  const [ignoredMatch, setIgnoredMatch] = useState<string | null>(null);
+  const [customerIssues, setCustomerIssues] = useState<{
+    name?: string;
+    whatsapp?: string;
+    phone?: string;
+    gender?: string;
+    dateOfBirth?: string;
+  }>({});
   const [payment, setPayment] = useState<'CASH' | 'CREDIT'>('CASH');
   const [discountMode, setDiscountMode] = useState<'AMOUNT' | 'PERCENT'>('AMOUNT');
   const [discountValue, setDiscountValue] = useState('');
+  const [deliverNow, setDeliverNow] = useState(false);
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [deliveryCharge, setDeliveryCharge] = useState('');
+  const [assignAll, setAssignAll] = useState(false);
+  const [billLabId, setBillLabId] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [labs, setLabs] = useState<ConnectedLab[]>([]);
-  const [labJob, setLabJob] = useState<LabPrescription | null>(null);
-  const [editingRx, setEditingRx] = useState(false);
+  const [labsReady, setLabsReady] = useState(false);
+  const [sendOwnLab, setSendOwnLab] = useState(false);
+  const [shopServices, setShopServices] = useState<ShopLabService[]>([]);
+  const [rxTarget, setRxTarget] = useState<{ lineId: string; slot: number } | null>(null);
+  const [savedPrescriptions, setSavedPrescriptions] = useState<SavedPrescription[]>([]);
+  const [shop, setShop] = useState<RetailerSettings | null>(null);
+  const [catalogReady, setCatalogReady] = useState(false);
 
   useEffect(() => {
-    void loadCatalog(query, offline).then(setProducts);
-    if (!offline) {
-      void loadMobileLabs()
-        .then(setLabs)
-        .catch(() => setLabs([]));
+    let cancelled = false;
+    void syncShopData(orgType)
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) {
+          setCatalogReady(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [orgType]);
+
+  useEffect(() => {
+    if (!draft.id || offline) {
+      setSavedPrescriptions([]);
+      return;
     }
-  }, [query, offline]);
+    void loadMobilePrescriptions(draft.id)
+      .then(setSavedPrescriptions)
+      .catch(() => setSavedPrescriptions([]));
+  }, [draft.id, offline]);
+
+  useEffect(() => {
+    if (!catalogReady || offline) {
+      return;
+    }
+    void loadMobileLabs()
+      .then((rows) => {
+        setLabs(rows);
+        setLabsReady(true);
+        if (rows.length === 0) {
+          void loadShopLabServices()
+            .then((rows) => setShopServices(rows.filter((row) => row.isActive)))
+            .catch(() => setShopServices([]));
+        }
+      })
+      .catch(() => {
+        setLabs([]);
+        setLabsReady(false);
+      });
+    void loadBillPad()
+      .then(setShop)
+      .catch(() => setShop(null));
+  }, [catalogReady, offline]);
+
+  useEffect(() => {
+    if (!catalogReady) {
+      return;
+    }
+    void loadCatalog(query, offline).then(setProducts);
+  }, [catalogReady, query, offline]);
+
+  useEffect(() => {
+    for (const product of products) {
+      stockRef.current.set(product.id, product.stockQty);
+    }
+  }, [products]);
 
   const totals = useMemo(() => {
     const subtotal = lines.reduce(
@@ -68,346 +174,1196 @@ export function POSScreen({ onReceipt, onBack }: PosScreenProps): ReactElement {
       0,
     );
     const discount = resolveDiscountCents(subtotal, discountMode, discountValue);
+    const chargeOk = /^\d{1,10}(\.\d{1,2})?$/.test(deliveryCharge.trim());
+    const delivery = deliverNow && chargeOk ? moneyToCents(deliveryCharge.trim()) : 0;
     return {
       subtotal: centsToMoney(subtotal),
       discount: centsToMoney(discount),
-      total: centsToMoney(Math.max(0, subtotal - discount)),
+      delivery: centsToMoney(delivery),
+      total: centsToMoney(Math.max(0, subtotal - discount) + delivery),
     };
-  }, [discountMode, discountValue, lines]);
+  }, [deliverNow, deliveryCharge, discountMode, discountValue, lines]);
 
-  const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
-  const chips = recent.length > 0 ? recent : products.slice(0, 6);
-  const results = query.trim().length > 0 ? products : [];
+  const results = query.trim().length > 0 ? products.slice(0, 6) : [];
+  const customerMatches = draft.id ? [] : customers.slice(0, 6);
+  const labLines = lines.filter((line) =>
+    categoryRequiresPrescription(line.category, line.productName, line.prescriptionRequired),
+  );
+  const chargeOk = /^\d{1,10}(\.\d{1,2})?$/.test(deliveryCharge.trim());
 
-  function openCustomers(hint: string | null): void {
-    setCustomerHint(hint);
-    setPickingCustomer(true);
-    void loadCustomers(customerQuery, offline).then(setCustomers);
+  useEffect(() => {
+    if (draft.id || draft.name.trim().length === 0 || !catalogReady) {
+      return;
+    }
+    const needle = draft.name;
+    const handle = setTimeout(() => {
+      void loadCustomers(needle, offline, orgType).then((rows) => {
+        setCustomers(rows);
+        setCustomerLookup(needle);
+      });
+    }, 200);
+    return () => clearTimeout(handle);
+  }, [catalogReady, draft.id, draft.name, offline, orgType]);
+
+  function commitProduct(product: InventorySearchHit): void {
+    const lineId = newLocalId();
+    setLines((current) => [
+      ...current,
+      {
+        lineId,
+        inventoryBatchId: product.id,
+        priceCode: product.priceCode,
+        productName: product.productName,
+        category: product.category,
+        prescriptionRequired: product.prescriptionRequired,
+        unitPrice: product.salePrice,
+        quantity: 1,
+        prescriptions: [null],
+      },
+    ]);
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, itemsOffset.current - 8), animated: true });
+    }, 60);
   }
 
   function addProduct(product: InventorySearchHit): void {
-    if (!customer) {
-      openCustomers('Select a customer first.');
+    Keyboard.dismiss();
+    setQuery('');
+    stockRef.current.set(product.id, product.stockQty);
+    const already = lines.reduce(
+      (sum, line) => (line.inventoryBatchId === product.id ? sum + line.quantity : sum),
+      0,
+    );
+    const available = product.stockQty - already;
+    const decision = outOfStockPrompt(available, 1);
+    if (decision === 'none') {
+      commitProduct(product);
       return;
     }
-    setRecent((current) =>
-      [product, ...current.filter((entry) => entry.id !== product.id)].slice(0, 8),
-    );
-    setLines((current) => {
-      const existing = current.find((line) => line.inventoryBatchId === product.id);
-      if (existing) {
-        return current.map((line) =>
-          line.inventoryBatchId === product.id
-            ? { ...line, quantity: nextQuantity(line.quantity, 1) }
-            : line,
-        );
-      }
-      return [
-        ...current,
-        {
-          inventoryBatchId: product.id,
-          priceCode: product.priceCode,
-          productName: product.productName,
-          unitPrice: product.salePrice,
-          quantity: 1,
-        },
-      ];
+    setStockPrompt({
+      mode: decision,
+      productName: product.productName,
+      stock: product.stockQty,
+      allowance: unitsBeforeStockFloor(available),
+      ...(decision === 'confirm' ? { accept: () => commitProduct(product) } : {}),
     });
-    setCartOpen(true);
+  }
+
+  function writeSlot(
+    id: string,
+    slot: number,
+    prescription: ReturnType<typeof linePrescription> | null,
+  ): void {
+    setLines((current) =>
+      current.map((line) => {
+        if (line.lineId !== id) {
+          return line;
+        }
+        const prescriptions = fitPrescriptionSlots(line.prescriptions, line.quantity);
+        prescriptions[slot] = prescription;
+        return { ...line, prescriptions };
+      }),
+    );
+    setRxTarget(null);
+  }
+
+  function attachLinePrescription(
+    id: string,
+    slot: number,
+    value: SavedPrescription | ItemPrescription,
+    labOrgId: string,
+  ): void {
+    const savedId = 'source' in value ? value.id : undefined;
+    const chosenLab = labOrgId.length > 0 ? labOrgId : undefined;
+    const apply = (prescription: ReturnType<typeof linePrescription>): void => {
+      writeSlot(id, slot, prescription);
+    };
+    if (savedId || !draft.id || offline) {
+      apply(linePrescription(value, savedId, chosenLab));
+      return;
+    }
+    void saveMobilePrescription(draft.id, value)
+      .then((created) => {
+        setSavedPrescriptions((current) => [
+          created,
+          ...current.filter((entry) => entry.id !== created.id),
+        ]);
+        apply(linePrescription(created, created.id, chosenLab));
+      })
+      .catch((reason: unknown) => {
+        apply(linePrescription(value, undefined, chosenLab));
+        setError(reason instanceof Error ? reason.message : 'The prescription could not be saved.');
+      });
+  }
+
+  function considerContact(number: string, linkedId: string | null): void {
+    void findSavedContact(number, offline).then((found) => {
+      const key = `${found?.id ?? ''}:${nationalPhoneDigits(number)}`;
+      if (!found || linkedId === found.id || ignoredMatch === key) {
+        return;
+      }
+      setMatch(found);
+    });
+  }
+
+  async function resolveCustomerId(): Promise<string> {
+    if (draft.id) {
+      if (!offline) {
+        await updateMobileCustomer(draft.id, {
+          ...(draft.gender ? { gender: draft.gender } : {}),
+          ...(draft.dateOfBirth ? { dateOfBirth: draft.dateOfBirth } : {}),
+          ...(draft.referredBy.trim() ? { referredBy: draft.referredBy.trim() } : {}),
+          whatsappNumber: draft.whatsappNumber.trim(),
+        });
+      }
+      return draft.id;
+    }
+    const found =
+      (await findSavedContact(draft.phone, offline)) ??
+      (await findSavedContact(draft.whatsappNumber, offline));
+    const contactKey = nationalPhoneDigits(draft.phone || draft.whatsappNumber);
+    if (found && ignoredMatch !== `${found.id}:${contactKey}`) {
+      setMatch(found);
+      throw new Error('This contact is already on file.');
+    }
+    if (offline) {
+      throw new Error('Connect to the internet to add a customer.');
+    }
+    const created = await createMobileCustomer({
+      name: draft.name.trim(),
+      ...(draft.phone.trim() ? { phone: draft.phone.trim() } : {}),
+      whatsappNumber: draft.whatsappNumber.trim(),
+      ...(draft.gender ? { gender: draft.gender } : {}),
+      ...(draft.dateOfBirth ? { dateOfBirth: draft.dateOfBirth } : {}),
+      ...(draft.referredBy.trim() ? { referredBy: draft.referredBy.trim() } : {}),
+      creditLimit: draft.creditLimit || '0.00',
+      currentCredit: '0.00',
+    });
+    setDraft((current) => ({
+      ...current,
+      id: created.id,
+      outstanding: created.outstanding,
+      creditLimit: created.creditLimit,
+    }));
+    return created.id;
+  }
+
+  function toggleShopService(lineId: string, slot: number, serviceId: string): void {
+    setLines((current) =>
+      current.map((line) => {
+        const reading = line.prescriptions[slot];
+        if (line.lineId !== lineId || !reading) {
+          return line;
+        }
+        const selected = reading.labServiceIds ?? [];
+        const labServiceIds = selected.includes(serviceId)
+          ? selected.filter((id) => id !== serviceId)
+          : [...selected, serviceId];
+        const prescriptions = [...line.prescriptions];
+        prescriptions[slot] = { ...reading, labServiceIds };
+        return { ...line, prescriptions };
+      }),
+    );
+  }
+
+  function setShopServicePrice(
+    lineId: string,
+    slot: number,
+    serviceId: string,
+    price: string,
+  ): void {
+    setLines((current) =>
+      current.map((line) => {
+        const reading = line.prescriptions[slot];
+        if (line.lineId !== lineId || !reading) {
+          return line;
+        }
+        const labServicePrices = [
+          ...(reading.labServicePrices ?? []).filter((row) => row.serviceId !== serviceId),
+          { serviceId, price },
+        ];
+        const prescriptions = [...line.prescriptions];
+        prescriptions[slot] = { ...reading, labServicePrices };
+        return { ...line, prescriptions };
+      }),
+    );
   }
 
   async function complete(): Promise<void> {
-    if (!customer || lines.length === 0) {
+    if (busy) {
       return;
     }
-    const localId = crypto.randomUUID();
+    if (lines.length === 0) {
+      return;
+    }
+    const issues = customerFieldIssues(draft);
+    if (issues) {
+      setCustomerIssues(issues);
+      setError(null);
+      return;
+    }
+    setCustomerIssues({});
+    if (match) {
+      setError('Confirm the customer already on file, or edit this as a new customer.');
+      return;
+    }
+    const address = deliveryAddress.trim();
+    const chargeText = deliveryCharge.trim();
+    if (deliverNow && !address) {
+      setError('Enter the delivery address.');
+      return;
+    }
+    if (deliverNow && !/^\d{1,10}(\.\d{1,2})?$/.test(chargeText)) {
+      setError('Enter the delivery charges.');
+      return;
+    }
+    const labLines = lines.filter((line) =>
+      categoryRequiresPrescription(line.category, line.productName, line.prescriptionRequired),
+    );
+    const ownLab = labsReady && labs.length === 0;
+    const ownReady = lines.some((line) =>
+      line.prescriptions.some((slot) => hasFilledPrescription(slot)),
+    );
+    const sendOwn = ownLab && sendOwnLab && ownReady;
+    if (ownLab && sendOwnLab && !ownReady) {
+      setError('Add a prescription before sending this bill to a lab.');
+      return;
+    }
+    if (sendOwn) {
+      const problem = shopServiceProblem(lines, shopServices);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
+    const sendToLab =
+      !ownLab &&
+      assignAll &&
+      billLabId.length > 0 &&
+      labLines.length > 0 &&
+      labLines.every((line) => missingSlot(line) === null);
+    if (!ownLab && labLines.length === 0 && assignAll) {
+      setAssignAll(false);
+    } else if (!ownLab && assignAll && !sendToLab) {
+      const missing = labLines.find((line) => missingSlot(line) !== null);
+      const slot = missing ? missingSlot(missing) : null;
+      if (missing && slot !== null) {
+        setRxTarget({ lineId: missing.lineId, slot });
+        setError(
+          `Add a prescription for ${missing.productName} before sending this bill to a lab.`,
+        );
+      } else {
+        setError('Choose a laboratory for this bill, or leave the lab tick unmarked.');
+      }
+      return;
+    }
+    const deliveryFields = deliverNow
+      ? { deliveryAddress: address, deliveryCharge: centsToMoney(moneyToCents(chargeText)) }
+      : {};
+    const floor = cartFitsStockFloor(lines, (batchId) => stockRef.current.get(batchId));
+    if (!floor.ok) {
+      const batchId = lines.find(
+        (line) => line.productName === floor.productName,
+      )?.inventoryBatchId;
+      const stock = batchId ? (stockRef.current.get(batchId) ?? 0) : 0;
+      setStockPrompt({
+        mode: 'stop',
+        productName: floor.productName,
+        stock,
+        allowance: unitsBeforeStockFloor(stock),
+      });
+      return;
+    }
+    const localId = newLocalId();
     const localRef = `LOC-${Date.now()}`;
-    const items = lines.map((line) => ({
-      inventoryBatchId: line.inventoryBatchId,
-      quantity: line.quantity,
-      unitPrice: line.unitPrice,
-    }));
+    const items = lines.map((line) => {
+      const slots = fitPrescriptionSlots(line.prescriptions, line.quantity).map((slot) =>
+        slot && hasFilledPrescription(slot) ? slot : null,
+      );
+      const first = slots.find((slot) => slot !== null);
+      return {
+        inventoryBatchId: line.inventoryBatchId,
+        quantity: line.quantity,
+        unitPrice: centsToMoney(moneyToCents(line.unitPrice || '0')),
+        ...(first ? { prescription: first } : {}),
+        ...(slots.some((slot) => slot !== null) ? { prescriptions: slots } : {}),
+      };
+    });
+    setBusy(true);
+    setError(null);
     try {
+      const customerId = await resolveCustomerId();
       if (!offline) {
         const receipt = await createMobileInvoice({
           localId,
-          customerId: customer.id,
+          customerId,
           paymentType: payment,
           discount: totals.discount,
           items,
-          ...(labJob ? { labPrescription: labJob } : {}),
+          ...(sendOwn ? { sendPrescriptionToLab: true } : {}),
+          ...(sendToLab ? { assignAllToLab: true, billLabOrgId: billLabId } : {}),
+          ...deliveryFields,
         });
         onReceipt({ invoiceId: receipt.id });
         return;
       }
       await recordCartSale({
-        customerId: customer.id,
+        customerId,
         items,
         discount: totals.discount,
         status: payment === 'CREDIT' ? 'CREDIT' : 'PAID',
         localId,
-        ...(labJob ? { labJob } : {}),
+        ...(sendOwn ? { sendPrescriptionToLab: true } : {}),
+        ...(sendToLab ? { assignAllToLab: true, billLabOrgId: billLabId } : {}),
+        ...deliveryFields,
       });
       await refreshPendingCount();
       onReceipt({ localId, localRef });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The sale could not be completed.');
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
-        <Pressable onPress={onBack} style={styles.back}>
-          <Text style={styles.link}>Back</Text>
-        </Pressable>
+      <AppHeader title="New bill" onBack={onBack} />
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        style={styles.screen}
+      >
         {offline ? (
           <Text style={styles.banner}>Offline — invoice will sync when connected</Text>
         ) : null}
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => openCustomers(null)}
-          style={styles.customer}
-        >
-          <Text style={styles.customerName}>{customer?.name ?? 'Select customer'}</Text>
-          {customer ? (
-            <Text style={creditOwed(customer.outstanding) ? styles.chipDue : styles.chipClear}>
-              {creditLabel(customer.outstanding)}
-            </Text>
-          ) : null}
-        </Pressable>
-        <SearchBar onChange={setQuery} placeholder="Name, brand, or product code" value={query} />
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chips}
-        >
-          {chips.map((product) => (
-            <Pressable key={product.id} onPress={() => addProduct(product)} style={styles.chip}>
-              <Text style={styles.chipText}>{product.productName}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-        {results.map((product) => (
-          <Pressable key={product.id} onPress={() => addProduct(product)} style={styles.card}>
-            <Text style={styles.code}>{product.priceCode}</Text>
-            <Text style={styles.name}>{product.productName}</Text>
-            <Text style={styles.meta}>₨ {product.salePrice}</Text>
-            <Text style={product.lowStock ? styles.low : styles.meta}>
-              Stock {product.stockQty}
-            </Text>
-          </Pressable>
-        ))}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-      </ScrollView>
-      {lines.length > 0 ? (
-        <CartScreen
-          canComplete={Boolean(customer) && lines.length > 0}
-          discount={totals.discount}
-          discountMode={discountMode}
-          discountValue={discountValue}
-          expanded={cartOpen}
-          itemCount={itemCount}
-          lines={lines}
-          onChangePrice={(inventoryBatchId, unitPrice) =>
-            setLines((current) =>
-              current.map((line) =>
-                line.inventoryBatchId === inventoryBatchId ? { ...line, unitPrice } : line,
-              ),
-            )
-          }
-          onChangeQty={(inventoryBatchId, delta) =>
-            setLines((current) =>
-              current.map((line) =>
-                line.inventoryBatchId === inventoryBatchId
-                  ? { ...line, quantity: nextQuantity(line.quantity, delta) }
-                  : line,
-              ),
-            )
-          }
-          onComplete={() => {
-            void complete();
-          }}
-          onDiscountMode={setDiscountMode}
-          onDiscountValue={setDiscountValue}
-          onExpanded={setCartOpen}
-          onPayment={setPayment}
-          onRemove={(inventoryBatchId) =>
-            setLines((current) =>
-              current.filter((line) => line.inventoryBatchId !== inventoryBatchId),
-            )
-          }
-          payment={payment}
-          subtotal={totals.subtotal}
-          total={totals.total}
-          extra={
-            <View>
-              <Pressable
-                onPress={() => {
-                  setEditingRx(true);
-                  if (!labJob && labs[0]) {
-                    setLabJob({
-                      labOrgId: labs[0].id,
-                      referenceNumber: makeLabReference(),
-                      right: emptyEye,
-                      left: emptyEye,
-                      add: '',
-                      pd: '',
-                      notes: '',
-                      frameType: '',
-                      frameMaterial: '',
-                      eyeSize: '',
-                      specialInstructions: '',
-                    });
-                  }
-                }}
-                style={styles.secondary}
-              >
-                <Text style={styles.payText}>
-                  {labJob ? labJob.referenceNumber : 'Add Lab Prescription'}
+        <View style={styles.pad}>
+          <View style={styles.padInner}>
+            <View style={styles.billHead}>
+              <View style={styles.mark}>
+                <Text style={styles.markText}>
+                  {shopInitials(shop?.billHeading || shop?.businessName || 'Shop')}
                 </Text>
-              </Pressable>
-              {editingRx && labJob ? (
-                <View style={styles.card}>
-                  {labs.map((lab) => (
+              </View>
+              <View style={styles.billCopy}>
+                <Text numberOfLines={1} style={styles.billName}>
+                  {shop?.billHeading || shop?.businessName || 'Shop'}
+                </Text>
+                <Text numberOfLines={1} style={styles.billTag}>
+                  {shop?.billTagline || 'Optical bill'}
+                </Text>
+                <Text numberOfLines={1} style={styles.billContact}>
+                  {shopContact(shop)}
+                </Text>
+              </View>
+              <View style={styles.billDate}>
+                <Text style={styles.billDateLabel}>DATE</Text>
+                <Text style={styles.billDateValue}>{format(new Date(), 'd MMM yyyy')}</Text>
+              </View>
+            </View>
+            <BillCustomerFields
+              compact={orgType === 'WHOLESALER'}
+              dateError={customerIssues.dateOfBirth}
+              draft={draft}
+              genderError={customerIssues.gender}
+              match={match}
+              nameError={customerIssues.name}
+              onAge={(age) => setDraft((current) => ({ ...current, age }))}
+              onDateOfBirth={(dateOfBirth) => {
+                setCustomerIssues((current) => ({ ...current, dateOfBirth: undefined }));
+                setDraft((current) => ({ ...current, dateOfBirth }));
+              }}
+              onEditMatch={() => {
+                if (!match) {
+                  return;
+                }
+                setIgnoredMatch(
+                  `${match.id}:${nationalPhoneDigits(draft.phone || draft.whatsappNumber)}`,
+                );
+                setMatch(null);
+                setDraft((current) => ({ ...current, id: null, outstanding: null }));
+              }}
+              onGender={(gender) => {
+                if (gender) {
+                  setCustomerIssues((current) => ({ ...current, gender: undefined }));
+                }
+                setDraft((current) => ({ ...current, gender }));
+              }}
+              onName={(value) => {
+                if (value.trim().length > 0) {
+                  setCustomerIssues((current) => ({ ...current, name: undefined }));
+                }
+                setError(null);
+                setDraft((current) => {
+                  if (current.id && value !== current.name) {
+                    return { ...current, name: value, id: null, outstanding: null };
+                  }
+                  return { ...current, name: value };
+                });
+              }}
+              onPhone={(value) => {
+                setMatch(null);
+                setCustomerIssues((current) => ({
+                  ...current,
+                  phone:
+                    value.trim().length === 0 || isShopPhone(value) ? undefined : current.phone,
+                }));
+                setDraft((current) =>
+                  current.phone === value
+                    ? current
+                    : { ...current, phone: value, id: null, outstanding: null },
+                );
+              }}
+              onPhoneBlur={() => {
+                const issues = customerFieldIssues(draft);
+                setCustomerIssues((current) => ({
+                  ...current,
+                  phone: draft.phone.trim().length === 0 ? undefined : issues?.phone,
+                }));
+                if (!draft.id) {
+                  void considerContact(draft.phone, null);
+                }
+              }}
+              onPick={(entry) => {
+                setDraft(draftFromHit(entry));
+                setMatch(null);
+                setIgnoredMatch(null);
+                setCustomerIssues({});
+                setError(null);
+              }}
+              onUseMatch={() => {
+                if (!match) {
+                  return;
+                }
+                setDraft(draftFromHit(match));
+                setMatch(null);
+                setIgnoredMatch(null);
+                setCustomerIssues({});
+              }}
+              onWhatsapp={(value) => {
+                setCustomerIssues((current) => ({
+                  ...current,
+                  whatsapp:
+                    value.trim().length > 0 && isShopPhone(value) ? undefined : current.whatsapp,
+                }));
+                setDraft((current) => ({ ...current, whatsappNumber: value }));
+              }}
+              onWhatsappBlur={() => {
+                const issues = customerFieldIssues(draft);
+                setCustomerIssues((current) => ({
+                  ...current,
+                  whatsapp:
+                    draft.whatsappNumber.trim().length === 0 ? current.whatsapp : issues?.whatsapp,
+                }));
+                if (!draft.id) {
+                  void considerContact(draft.whatsappNumber, draft.id);
+                }
+              }}
+              phoneError={customerIssues.phone}
+              showEmpty={
+                !draft.id &&
+                draft.name.trim().length > 0 &&
+                customerLookup.trim() === draft.name.trim() &&
+                customerMatches.length === 0 &&
+                catalogReady
+              }
+              suggestions={customerMatches}
+              whatsappError={customerIssues.whatsapp}
+            />
+            <View
+              onLayout={(event) => {
+                itemsOffset.current = event.nativeEvent.layout.y;
+              }}
+              style={styles.table}
+            >
+              <View style={styles.tableHead}>
+                <Text style={[styles.headCell, styles.colNo]}>No.</Text>
+                <Text style={[styles.headCell, styles.colItem]}>Item</Text>
+                <Text style={[styles.headCell, styles.colQty]}>Qty</Text>
+                <Text style={[styles.headCell, styles.colRate]}>Rate</Text>
+                <Text style={[styles.headCell, styles.colAmount]}>Amount</Text>
+              </View>
+              {lines.map((line, index) => (
+                <View key={line.lineId}>
+                  <View style={styles.tableRow}>
+                    <Text style={[styles.cellNo, styles.colNo]}>{index + 1}</Text>
+                    <View style={styles.colItem}>
+                      <Text style={styles.itemName}>
+                        {line.productName} {line.priceCode}
+                      </Text>
+                      <View style={styles.lineActions}>
+                        {categoryRequiresPrescription(
+                          line.category,
+                          line.productName,
+                          line.prescriptionRequired,
+                        ) ? (
+                          <PrescriptionActions
+                            addSlot={nextOpenPrescriptionSlot(
+                              line.prescriptions,
+                              line.quantity,
+                              hasFilledPrescription,
+                            )}
+                            line={line}
+                            openSlot={rxTarget?.lineId === line.lineId ? rxTarget.slot : null}
+                            onToggle={(slot) =>
+                              setRxTarget((current) =>
+                                current?.lineId === line.lineId && current.slot === slot
+                                  ? null
+                                  : { lineId: line.lineId, slot },
+                              )
+                            }
+                          />
+                        ) : null}
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => {
+                            setLines((current) =>
+                              current.filter((entry) => entry.lineId !== line.lineId),
+                            );
+                            setRxTarget((current) =>
+                              current?.lineId === line.lineId ? null : current,
+                            );
+                          }}
+                        >
+                          <Text style={styles.removeAction}>Remove</Text>
+                        </Pressable>
+                      </View>
+                      {line.prescriptions.map((reading, slot) =>
+                        reading && hasFilledPrescription(reading) ? (
+                          <View key={slot}>
+                            <Text style={styles.meta}>
+                              {line.quantity > 1 ? `Prescription ${slot + 1}: ` : ''}
+                              {reading.title ? `${reading.title} · ` : ''}
+                              {prescriptionLabel(reading)}
+                            </Text>
+                            {labsReady && labs.length === 0 && sendOwnLab ? (
+                              <ShopLabJobs
+                                services={shopServices}
+                                selected={reading.labServiceIds ?? []}
+                                prices={shopJobPrices(reading, shopServices)}
+                                title={
+                                  line.quantity > 1 ? `Prescription ${slot + 1} jobs` : 'Lab jobs'
+                                }
+                                onToggle={(serviceId) =>
+                                  toggleShopService(line.lineId, slot, serviceId)
+                                }
+                                onPrice={(serviceId, price) =>
+                                  setShopServicePrice(line.lineId, slot, serviceId, price)
+                                }
+                              />
+                            ) : null}
+                          </View>
+                        ) : null,
+                      )}
+                    </View>
+                    <TextInput
+                      accessibilityLabel={`Quantity for ${line.productName}`}
+                      keyboardType="number-pad"
+                      onChangeText={(value) => {
+                        const parsed = Number(value.replace(/\D/g, ''));
+                        const quantity =
+                          Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 10_000) : 1;
+                        if (quantity > line.quantity) {
+                          const stock = stockRef.current.get(line.inventoryBatchId);
+                          if (stock !== undefined) {
+                            const others = lines.reduce(
+                              (sum, entry) =>
+                                entry.inventoryBatchId === line.inventoryBatchId &&
+                                entry.lineId !== line.lineId
+                                  ? sum + entry.quantity
+                                  : sum,
+                              0,
+                            );
+                            const available = stock - others;
+                            if (outOfStockPrompt(available, quantity) === 'stop') {
+                              setStockPrompt({
+                                mode: 'stop',
+                                productName: line.productName,
+                                stock,
+                                allowance: unitsBeforeStockFloor(available),
+                              });
+                              return;
+                            }
+                          }
+                        }
+                        setLines((current) =>
+                          current.map((entry) =>
+                            entry.lineId === line.lineId
+                              ? {
+                                  ...entry,
+                                  quantity,
+                                  prescriptions: fitPrescriptionSlots(
+                                    entry.prescriptions,
+                                    quantity,
+                                  ),
+                                }
+                              : entry,
+                          ),
+                        );
+                        setRxTarget((current) =>
+                          current && current.lineId === line.lineId && current.slot >= quantity
+                            ? null
+                            : current,
+                        );
+                      }}
+                      style={[styles.cellInput, styles.colQty]}
+                      value={String(line.quantity)}
+                    />
+                    <TextInput
+                      accessibilityLabel={`Rate for ${line.productName}`}
+                      keyboardType="decimal-pad"
+                      onChangeText={(value) =>
+                        setLines((current) =>
+                          current.map((entry) =>
+                            entry.lineId === line.lineId ? { ...entry, unitPrice: value } : entry,
+                          ),
+                        )
+                      }
+                      style={[styles.cellInput, styles.colRate]}
+                      value={line.unitPrice}
+                    />
+                    <Text style={[styles.amount, styles.colAmount]}>
+                      {rupee(centsToMoney(moneyToCents(line.unitPrice || '0') * line.quantity))}
+                    </Text>
+                  </View>
+                  {rxTarget?.lineId === line.lineId ? (
+                    <LinePrescriptionPanel
+                      key={`${line.lineId}:${rxTarget.slot}`}
+                      billLines={billPrescriptions(lines, line.lineId, rxTarget.slot)}
+                      customerName={draft.name.trim() || null}
+                      initialLabId={line.prescriptions[rxTarget.slot]?.labOrgId ?? ''}
+                      initialPrescription={line.prescriptions[rxTarget.slot] ?? null}
+                      labs={labs}
+                      productName={
+                        line.quantity > 1
+                          ? `${line.productName} · Prescription ${rxTarget.slot + 1}`
+                          : line.productName
+                      }
+                      saved={savedPrescriptions}
+                      onClose={() => setRxTarget(null)}
+                      onSaveNew={(value, labOrgId) => {
+                        attachLinePrescription(line.lineId, rxTarget.slot, value, labOrgId);
+                      }}
+                      onSkip={() => writeSlot(line.lineId, rxTarget.slot, null)}
+                      onUpdate={async (record, value, labOrgId) => {
+                        if (!draft.id || offline) {
+                          throw new Error(
+                            'Connect to the internet to update a saved prescription.',
+                          );
+                        }
+                        const updated = await updateMobilePrescription(draft.id, record.id, value);
+                        setSavedPrescriptions((current) =>
+                          current.map((entry) =>
+                            entry.id === updated.id && entry.source === 'SAVED' ? updated : entry,
+                          ),
+                        );
+                        attachLinePrescription(line.lineId, rxTarget.slot, updated, labOrgId);
+                      }}
+                      onUse={(record, labOrgId) => {
+                        attachLinePrescription(line.lineId, rxTarget.slot, record, labOrgId);
+                      }}
+                    />
+                  ) : null}
+                </View>
+              ))}
+              <View style={styles.addRow}>
+                <View style={styles.plus}>
+                  <Text style={styles.plusText}>+</Text>
+                </View>
+                <View style={styles.addCopy}>
+                  <Text style={styles.addLabel}>Add an item</Text>
+                  <TextInput
+                    accessibilityLabel="Add an item by name or code"
+                    onChangeText={setQuery}
+                    placeholder="Name or code"
+                    placeholderTextColor={colors.ink3}
+                    style={styles.search}
+                    value={query}
+                  />
+                  {!catalogReady ? (
+                    <Text style={styles.meta}>Syncing customers and stock…</Text>
+                  ) : null}
+                  {query.trim().length > 0 && results.length === 0 && catalogReady ? (
+                    <Text style={styles.meta}>No item matches that name or code.</Text>
+                  ) : null}
+                  {results.map((product) => (
                     <Pressable
-                      key={lab.id}
-                      onPress={() => setLabJob({ ...labJob, labOrgId: lab.id })}
-                      style={styles.step}
+                      key={product.id}
+                      accessibilityRole="button"
+                      onPress={() => addProduct(product)}
+                      style={styles.match}
                     >
-                      <Text style={labJob.labOrgId === lab.id ? styles.code : styles.payText}>
-                        {lab.name}
+                      <Text style={styles.matchName}>
+                        + {product.productName} {product.priceCode}
+                      </Text>
+                      <Text style={styles.meta}>
+                        {rupee(product.salePrice)} · {product.stockQty}
                       </Text>
                     </Pressable>
                   ))}
-                  <RxFields
-                    label="Right"
-                    eye={labJob.right}
-                    onChange={(right) => setLabJob({ ...labJob, right })}
-                  />
-                  <RxFields
-                    label="Left"
-                    eye={labJob.left}
-                    onChange={(left) => setLabJob({ ...labJob, left })}
-                  />
-                  <TextInput
-                    value={labJob.notes}
-                    onChangeText={(notes) => setLabJob({ ...labJob, notes })}
-                    placeholder="Notes"
-                    placeholderTextColor={colors.ink3}
-                    style={styles.input}
-                  />
-                  <Pressable
-                    onPress={() => {
-                      void (async () => {
-                        const online = await NetInfo.fetch();
-                        if (online.isConnected && customer) {
-                          try {
-                            await createLabJob({ ...labJob, patientName: customer.name });
-                          } catch {
-                            // The sale still creates the job when the invoice is saved.
-                          }
-                        }
-                        setEditingRx(false);
-                      })();
-                    }}
-                    style={styles.secondary}
-                  >
-                    <Text style={styles.payText}>Attach to invoice</Text>
-                  </Pressable>
+                </View>
+              </View>
+            </View>
+            <View style={styles.totals}>
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Subtotal</Text>
+                <Text style={styles.totalValue}>{rupee(totals.subtotal)}</Text>
+              </View>
+              <Text style={styles.totalLabel}>Discount</Text>
+              <View style={styles.discountRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setDiscountMode(discountMode === 'AMOUNT' ? 'PERCENT' : 'AMOUNT')}
+                  style={styles.mode}
+                >
+                  <Text style={styles.modeText}>{discountMode === 'AMOUNT' ? 'Amount' : '%'}</Text>
+                </Pressable>
+                <TextInput
+                  accessibilityLabel="Discount"
+                  keyboardType="decimal-pad"
+                  onChangeText={setDiscountValue}
+                  style={styles.discountInput}
+                  value={discountValue}
+                />
+                <Text style={styles.totalValue}>{rupee(totals.discount)}</Text>
+              </View>
+              {deliverNow ? (
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>Delivery</Text>
+                  <Text style={styles.totalValue}>{rupee(totals.delivery)}</Text>
                 </View>
               ) : null}
-            </View>
-          }
-        />
-      ) : null}
-      {pickingCustomer ? (
-        <View style={styles.sheetFill}>
-          <Pressable
-            accessibilityLabel="Dismiss"
-            onPress={() => setPickingCustomer(false)}
-            style={styles.backdrop}
-          />
-          <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>Select customer</Text>
-            {customerHint ? <Text style={styles.hint}>{customerHint}</Text> : null}
-            <SearchBar
-              onChange={(value) => {
-                setCustomerQuery(value);
-                void loadCustomers(value, offline).then(setCustomers);
-              }}
-              placeholder="Name or phone"
-              value={customerQuery}
-            />
-            <ScrollView style={styles.sheetList}>
-              {customers.map((entry) => (
+              <View style={styles.grandRow}>
+                <Text style={styles.grandLabel}>Total</Text>
+                <Text style={styles.grandLabel}>{rupee(totals.total)}</Text>
+              </View>
+              <View style={styles.payRow}>
                 <Pressable
-                  key={entry.id}
-                  onPress={() => {
-                    setCustomer(entry);
-                    setPickingCustomer(false);
-                    setCustomerHint(null);
-                  }}
-                  style={styles.card}
+                  accessibilityRole="button"
+                  onPress={() => setPayment('CASH')}
+                  style={[styles.pay, payment === 'CASH' && styles.payCash]}
                 >
-                  <Text style={styles.name}>{entry.name}</Text>
-                  <Text style={styles.meta}>{creditLabel(entry.outstanding)}</Text>
+                  <Text style={payment === 'CASH' ? styles.payOnText : styles.payText}>Cash</Text>
                 </Pressable>
-              ))}
-            </ScrollView>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setPayment('CREDIT')}
+                  style={[styles.pay, payment === 'CREDIT' && styles.payCredit]}
+                >
+                  <Text style={payment === 'CREDIT' ? styles.payOnText : styles.payText}>
+                    On Credit
+                  </Text>
+                </Pressable>
+              </View>
+              {labsReady && labs.length === 0 ? (
+                lines.some((line) =>
+                  line.prescriptions.some((slot) => hasFilledPrescription(slot)),
+                ) ? (
+                  <>
+                    <CheckRow
+                      checked={sendOwnLab}
+                      label="Send Prescription to Lab"
+                      onChange={setSendOwnLab}
+                    />
+                    {sendOwnLab ? (
+                      <Text style={styles.meta}>
+                        Every prescription on this bill needs at least one lab job. The price is
+                        kept as lab expense and stays off the customer total.
+                      </Text>
+                    ) : null}
+                  </>
+                ) : null
+              ) : (
+                <CheckRow
+                  checked={labLines.length > 0 && assignAll}
+                  disabled={labLines.length === 0}
+                  label="Send every prescription on this bill to one lab"
+                  onChange={(next) => {
+                    setAssignAll(next);
+                    if (!next) {
+                      setBillLabId('');
+                      return;
+                    }
+                    const chosen = billLabId || labs[0]?.id || '';
+                    if (chosen && !billLabId) {
+                      setBillLabId(chosen);
+                    }
+                  }}
+                />
+              )}
+              {labsReady && labs.length === 0 ? null : labLines.length > 0 && assignAll ? (
+                <View style={styles.optionBlock}>
+                  <Text style={styles.meta}>Laboratory</Text>
+                  {labs.length > 0 ? (
+                    <View style={styles.labChoices}>
+                      {labs.map((lab) => {
+                        const selected = billLabId === lab.id;
+                        return (
+                          <Pressable
+                            key={lab.id}
+                            accessibilityRole="button"
+                            onPress={() => setBillLabId(lab.id)}
+                            style={[styles.labChoice, selected ? styles.labChoiceOn : null]}
+                          >
+                            <Text style={selected ? styles.labChoiceOnText : styles.labChoiceText}>
+                              {lab.name}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <Text style={styles.meta}>No laboratory is connected.</Text>
+                  )}
+                  <Text style={styles.meta}>
+                    This laboratory receives every prescription on the bill.
+                  </Text>
+                </View>
+              ) : (
+                <Text style={styles.meta}>
+                  {labLines.length === 0
+                    ? 'Add a lens or frame before sending this bill to a lab.'
+                    : 'Each prescription keeps the laboratory chosen on that line.'}
+                </Text>
+              )}
+              <CheckRow
+                checked={deliverNow}
+                label="Make Delivery"
+                onChange={(next) => {
+                  setDeliverNow(next);
+                  if (!next) {
+                    setError(null);
+                  }
+                }}
+              />
+              {deliverNow ? (
+                <View style={styles.optionBlock}>
+                  <Text style={styles.meta}>Address</Text>
+                  <TextInput
+                    accessibilityLabel="Delivery address"
+                    maxLength={300}
+                    onChangeText={setDeliveryAddress}
+                    placeholder="Delivery address"
+                    placeholderTextColor={colors.ink3}
+                    style={styles.optionInput}
+                    value={deliveryAddress}
+                  />
+                  <Text style={styles.meta}>Delivery charges</Text>
+                  <TextInput
+                    accessibilityLabel="Delivery charges"
+                    keyboardType="decimal-pad"
+                    onChangeText={setDeliveryCharge}
+                    placeholder="0.00"
+                    placeholderTextColor={colors.ink3}
+                    style={styles.optionInput}
+                    value={deliveryCharge}
+                  />
+                  {deliveryCharge.trim().length > 0 && !chargeOk ? (
+                    <Text style={styles.error}>Enter the delivery charges.</Text>
+                  ) : null}
+                </View>
+              ) : null}
+              <View style={styles.terms}>
+                <Text style={styles.termsTitle}>Terms & Conditions</Text>
+                <Text style={styles.meta}>
+                  {shop?.billTerms?.trim()
+                    ? shop.billTerms
+                    : 'No terms yet. Set them on the bill pad. They are added to every printed bill and WhatsApp receipt.'}
+                </Text>
+              </View>
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy || lines.length === 0}
+                onPress={() => {
+                  void complete();
+                }}
+                style={[styles.complete, (busy || lines.length === 0) && styles.disabled]}
+              >
+                <Text style={styles.completeText}>{busy ? 'Saving…' : 'Complete sale'}</Text>
+                {busy ? null : <Text style={styles.completeText}>{rupee(totals.total)}</Text>}
+              </Pressable>
+            </View>
           </View>
         </View>
+      </ScrollView>
+      {stockPrompt ? (
+        <StockFloorSheet
+          mode={stockPrompt.mode}
+          productName={stockPrompt.productName}
+          stock={stockPrompt.stock}
+          allowance={stockPrompt.allowance}
+          onRemove={() => setStockPrompt(null)}
+          onAdd={() => {
+            const accept = stockPrompt.mode === 'confirm' ? stockPrompt.accept : undefined;
+            setStockPrompt(null);
+            accept?.();
+          }}
+        />
       ) : null}
     </View>
   );
 }
 
-function RxFields({
-  label,
-  eye,
-  onChange,
+type StockPrompt = {
+  mode: 'stop' | 'confirm';
+  productName: string;
+  stock: number;
+  allowance: number;
+  accept?: () => void;
+};
+
+function OutOfStockIcon(): ReactElement {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.stockIcon}
+    >
+      <View style={styles.stockIconBox} />
+      <View style={[styles.stockIconBar, styles.stockIconBarForward]} />
+      <View style={[styles.stockIconBar, styles.stockIconBarBack]} />
+    </View>
+  );
+}
+
+function StockFloorSheet({
+  mode,
+  productName,
+  stock,
+  allowance,
+  onRemove,
+  onAdd,
 }: {
-  label: string;
-  eye: LabPrescription['right'];
-  onChange: (eye: LabPrescription['right']) => void;
+  mode: 'stop' | 'confirm';
+  productName: string;
+  stock: number;
+  allowance: number;
+  onRemove: () => void;
+  onAdd: () => void;
 }): ReactElement {
   return (
-    <View>
-      <Text style={styles.meta}>{label} Sphere / Cyl / Axis</Text>
-      <View style={styles.row}>
-        <TextInput
-          value={eye.sphere}
-          onChangeText={(sphere) => onChange({ ...eye, sphere })}
-          style={styles.input}
-        />
-        <TextInput
-          value={eye.cylinder}
-          onChangeText={(cylinder) => onChange({ ...eye, cylinder })}
-          style={styles.input}
-        />
-        <TextInput
-          value={eye.axis}
-          onChangeText={(axis) => onChange({ ...eye, axis })}
-          style={styles.input}
-        />
+    <View style={styles.sheetBackdrop}>
+      <View accessibilityLabel="OUT OF STOCK" accessibilityRole="alert" style={styles.sheet}>
+        <View style={styles.sheetHeader}>
+          <OutOfStockIcon />
+          <Text style={styles.sheetHeading}>OUT OF STOCK</Text>
+        </View>
+        <View style={styles.sheetContent}>
+          <Text style={styles.sheetProduct}>{productName}</Text>
+          <Text style={styles.sheetCopy}>
+            {stockFloorDialogCopy(mode, productName, stock, allowance)}
+          </Text>
+          {mode === 'stop' ? (
+            <Pressable accessibilityRole="button" onPress={onRemove} style={styles.sheetClose}>
+              <Text style={styles.sheetCloseText}>Close</Text>
+            </Pressable>
+          ) : (
+            <View style={styles.sheetActions}>
+              <Pressable accessibilityRole="button" onPress={onRemove} style={styles.sheetRemove}>
+                <Text numberOfLines={1} style={styles.sheetActionText}>
+                  Remove item from bill
+                </Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={onAdd} style={styles.sheetAdd}>
+                <Text numberOfLines={1} style={styles.sheetActionText}>
+                  Add item in the bill
+                </Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
       </View>
     </View>
   );
 }
 
-function creditOwed(outstanding: string): boolean {
-  return moneyToCents(outstanding || '0') > 0;
+function missingSlot(line: CartLine): number | null {
+  return line.prescriptions.some((slot) => slot && hasFilledPrescription(slot)) ? null : 0;
 }
 
-function creditLabel(outstanding: string): string {
-  return creditOwed(outstanding) ? `Credit ₨ ${outstanding}` : 'No credit due';
+function PrescriptionActions({
+  line,
+  addSlot,
+  openSlot,
+  onToggle,
+}: {
+  line: CartLine;
+  addSlot: number | null;
+  openSlot: number | null;
+  onToggle: (slot: number) => void;
+}): ReactElement {
+  const filled = line.prescriptions.flatMap((reading, slot) =>
+    reading && hasFilledPrescription(reading) ? [slot] : [],
+  );
+  return (
+    <>
+      {filled.map((slot) => {
+        const open = openSlot === slot;
+        const label =
+          line.quantity > 1
+            ? open
+              ? `Hide ${slot + 1}`
+              : `Prescription ${slot + 1}`
+            : open
+              ? 'Hide'
+              : 'Edit prescription';
+        return (
+          <Pressable
+            key={slot}
+            accessibilityRole="button"
+            onPress={() => onToggle(slot)}
+            style={styles.rxButton}
+          >
+            <Text style={styles.linkAction}>{label}</Text>
+          </Pressable>
+        );
+      })}
+      {addSlot === null ? null : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => onToggle(addSlot)}
+          style={styles.rxButton}
+        >
+          <Text style={styles.linkAction}>
+            {openSlot === addSlot
+              ? 'Hide'
+              : filled.length === 0
+                ? 'Add prescription'
+                : 'Add Another Prescription'}
+          </Text>
+        </Pressable>
+      )}
+    </>
+  );
+}
+
+function billPrescriptions(
+  rows: readonly CartLine[],
+  currentId: string,
+  currentSlot: number,
+): BillLinePrescription[] {
+  return rows.flatMap((line) =>
+    fitPrescriptionSlots(line.prescriptions, line.quantity).flatMap((reading, slot) => {
+      if (
+        (line.lineId === currentId && slot === currentSlot) ||
+        !reading ||
+        !hasFilledPrescription(reading)
+      ) {
+        return [];
+      }
+      return [
+        {
+          lineId: `${line.lineId}:${slot}`,
+          productName:
+            line.quantity > 1 ? `${line.productName} · Prescription ${slot + 1}` : line.productName,
+          savedId: reading.savedId,
+          labOrgId: reading.labOrgId ?? '',
+          prescription: reading,
+        },
+      ];
+    }),
+  );
+}
+
+const SERVICE_PRICE = /^\d{1,10}(\.\d{1,2})?$/;
+
+function shopServiceProblem(
+  lines: readonly CartLine[],
+  services: readonly ShopLabService[],
+): string | null {
+  const filled = lines.flatMap((line) =>
+    line.prescriptions.filter(
+      (slot): slot is NonNullable<(typeof line.prescriptions)[number]> =>
+        slot !== null && hasFilledPrescription(slot),
+    ),
+  );
+  if (filled.length === 0) {
+    return 'Add a prescription before sending this bill to a lab.';
+  }
+  if (services.length === 0) {
+    return 'Lab jobs are still loading.';
+  }
+  for (const reading of filled) {
+    const ids = reading.labServiceIds ?? [];
+    if (ids.length === 0) {
+      return 'Choose at least one lab service for each prescription.';
+    }
+    for (const id of ids) {
+      const service = services.find((row) => row.id === id);
+      const raw = (
+        reading.labServicePrices?.find((row) => row.serviceId === id)?.price ??
+        service?.price ??
+        ''
+      ).trim();
+      if (!SERVICE_PRICE.test(raw) || moneyToCents(raw) <= 0) {
+        return 'Enter a price above zero for each lab service.';
+      }
+    }
+  }
+  return null;
+}
+
+function CheckRow({
+  checked,
+  disabled = false,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  label: string;
+  onChange: (next: boolean) => void;
+}): ReactElement {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked, disabled }}
+      disabled={disabled}
+      onPress={() => onChange(!checked)}
+      style={[styles.checkRow, disabled ? styles.disabled : null]}
+    >
+      <View style={[styles.box, checked ? styles.boxOn : null]}>
+        {checked ? <Text style={styles.tick}>✓</Text> : null}
+      </View>
+      <Text style={[styles.checkLabel, disabled ? styles.checkMuted : null]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function shopInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter((part) => part.length > 0);
+  const letters = parts.slice(0, 2).map((part) => part.slice(0, 1).toUpperCase());
+  return letters.join('') || 'S';
+}
+
+function rupee(value: string): string {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) {
+    return `₨ ${value}`;
+  }
+  return `₨ ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function shopContact(shop: RetailerSettings | null): string {
+  if (!shop) {
+    return 'Shop contact';
+  }
+  const parts = [shop.phone, shop.city, shop.address].filter((part): part is string =>
+    Boolean(part && part.trim()),
+  );
+  return parts.length > 0 ? parts.join(' · ') : 'Add phone and address in bill pad settings';
 }
 
 async function loadCatalog(query: string, offline: boolean): Promise<InventorySearchHit[]> {
-  if (!offline) {
+  const catalog = await readLocalCatalog().catch(() => ({ customers: [], batches: [] }));
+  if (catalog.batches.length === 0 && !offline) {
     return searchMobileInventory(query).catch(() => []);
   }
-  const catalog = await readLocalCatalog().catch(() => ({ customers: [], batches: [] }));
   const needle = query.trim().toLowerCase();
   return catalog.batches
     .filter((batch) => {
@@ -420,7 +1376,6 @@ async function loadCatalog(query: string, offline: boolean): Promise<InventorySe
         batch.category.toLowerCase().includes(needle)
       );
     })
-    .slice(0, 24)
     .map((batch) => ({
       id: batch.id,
       priceCode: batch.priceCode,
@@ -430,12 +1385,43 @@ async function loadCatalog(query: string, offline: boolean): Promise<InventorySe
       salePrice: batch.salePrice,
       stockQty: batch.stockQty,
       lowStock: batch.stockQty <= batch.lowStockThreshold,
+      prescriptionRequired: null,
     }));
 }
 
-async function loadCustomers(query: string, offline: boolean): Promise<CustomerSearchHit[]> {
-  if (!offline) {
+async function loadCustomers(
+  query: string,
+  offline: boolean,
+  orgType: 'RETAILER' | 'WHOLESALER' | 'LABORATORY' | null,
+): Promise<CustomerSearchHit[]> {
+  if (!offline && query.trim().length > 0) {
     return searchMobileCustomers(query).catch(() => []);
+  }
+  if (!offline) {
+    const rows = await loadAllMobileCustomers({
+      q: '',
+      dues: 'ALL',
+      sort: 'NAME',
+      page: 1,
+      limit: 100,
+    }).catch(async () => {
+      await syncShopData(orgType).catch(() => undefined);
+      return [];
+    });
+    if (rows.length > 0) {
+      return rows.map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        phone: entry.phone,
+        whatsappNumber: null,
+        gender: entry.gender,
+        dateOfBirth: entry.dateOfBirth,
+        referredBy: null,
+        creditLimit: '0.00',
+        outstanding: entry.outstanding,
+        lastPurchaseAt: entry.lastInvoice?.issuedAt ?? null,
+      }));
+    }
   }
   const catalog = await readLocalCatalog().catch(() => ({ customers: [], batches: [] }));
   const needle = query.trim().toLowerCase();
@@ -444,9 +1430,8 @@ async function loadCustomers(query: string, offline: boolean): Promise<CustomerS
       if (!needle) {
         return true;
       }
-      return entry.name.toLowerCase().includes(needle) || (entry.phone ?? '').includes(needle);
+      return entry.name.toLowerCase().includes(needle) || phoneNumberMatches(entry.phone, query);
     })
-    .slice(0, 15)
     .map((entry) => ({
       id: entry.id,
       name: entry.name,
@@ -461,11 +1446,406 @@ async function loadCustomers(query: string, offline: boolean): Promise<CustomerS
     }));
 }
 
+async function findSavedContact(
+  number: string,
+  offline: boolean,
+): Promise<CustomerSearchHit | null> {
+  if (nationalPhoneDigits(number).length < 10) {
+    return null;
+  }
+  if (!offline) {
+    const hits = await searchMobileCustomers(number).catch(() => []);
+    return (
+      hits.find(
+        (hit) => sameContact(hit.phone, number) || sameContact(hit.whatsappNumber, number),
+      ) ?? null
+    );
+  }
+  const catalog = await readLocalCatalog().catch(() => ({ customers: [], batches: [] }));
+  const found = catalog.customers.find((entry) => sameContact(entry.phone, number));
+  if (!found) {
+    return null;
+  }
+  return {
+    id: found.id,
+    name: found.name,
+    phone: found.phone,
+    whatsappNumber: null,
+    gender: null,
+    dateOfBirth: null,
+    referredBy: null,
+    creditLimit: found.creditLimit,
+    outstanding: '0.00',
+    lastPurchaseAt: null,
+  };
+}
+
+function sameContact(stored: string | null | undefined, query: string): boolean {
+  const left = nationalPhoneDigits(stored ?? '');
+  const right = nationalPhoneDigits(query);
+  return left.length >= 10 && right.length >= 10 && left === right;
+}
+
+function newLocalId(): string {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') {
+    return cryptoApi.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = char === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+}
+
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.canvas, flex: 1 },
-  content: { gap: 12, padding: 16, paddingBottom: 24 },
+  sheetBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(26, 30, 46, 0.4)',
+    justifyContent: 'flex-end',
+    zIndex: 20,
+  },
+  sheet: {
+    backgroundColor: colors.white,
+    borderColor: colors.red,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    borderWidth: 2,
+    overflow: 'hidden',
+  },
+  sheetHeader: {
+    alignItems: 'center',
+    backgroundColor: colors.redSoft,
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  stockIcon: { height: 22, width: 22 },
+  stockIconBox: {
+    borderColor: colors.red,
+    borderRadius: 4,
+    borderWidth: 2,
+    height: 22,
+    width: 22,
+  },
+  stockIconBar: {
+    backgroundColor: colors.red,
+    height: 2,
+    left: 4,
+    position: 'absolute',
+    top: 10,
+    width: 14,
+  },
+  stockIconBarForward: { transform: [{ rotate: '45deg' }] },
+  stockIconBarBack: { transform: [{ rotate: '-45deg' }] },
+  sheetHeading: { color: colors.red, fontSize: 20, fontWeight: '700' },
+  sheetContent: { gap: 12, padding: 16 },
+  sheetProduct: { color: colors.ink, fontSize: 14, fontWeight: '500' },
+  sheetCopy: { color: colors.ink2, fontSize: 14 },
+  sheetActions: { flexDirection: 'row', gap: 8 },
+  sheetRemove: {
+    alignItems: 'center',
+    backgroundColor: colors.red,
+    borderRadius: 8,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 6,
+  },
+  sheetAdd: {
+    alignItems: 'center',
+    backgroundColor: colors.teal,
+    borderRadius: 8,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 6,
+  },
+  sheetActionText: { color: colors.white, fontSize: 12, fontWeight: '600' },
+  sheetClose: {
+    alignItems: 'center',
+    backgroundColor: colors.blue,
+    borderRadius: 8,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  sheetCloseText: { color: colors.white, fontSize: 14, fontWeight: '600' },
+  content: { gap: 12, padding: 12, paddingBottom: 28 },
+  pad: {
+    backgroundColor: colors.blueSoft,
+    borderColor: colors.navy,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 8,
+  },
+  padInner: {
+    backgroundColor: colors.white,
+    borderColor: colors.blueSoft,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  mark: {
+    alignItems: 'center',
+    backgroundColor: colors.navy,
+    borderRadius: 22,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  markText: { color: colors.white, fontSize: 14, fontWeight: '700' },
+  table: {
+    borderColor: colors.blueSoft,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginHorizontal: 12,
+    overflow: 'hidden',
+  },
+  tableHead: {
+    backgroundColor: colors.blueSoft,
+    borderBottomColor: colors.blueSoft,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+  },
+  headCell: {
+    color: colors.ink3,
+    fontSize: 10,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  tableRow: {
+    alignItems: 'flex-start',
+    borderBottomColor: colors.blueSoft,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+  },
+  colNo: { width: 22 },
+  colItem: { flex: 1, minWidth: 0 },
+  colQty: { width: 40 },
+  colRate: { width: 58 },
+  colAmount: { width: 68 },
+  cellNo: { color: colors.ink2, fontSize: 12, paddingTop: 8 },
+  itemName: { color: colors.ink, fontSize: 13, lineHeight: 17 },
+  lineActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  rxButton: { justifyContent: 'center', minHeight: 44 },
+  linkAction: { color: colors.blue, fontSize: 12, fontWeight: '600' },
+  removeAction: { color: colors.red, fontSize: 12, fontWeight: '600', minHeight: 32 },
+  cellInput: {
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+    borderRadius: 6,
+    borderWidth: 1,
+    color: colors.ink,
+    fontSize: 12,
+    minHeight: 40,
+    paddingHorizontal: 2,
+    paddingVertical: 4,
+    textAlign: 'center',
+  },
+  amount: { color: colors.ink, fontSize: 11, lineHeight: 14, paddingTop: 8 },
+  addRow: {
+    backgroundColor: colors.blueSoft,
+    flexDirection: 'row',
+    gap: 8,
+    padding: 8,
+  },
+  plus: {
+    alignItems: 'center',
+    backgroundColor: colors.blue,
+    borderRadius: 14,
+    height: 28,
+    justifyContent: 'center',
+    marginTop: 18,
+    width: 28,
+  },
+  plusText: { color: colors.white, fontSize: 16, fontWeight: '700', lineHeight: 18 },
+  addCopy: { flex: 1, gap: 4, minWidth: 0 },
+  addLabel: { color: colors.blue, fontSize: 14, fontWeight: '700' },
+  search: {
+    backgroundColor: colors.white,
+    borderColor: colors.blue,
+    borderRadius: 8,
+    borderWidth: 1,
+    color: colors.ink,
+    fontSize: 14,
+    minHeight: 44,
+    paddingHorizontal: 10,
+  },
+  match: {
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+    borderRadius: 8,
+    borderWidth: 1,
+    gap: 2,
+    minHeight: 44,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  matchName: { color: colors.ink, fontSize: 14 },
+  totals: {
+    backgroundColor: colors.blueSoft,
+    borderColor: colors.blueSoft,
+    borderRadius: 8,
+    borderWidth: 1,
+    gap: 8,
+    margin: 12,
+    padding: 12,
+  },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  totalLabel: { color: colors.ink2, fontSize: 14 },
+  totalValue: { color: colors.ink, fontSize: 14 },
+  discountRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
+  mode: {
+    backgroundColor: colors.white,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  modeText: { color: colors.blue, fontSize: 12, fontWeight: '600' },
+  discountInput: {
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+    borderRadius: 8,
+    borderWidth: 1,
+    color: colors.ink,
+    flex: 1,
+    fontSize: 14,
+    minHeight: 40,
+    paddingHorizontal: 8,
+  },
+  grandRow: {
+    borderTopColor: colors.line,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+  },
+  grandLabel: { color: colors.ink, fontSize: 15, fontWeight: '700' },
+  payRow: { flexDirection: 'row', gap: 8 },
+  checkRow: { alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 44 },
+  box: {
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderColor: colors.blue,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    height: 22,
+    justifyContent: 'center',
+    width: 22,
+  },
+  boxOn: { backgroundColor: colors.blue },
+  tick: { color: colors.white, fontSize: 14, fontWeight: '700', lineHeight: 16 },
+  checkLabel: { color: colors.ink, flex: 1, fontSize: 15 },
+  checkMuted: { color: colors.ink3 },
+  optionBlock: { gap: 6 },
+  optionInput: {
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+    borderRadius: 8,
+    borderWidth: 1,
+    color: colors.ink,
+    fontSize: 16,
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  labChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  labChoice: {
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+    borderRadius: 999,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  labChoiceOn: { backgroundColor: colors.navy, borderColor: colors.navy },
+  labChoiceText: { color: colors.ink2, fontWeight: '600' },
+  labChoiceOnText: { color: colors.white, fontWeight: '700' },
+  pay: {
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+    borderRadius: 8,
+    borderWidth: 1,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+  },
+  payCash: { backgroundColor: colors.blue, borderColor: colors.blue },
+  payCredit: { backgroundColor: colors.amber, borderColor: colors.amber },
+  payOnText: { color: colors.white, fontSize: 14, fontWeight: '600' },
+  terms: {
+    backgroundColor: colors.white,
+    borderRadius: 8,
+    gap: 4,
+    padding: 10,
+  },
+  termsTitle: { color: colors.ink, fontSize: 14, fontStyle: 'italic' },
+  complete: {
+    alignItems: 'center',
+    backgroundColor: colors.blue,
+    borderRadius: 8,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingVertical: 6,
+  },
+  completeText: { color: colors.white, fontSize: 14, fontWeight: '600' },
+  disabled: { opacity: 0.5 },
   back: { justifyContent: 'center', minHeight: 44 },
   link: { color: colors.blue, fontSize: 16 },
+  heading: { color: colors.ink, fontSize: 22, fontWeight: '700' },
+  lede: { color: colors.ink2, fontSize: 15 },
+  billHead: {
+    alignItems: 'flex-start',
+    backgroundColor: colors.blueSoft,
+    flexDirection: 'row',
+    gap: 10,
+    padding: 12,
+  },
+  billCopy: { flex: 1, gap: 2 },
+  billName: { color: colors.navy, fontSize: 18, fontWeight: '700' },
+  billTag: { color: colors.ink2, fontSize: 14, fontStyle: 'italic' },
+  billContact: { color: colors.blue, fontSize: 13 },
+  billDate: {
+    alignItems: 'flex-end',
+    backgroundColor: colors.white,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  billDateLabel: { color: colors.blue, fontSize: 11, fontWeight: '700' },
+  billDateValue: { color: colors.navy, fontSize: 13, fontWeight: '600' },
+  fieldLabel: { color: colors.ink3, fontSize: 12, fontWeight: '600' },
+  section: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  line: {
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 8,
+    padding: 12,
+  },
+  add: {
+    alignItems: 'center',
+    backgroundColor: colors.blue,
+    borderRadius: 8,
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 72,
+  },
+  addText: { color: colors.white, fontSize: 15, fontWeight: '700' },
+  rxBlock: { gap: 8, padding: 8 },
   banner: {
     backgroundColor: colors.amberSoft,
     borderRadius: 8,
@@ -474,17 +1854,10 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   customer: {
-    alignItems: 'center',
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    borderRadius: 12,
-    borderWidth: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    minHeight: 56,
+    gap: 2,
     paddingHorizontal: 12,
+    paddingVertical: 12,
   },
-  customerName: { color: colors.ink, flex: 1, fontSize: 16, fontWeight: '600' },
   chipDue: {
     backgroundColor: colors.amberSoft,
     borderRadius: 999,
@@ -493,14 +1866,18 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     overflow: 'hidden',
     paddingHorizontal: 8,
+    alignSelf: 'flex-start',
+    marginTop: 4,
     paddingVertical: 4,
   },
   chipClear: {
+    alignSelf: 'flex-start',
     backgroundColor: colors.tealSoft,
     borderRadius: 999,
     color: colors.teal,
     fontSize: 13,
     fontWeight: '600',
+    marginTop: 4,
     overflow: 'hidden',
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -549,17 +1926,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   row: { flexDirection: 'row', gap: 8 },
-  sheetFill: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15, 32, 64, 0.4)' },
-  sheet: {
-    backgroundColor: colors.white,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    gap: 8,
-    maxHeight: '70%',
-    padding: 16,
-  },
-  sheetTitle: { color: colors.ink, fontSize: 18, fontWeight: '600' },
-  hint: { color: colors.amber, fontSize: 15 },
-  sheetList: { maxHeight: 320 },
 });

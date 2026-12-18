@@ -9,6 +9,7 @@ import { prescriptionLabel } from './item-prescription';
 const MAX_LINE_QUANTITY = 10_000;
 
 export type CartLine = {
+  lineId: string;
   inventoryBatchId: string;
   priceCode: string;
   productName: string;
@@ -16,7 +17,7 @@ export type CartLine = {
   prescriptionRequired: boolean | null;
   unitPrice: string;
   quantity: number;
-  prescription: LinePrescriptionInput | null;
+  prescriptions: Array<LinePrescriptionInput | null>;
 };
 
 export function SaleCart({
@@ -89,7 +90,7 @@ export function SaleCart({
       </button>
       <ul className="grid gap-3">
         {lines.map((line) => (
-          <li key={line.inventoryBatchId} className="grid gap-2 border-b border-line pb-3">
+          <li key={line.lineId} className="grid gap-2 border-b border-line pb-3">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-sm text-ink">{line.productName}</p>
@@ -98,7 +99,7 @@ export function SaleCart({
               <button
                 type="button"
                 aria-label={`Remove ${line.productName}`}
-                onClick={() => onRemove(line.inventoryBatchId)}
+                onClick={() => onRemove(line.lineId)}
                 className="min-h-[44px] min-w-[44px] text-ink3"
               >
                 ×
@@ -108,7 +109,7 @@ export function SaleCart({
               <button
                 type="button"
                 aria-label="Decrease quantity"
-                onClick={() => onQuantity(line.inventoryBatchId, line.quantity - 1)}
+                onClick={() => onQuantity(line.lineId, line.quantity - 1)}
                 className="min-h-[44px] min-w-[44px] rounded-lg border border-line"
               >
                 −
@@ -116,12 +117,12 @@ export function SaleCart({
               <QuantityField
                 quantity={line.quantity}
                 label={`Quantity for ${line.productName}`}
-                onChange={(quantity) => onQuantity(line.inventoryBatchId, quantity)}
+                onChange={(quantity) => onQuantity(line.lineId, quantity)}
               />
               <button
                 type="button"
                 aria-label="Increase quantity"
-                onClick={() => onQuantity(line.inventoryBatchId, line.quantity + 1)}
+                onClick={() => onQuantity(line.lineId, line.quantity + 1)}
                 className="min-h-[44px] min-w-[44px] rounded-lg border border-line"
               >
                 +
@@ -129,27 +130,24 @@ export function SaleCart({
               <input
                 aria-label="Unit price"
                 value={line.unitPrice}
-                onChange={(event) => onPrice(line.inventoryBatchId, event.target.value)}
+                onChange={(event) => onPrice(line.lineId, event.target.value)}
                 className="w-24 rounded-lg border border-line px-2 py-2 text-sm text-ink"
               />
               <span className="ml-auto text-sm text-ink">
                 {formatRupee(lineTotal(line.unitPrice, line.quantity))}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => onLinePrescription(line.inventoryBatchId)}
-              className="min-h-[44px] rounded-lg border border-line px-3 text-left text-sm text-ink2"
-            >
-              {prescriptionLabel(line.prescription) ?? 'Add prescription'}
-              {line.prescription?.labOrgId ? (
-                <span className="mt-1 block text-xs text-ink">
-                  Lab:{' '}
-                  {labs.find((lab) => lab.id === line.prescription?.labOrgId)?.name ??
-                    'Selected lab'}
-                </span>
-              ) : null}
-            </button>
+            {line.prescriptions.map((reading, slot) => (
+              <button
+                key={slot}
+                type="button"
+                onClick={() => onLinePrescription(line.lineId)}
+                className="min-h-[44px] rounded-lg border border-line px-3 text-left text-sm text-ink2"
+              >
+                {line.quantity > 1 ? `Prescription ${slot + 1}: ` : ''}
+                {prescriptionLabel(reading) ?? 'Add prescription'}
+              </button>
+            ))}
           </li>
         ))}
       </ul>

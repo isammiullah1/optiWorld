@@ -225,6 +225,7 @@ function fromInvoiceRow(row: LocalInvoiceRow): Omit<PosInvoice, 'items'> {
     ...(row.labJob ? { labJob: row.labJob } : {}),
     ...(row.billLabOrgId ? { billLabOrgId: row.billLabOrgId } : {}),
     ...(row.assignAllToLab ? { assignAllToLab: true } : {}),
+    ...(row.sendPrescriptionToLab ? { sendPrescriptionToLab: true } : {}),
   };
 }
 

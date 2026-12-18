@@ -631,7 +631,7 @@ function InventoryRow({
           </span>
           {row.outOfStock ? (
             <span className="ml-2 rounded-full bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger">
-              Out
+              Out of stock
             </span>
           ) : null}
         </td>

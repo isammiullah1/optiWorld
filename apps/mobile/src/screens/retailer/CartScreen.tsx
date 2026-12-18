@@ -10,14 +10,20 @@ import {
   View,
 } from 'react-native';
 
+import type { LinePrescriptionInput } from '@optiworld/shared';
+
 import { colors } from '../../theme/colors';
 
 export type CartLine = {
+  lineId: string;
   inventoryBatchId: string;
   priceCode: string;
   productName: string;
+  category: string;
+  prescriptionRequired: boolean | null;
   unitPrice: string;
   quantity: number;
+  prescriptions: Array<LinePrescriptionInput | null>;
 };
 
 const MAX_QUANTITY = 10_000;
@@ -33,6 +39,8 @@ type CartScreenProps = {
   payment: 'CASH' | 'CREDIT';
   expanded: boolean;
   canComplete: boolean;
+  busy: boolean;
+  error: string | null;
   onExpanded: (expanded: boolean) => void;
   onChangeQty: (inventoryBatchId: string, delta: number) => void;
   onChangePrice: (inventoryBatchId: string, unitPrice: string) => void;
@@ -51,7 +59,7 @@ export function CartScreen(props: CartScreenProps): ReactElement {
 
   useEffect(() => {
     Animated.timing(height, {
-      toValue: props.expanded ? 460 : 88,
+      toValue: props.expanded ? 520 : 88,
       duration: 180,
       useNativeDriver: false,
     }).start();
@@ -86,18 +94,25 @@ export function CartScreen(props: CartScreenProps): ReactElement {
           {props.expanded ? null : (
             <Pressable
               accessibilityRole="button"
-              onPress={() => props.onExpanded(true)}
-              style={[styles.complete, { backgroundColor: saleColor }]}
+              disabled={props.busy}
+              onPress={props.onComplete}
+              style={[
+                styles.complete,
+                { backgroundColor: saleColor },
+                props.busy && styles.disabled,
+              ]}
             >
-              <Text style={styles.completeText}>Complete</Text>
+              <Text style={styles.completeText}>
+                {props.busy ? 'Saving…' : props.canComplete ? 'Complete sale' : 'Choose customer'}
+              </Text>
             </Pressable>
           )}
         </View>
       </View>
       {props.expanded ? (
-        <ScrollView contentContainerStyle={styles.body}>
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
           {props.lines.map((line) => (
-            <View key={line.inventoryBatchId} style={styles.line}>
+            <View key={line.lineId} style={styles.line}>
               <Text style={styles.name}>{line.productName}</Text>
               <Text style={styles.code}>{line.priceCode}</Text>
               <View style={styles.row}>
@@ -175,19 +190,30 @@ export function CartScreen(props: CartScreenProps): ReactElement {
             </Pressable>
           </View>
           {props.extra}
+        </ScrollView>
+      ) : null}
+      {props.expanded ? (
+        <View style={styles.footer}>
+          {props.error ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {props.error}
+            </Text>
+          ) : null}
           <Pressable
             accessibilityRole="button"
-            disabled={!props.canComplete}
+            disabled={!props.canComplete || props.busy}
             onPress={props.onComplete}
             style={[
               styles.sale,
               { backgroundColor: saleColor },
-              !props.canComplete && styles.disabled,
+              (!props.canComplete || props.busy) && styles.disabled,
             ]}
           >
-            <Text style={styles.completeText}>Complete Sale · ₨ {props.total}</Text>
+            <Text style={styles.completeText}>
+              {props.busy ? 'Saving…' : `Complete sale · ₨ ${props.total}`}
+            </Text>
           </Pressable>
-        </ScrollView>
+        </View>
       ) : null}
     </Animated.View>
   );
@@ -222,7 +248,10 @@ const styles = StyleSheet.create({
   total: { color: colors.ink, fontSize: 18, fontWeight: '600' },
   complete: { borderRadius: 8, justifyContent: 'center', minHeight: 44, paddingHorizontal: 16 },
   completeText: { color: colors.white, fontSize: 16, fontWeight: '600' },
+  scroll: { flex: 1 },
   body: { gap: 8, padding: 16, paddingTop: 0 },
+  footer: { gap: 8, padding: 16, paddingTop: 8 },
+  error: { color: colors.red, fontSize: 14 },
   line: { borderColor: colors.line, borderRadius: 12, borderWidth: 1, padding: 12 },
   name: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   code: { color: colors.blue, fontSize: 14, marginTop: 2 },

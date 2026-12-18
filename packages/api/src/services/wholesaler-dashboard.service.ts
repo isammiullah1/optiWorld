@@ -10,6 +10,7 @@ import {
   type WholesalerShell,
 } from '@optiworld/shared';
 
+import { billLogoPath } from '../lib/bill-logo-store.js';
 import { AppError } from '../lib/errors.js';
 import { orderActivity, orderLine, speakShopAction } from './record-activity.js';
 import { loadAmendments } from './order-chat.service.js';
@@ -20,26 +21,37 @@ const RECENT_LIMIT = 8;
 export async function getWholesalerShell(auth: AuthSessionUser): Promise<WholesalerShell> {
   const orgId = requireWholesaler(auth);
   const [org, pendingOrderCount] = await Promise.all([
-    prisma.organisation.findFirst({ where: { id: orgId }, select: { name: true } }),
+    prisma.organisation.findFirst({
+      where: { id: orgId },
+      select: { name: true, shopLogoKey: true },
+    }),
     prisma.order.count({ where: { wholesalerOrgId: orgId, status: 'PENDING' } }),
   ]);
   if (!org) {
     throw new AppError(404, 'NOT_FOUND', 'Organisation not found');
   }
-  return { orgName: org.name, pendingOrderCount };
+  return { orgName: org.name, logoUrl: billLogoPath(org.shopLogoKey), pendingOrderCount };
 }
 
 export async function getWholesalerDashboard(auth: AuthSessionUser): Promise<WholesalerDashboard> {
   const orgId = requireWholesaler(auth);
-  const todayStart = new Date();
-  todayStart.setUTCHours(0, 0, 0, 0);
+  const todayStart = karachiDayStart(0);
+  const yesterdayStart = karachiDayStart(1);
+  const weekStart = karachiDayStart(7);
+  const priorWeekStart = karachiDayStart(14);
   const [
     pendingOrders,
     activeConnections,
     catalogProducts,
     outOfStockProducts,
     ordersToday,
+    ordersYesterday,
     grouped,
+    thisWeek,
+    priorWeek,
+    notices,
+    lowStock,
+    newStock,
     recent,
   ] = await Promise.all([
     prisma.order.count({ where: { wholesalerOrgId: orgId, status: 'PENDING' } }),
@@ -49,10 +61,45 @@ export async function getWholesalerDashboard(auth: AuthSessionUser): Promise<Who
       where: { orgId, deletedAt: null, availabilityStatus: 'OUT_OF_STOCK' },
     }),
     prisma.order.count({ where: { wholesalerOrgId: orgId, createdAt: { gte: todayStart } } }),
+    prisma.order.count({
+      where: { wholesalerOrgId: orgId, createdAt: { gte: yesterdayStart, lt: todayStart } },
+    }),
     prisma.order.groupBy({
       by: ['status'],
       where: { wholesalerOrgId: orgId },
       _count: { _all: true },
+    }),
+    statusWindow(orgId, weekStart),
+    statusWindow(orgId, priorWeekStart, weekStart),
+    prisma.alert.findMany({
+      where: { orgId, isRead: false },
+      orderBy: { createdAt: 'desc' },
+      take: 6,
+      select: { id: true, type: true, title: true, body: true, createdAt: true },
+    }),
+    prisma.inventoryBatch.findMany({
+      where: { orgId, deletedAt: null },
+      orderBy: { stockQty: 'asc' },
+      take: 40,
+      select: {
+        id: true,
+        productName: true,
+        priceCode: true,
+        stockQty: true,
+        lowStockThreshold: true,
+      },
+    }),
+    prisma.inventoryBatch.findMany({
+      where: { orgId, deletedAt: null, createdAt: { gte: weekStart } },
+      orderBy: { createdAt: 'desc' },
+      take: 4,
+      select: {
+        id: true,
+        productName: true,
+        priceCode: true,
+        stockQty: true,
+        lowStockThreshold: true,
+      },
     }),
     loadOrderRows(orgId, { take: RECENT_LIMIT }),
   ]);
@@ -64,15 +111,70 @@ export async function getWholesalerDashboard(auth: AuthSessionUser): Promise<Who
     }
   }
 
+  const pipelineDelta = {
+    PENDING: thisWeek.PENDING - priorWeek.PENDING,
+    CONFIRMED: thisWeek.CONFIRMED - priorWeek.CONFIRMED,
+    DISPATCHED: thisWeek.DISPATCHED - priorWeek.DISPATCHED,
+    DELIVERED: thisWeek.DELIVERED - priorWeek.DELIVERED,
+  };
+  const low = lowStock.filter((batch) => batch.stockQty <= batch.lowStockThreshold).slice(0, 6);
+  const fresh = newStock.filter((batch) => !low.some((row) => row.id === batch.id));
+
   return {
     pendingOrders,
     activeConnections,
     catalogProducts,
     outOfStockProducts,
     ordersToday,
+    ordersTodayDelta: ordersToday - ordersYesterday,
     pipeline,
+    pipelineDelta,
+    notices: notices.map((notice) => ({
+      id: notice.id,
+      type: notice.type,
+      title: notice.title,
+      body: notice.body,
+      createdAt: notice.createdAt.toISOString(),
+    })),
+    stockNotes: [
+      ...low.map((batch) => ({ ...batch, kind: 'LOW' as const })),
+      ...fresh.map((batch) => ({ ...batch, kind: 'NEW' as const })),
+    ],
     recentOrders: recent,
   };
+}
+
+function karachiDayStart(daysBack: number): Date {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Karachi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  const start = new Date(`${parts}T00:00:00+05:00`);
+  return new Date(start.getTime() - daysBack * 24 * 60 * 60 * 1000);
+}
+
+async function statusWindow(
+  orgId: string,
+  from: Date,
+  to?: Date,
+): Promise<WholesalerDashboard['pipeline']> {
+  const grouped = await prisma.order.groupBy({
+    by: ['status'],
+    where: {
+      wholesalerOrgId: orgId,
+      createdAt: to ? { gte: from, lt: to } : { gte: from },
+    },
+    _count: { _all: true },
+  });
+  const counts = { PENDING: 0, CONFIRMED: 0, DISPATCHED: 0, DELIVERED: 0 };
+  for (const row of grouped) {
+    if (row.status !== 'CANCELLED') {
+      counts[row.status] = row._count._all;
+    }
+  }
+  return counts;
 }
 
 export async function listWholesalerOrders(

@@ -17,7 +17,10 @@ export function createPublicBillLogoRouter(): Router {
         throw new AppError(404, 'NOT_FOUND', 'This logo was not found');
       }
       const org = await prisma.organisation.findFirst({
-        where: { billLogoKey: key, deletedAt: null },
+        where: {
+          deletedAt: null,
+          OR: [{ billLogoKey: key }, { shopLogoKey: key }],
+        },
         select: { id: true },
       });
       const file = org ? await readBillLogo(key) : null;

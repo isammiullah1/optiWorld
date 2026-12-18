@@ -356,36 +356,15 @@ function SaleEditLive({
   function addProduct(product: InventorySearchHit): void {
     setQuery('');
     setProducts([]);
-    const existing = lines.find(
-      (line) =>
-        (line.batchId !== null && line.batchId === product.id) ||
-        (line.name === product.productName && line.priceCode === product.priceCode),
-    );
-    if (existing) {
-      setLines((current) =>
-        current.map((line) => {
-          if (line.id !== existing.id) {
-            return line;
-          }
-          if (line.removed) {
-            return { ...line, removed: false };
-          }
-          return { ...line, quantity: Math.min(999, line.quantity + 1) };
-        }),
-      );
-      return;
-    }
-    setAdditions((current) => {
-      const found = current.find((line) => line.product.id === product.id);
-      if (found) {
-        return current.map((line) =>
-          line.product.id === product.id
-            ? { ...line, quantity: Math.min(99, line.quantity + 1) }
-            : line,
-        );
-      }
-      return [...current, { key: product.id, product, quantity: 1, unitPrice: product.salePrice }];
-    });
+    setAdditions((current) => [
+      ...current,
+      {
+        key: crypto.randomUUID(),
+        product,
+        quantity: 1,
+        unitPrice: product.salePrice,
+      },
+    ]);
   }
 
   function choosePayment(next: PaymentChoice): void {
@@ -819,7 +798,7 @@ function LineRows({
       </tr>
       {summary && !removed ? (
         <tr className="border-b border-action-soft">
-          <td colSpan={5} className="px-3 pb-3 text-xs text-ink3">
+          <td colSpan={5} className="whitespace-pre-line px-3 pb-3 text-xs text-ink3">
             {summary}
           </td>
         </tr>

@@ -30,17 +30,47 @@ export function CategoryField({
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const listId = useId();
+  const [activeIndex, setActiveIndex] = useState(-1);
   const query = value.trim().toLowerCase();
   const known = findInventoryCategory(value);
   const saved = rules.filter((rule) => findInventoryCategory(rule.name) === null);
   const savedMatch = saved.find((rule) => rule.name.toLowerCase() === query) ?? null;
   const existing = known ?? savedMatch;
   const browsing = query.length === 0 || existing?.name.toLowerCase() === query;
+  const matchesQuery = (name: string): boolean => browsing || name.toLowerCase().startsWith(query);
   const groups = INVENTORY_CATEGORY_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => browsing || item.name.toLowerCase().includes(query)),
+    items: group.items.filter((item) => matchesQuery(item.name)),
   })).filter((group) => group.items.length > 0);
-  const customOptions = saved.filter((rule) => browsing || rule.name.toLowerCase().includes(query));
+  const customOptions = saved.filter((rule) => matchesQuery(rule.name));
+  const options = [
+    ...groups.flatMap((group) =>
+      group.items.map((item) => ({
+        key: `built-in:${item.name}`,
+        name: item.name,
+        prescriptionRequired: item.prescriptionRequired,
+      })),
+    ),
+    ...customOptions.map((item) => ({
+      key: `saved:${item.name}`,
+      name: item.name,
+      prescriptionRequired: item.prescriptionRequired,
+    })),
+  ];
+  const activeOption = activeIndex >= 0 ? options[activeIndex] : undefined;
+
+  useEffect(() => {
+    setActiveIndex(options.length > 0 ? 0 : -1);
+  }, [query, options.length]);
+
+  useEffect(() => {
+    if (!open || activeIndex < 0) {
+      return;
+    }
+    document
+      .getElementById(`${listId}-option-${activeIndex}`)
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [open, activeIndex, listId]);
 
   useEffect(() => {
     if (!open) {
@@ -78,6 +108,11 @@ export function CategoryField({
     onChange(next);
   }
 
+  function choose(option: { name: string; prescriptionRequired: boolean }): void {
+    onPick(option.name, option.prescriptionRequired);
+    setOpen(false);
+  }
+
   return (
     <div className="relative grid gap-1 text-sm text-ink2" ref={panel}>
       <span>Category</span>
@@ -87,6 +122,7 @@ export function CategoryField({
           aria-expanded={open}
           aria-controls={listId}
           aria-autocomplete="list"
+          aria-activedescendant={activeOption ? `${listId}-option-${activeIndex}` : undefined}
           role="combobox"
           value={value}
           maxLength={40}
@@ -96,6 +132,34 @@ export function CategoryField({
           onFocus={() => {
             if (!disabled) {
               setOpen(true);
+            }
+          }}
+          onKeyDown={(event) => {
+            if (disabled) {
+              return;
+            }
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              setOpen(true);
+              setActiveIndex((current) => {
+                if (options.length === 0) {
+                  return -1;
+                }
+                if (event.key === 'ArrowDown') {
+                  const start = current < 0 ? -1 : current;
+                  return Math.min(options.length - 1, start + 1);
+                }
+                return Math.max(0, current - 1);
+              });
+              return;
+            }
+            if (event.key === 'Enter' && open && activeOption) {
+              event.preventDefault();
+              choose(activeOption);
+              return;
+            }
+            if (event.key === 'Escape') {
+              setOpen(false);
             }
           }}
           onChange={(event) => {
@@ -131,22 +195,25 @@ export function CategoryField({
               <p className="px-3 pt-3 text-xs font-medium uppercase tracking-wide text-ink3">
                 {group.label}
               </p>
-              {group.items.map((item) => (
-                <button
-                  key={item.name}
-                  type="button"
-                  role="option"
-                  aria-selected={known?.name === item.name}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    onPick(item.name, item.prescriptionRequired);
-                    setOpen(false);
-                  }}
-                  className={`flex min-h-11 w-full items-center px-3 text-left text-sm ${known?.name === item.name ? 'bg-action-soft text-action' : 'text-ink'}`}
-                >
-                  {item.name}
-                </button>
-              ))}
+              {group.items.map((item) => {
+                const index = options.findIndex((option) => option.key === `built-in:${item.name}`);
+                const active = index === activeIndex;
+                return (
+                  <button
+                    key={item.name}
+                    id={`${listId}-option-${index}`}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onClick={() => choose(item)}
+                    className={`flex min-h-11 w-full items-center px-3 text-left text-sm ${active ? 'bg-action-soft text-action' : 'text-ink'}`}
+                  >
+                    {item.name}
+                  </button>
+                );
+              })}
             </div>
           ))}
           {customOptions.length > 0 ? (
@@ -154,29 +221,32 @@ export function CategoryField({
               <p className="px-3 pt-3 text-xs font-medium uppercase tracking-wide text-ink3">
                 Your categories
               </p>
-              {customOptions.map((item) => (
-                <button
-                  key={item.name}
-                  type="button"
-                  role="option"
-                  aria-selected={savedMatch?.name === item.name}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    onPick(item.name, item.prescriptionRequired);
-                    setOpen(false);
-                  }}
-                  className={`flex min-h-11 w-full items-center px-3 text-left text-sm ${savedMatch?.name === item.name ? 'bg-action-soft text-action' : 'text-ink'}`}
-                >
-                  {item.name}
-                </button>
-              ))}
+              {customOptions.map((item) => {
+                const index = options.findIndex((option) => option.key === `saved:${item.name}`);
+                const active = index === activeIndex;
+                return (
+                  <button
+                    key={item.name}
+                    id={`${listId}-option-${index}`}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onClick={() => choose(item)}
+                    className={`flex min-h-11 w-full items-center px-3 text-left text-sm ${active ? 'bg-action-soft text-action' : 'text-ink'}`}
+                  >
+                    {item.name}
+                  </button>
+                );
+              })}
             </div>
           ) : null}
           {existing ? (
             <p className="px-3 py-2 text-sm text-ink3">
               Type a new name to add a category, then mark whether a prescription is required.
             </p>
-          ) : value.trim().length > 0 ? (
+          ) : value.trim().length > 0 && options.length === 0 ? (
             <p className="px-3 py-2 text-sm text-ink3">
               No saved category with this name. Continue to add a new category.
             </p>

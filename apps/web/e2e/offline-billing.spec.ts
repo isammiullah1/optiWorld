@@ -49,7 +49,7 @@ test.describe('offline billing', () => {
     ).toBeHidden();
 
     await openApp(page, '/retailer/dashboard');
-    await expect(page.getByRole('heading', { name: 'New bill' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Recent invoices' })).toBeVisible();
 
     const invoice = await seed('latest-invoice');
     expect(Number(invoice.invoiceNumber)).toBeGreaterThan(0);

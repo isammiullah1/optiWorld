@@ -106,7 +106,7 @@ describe('retailer offline sync', () => {
     });
   });
 
-  it('keeps an oversold invoice, zeroes stock, and notifies the owner', async () => {
+  it('sells into negative stock down to the floor', async () => {
     await sequential(async () => {
       const batchId = await createBatch(1);
       const localId = trackLocalId();
@@ -119,36 +119,41 @@ describe('retailer offline sync', () => {
       assert.equal(response.status, 200);
       const result = response.body.data.results[0];
       assert.equal(result.syncStatus, 'SYNCED');
-      assert.equal(result.needsReview, true);
-      assert.equal(result.stockShortfalls[0].shortfall, 3);
+      assert.equal(result.needsReview, false);
+      assert.equal(result.stockShortfalls[0].shortfall, 0);
 
       const batch = await prisma.inventoryBatch.findUniqueOrThrow({ where: { id: batchId } });
-      assert.equal(batch.stockQty, 0);
+      assert.equal(batch.stockQty, -3);
       const invoice = await prisma.invoice.findFirstOrThrow({
         where: { localId },
         include: { items: true },
       });
       assert.equal(invoice.items[0]?.quantity, 4);
-      assert.equal(invoice.items[0]?.stockShortfall, 3);
+      assert.equal(invoice.items[0]?.stockShortfall, 0);
+    });
+  });
 
-      const staff = await login('staff@brightview.example');
-      const staffResolve = await request(app)
-        .post('/api/v1/sync/resolve-conflict')
-        .set('Authorization', `Bearer ${staff}`)
-        .send({ clientLocalId: localId, resolution: 'ACKNOWLEDGE_REVIEW' });
-      assert.equal(staffResolve.status, 403);
-
-      const ownerResolve = await request(app)
-        .post('/api/v1/sync/resolve-conflict')
+  it('rejects a sync that would pass the stock floor', async () => {
+    await sequential(async () => {
+      const batchId = await createBatch(1);
+      const localId = trackLocalId();
+      const owner = await login('owner@brightview.example');
+      const response = await request(app)
+        .post('/api/v1/sync/push')
         .set('Authorization', `Bearer ${owner}`)
-        .send({ clientLocalId: localId, resolution: 'ACKNOWLEDGE_REVIEW' });
-      assert.equal(ownerResolve.status, 200);
-      assert.equal(ownerResolve.body.data.invoice.needsReview, false);
+        .send({ invoices: [sale(localId, batchId, 7)] });
 
-      const alerts = await prisma.alert.count({
-        where: { relatedEntityId: invoice.id, type: 'INVOICE_REVIEW' },
-      });
-      assert.ok(alerts >= 1);
+      assert.equal(response.status, 200);
+      const result = response.body.data.results[0];
+      assert.equal(result.syncStatus, 'CONFLICT');
+      assert.equal(result.needsReview, true);
+      assert.equal(result.serverId, null);
+      assert.match(result.reviewReason, /out of stock/i);
+
+      const batch = await prisma.inventoryBatch.findUniqueOrThrow({ where: { id: batchId } });
+      assert.equal(batch.stockQty, 1);
+      const stored = await prisma.invoice.findFirst({ where: { localId } });
+      assert.equal(stored, null);
     });
   });
 

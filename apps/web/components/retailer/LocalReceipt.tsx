@@ -80,7 +80,8 @@ export function LocalReceipt({ localId }: { localId: string }): React.ReactEleme
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             lineTotal: (Number(item.unitPrice) * item.quantity).toFixed(2),
-            prescriptionSummary: prescriptionLabel(item.prescription ?? null),
+            prescriptionSummary: localPrescriptionSummary(item),
+            prescriptionSummaries: localPrescriptionLines(item),
             prescription: item.prescription
               ? {
                   right: item.prescription.right,
@@ -114,6 +115,36 @@ export function LocalReceipt({ localId }: { localId: string }): React.ReactEleme
       onPrint={() => window.print()}
     />
   );
+}
+
+function localPrescriptionLines(item: {
+  prescription?: Parameters<typeof prescriptionLabel>[0];
+  prescriptions?: Array<Parameters<typeof prescriptionLabel>[0]>;
+}): string[] {
+  const slots =
+    item.prescriptions && item.prescriptions.length > 0
+      ? item.prescriptions
+      : item.prescription
+        ? [item.prescription]
+        : [];
+  return slots.flatMap((slot) => {
+    const text = prescriptionLabel(slot ?? null);
+    return text ? [text] : [];
+  });
+}
+
+function localPrescriptionSummary(item: {
+  prescription?: Parameters<typeof prescriptionLabel>[0];
+  prescriptions?: Array<Parameters<typeof prescriptionLabel>[0]>;
+}): string | null {
+  const lines = localPrescriptionLines(item);
+  if (lines.length === 0) {
+    return null;
+  }
+  if (lines.length === 1) {
+    return lines[0] ?? null;
+  }
+  return lines.map((line, index) => `Prescription ${index + 1}: ${line}`).join('\n');
 }
 
 function readBillPad(raw: string | null): {

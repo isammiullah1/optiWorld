@@ -8,6 +8,7 @@ import { createDeliveriesController } from '../controllers/deliveries.controller
 import { createInventoryController } from '../controllers/inventory.controller.js';
 import { createLedgerController } from '../controllers/ledger.controller.js';
 import { createPosBillingController } from '../controllers/pos-billing.controller.js';
+import { createShopLabOrdersController } from '../controllers/shop-lab-orders.controller.js';
 import { createReportsController } from '../controllers/reports.controller.js';
 import { createRetailerAccountController } from '../controllers/retailer-account.controller.js';
 import { createRetailerDashboardController } from '../controllers/retailer-dashboard.controller.js';
@@ -30,6 +31,7 @@ export function createRetailerRouter(): Router {
   const dashboard = createRetailerDashboardController();
   const reports = createReportsController();
   const pos = createPosBillingController();
+  const shopLabs = createShopLabOrdersController();
   const customers = createCustomersController();
   const inventory = createInventoryController();
   const ledger = createLedgerController();
@@ -48,6 +50,8 @@ export function createRetailerRouter(): Router {
   const reportsFeature = requireRetailerFeature('reports');
   router.get('/profile', ...retailer, account.profile);
   router.patch('/profile', ...retailerOwner, account.updateProfile);
+  router.post('/shop-logo', ...retailerOwner, account.uploadShopLogo);
+  router.delete('/shop-logo', ...retailerOwner, account.removeShopLogo);
   router.patch('/account', ...retailer, account.updateAccount);
   router.get('/staff', ...retailerOwner, account.staff);
   router.post('/staff', ...retailerOwner, account.createStaff);
@@ -116,6 +120,12 @@ export function createRetailerRouter(): Router {
     requireRetailerAnyFeature(['billing', 'laboratories']),
     pos.labs,
   );
+  router.get('/shop-lab-services', ...retailer, billing, shopLabs.services);
+  router.post('/shop-lab-services', ...retailer, billing, shopLabs.saveService);
+  router.patch('/shop-lab-services/:serviceId', ...retailer, billing, shopLabs.saveService);
+  router.get('/lab-orders', ...retailer, billing, shopLabs.list);
+  router.get('/lab-orders/:orderId', ...retailer, billing, shopLabs.detail);
+  router.post('/lab-orders/:orderId/status', ...retailer, billing, shopLabs.update);
   router.get('/invoices', ...retailer, billing, dashboard.invoices);
   router.post('/invoices', ...retailer, billing, pos.createInvoice);
   router.get('/invoices/:invoiceId/receipt', ...retailer, billing, pos.receipt);

@@ -34,7 +34,10 @@ export function shopPagePath(path: string): string {
   if (
     path.startsWith('/retailer/inventory') ||
     path.startsWith('/retailer/billing') ||
-    path.startsWith('/retailer/customers')
+    path.startsWith('/retailer/customers') ||
+    path.startsWith('/retailer/bill-pad') ||
+    path.startsWith('/retailer/lab-orders') ||
+    path.startsWith('/retailer/lab-services')
   ) {
     return `/wholesaler${path.slice('/retailer'.length)}`;
   }

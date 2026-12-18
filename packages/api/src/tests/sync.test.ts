@@ -81,7 +81,7 @@ describe('offline sync', () => {
     }
   });
 
-  it('flags insufficient stock and alerts the owner', async () => {
+  it('sells into negative stock down to the floor', async () => {
     const shortBatch = await createBatch(retailer.orgId, 1);
     const invoice = sale(customerId, shortBatch, 4);
     const response = await request(app)
@@ -91,21 +91,47 @@ describe('offline sync', () => {
     assert.equal(response.status, 200);
     const result = response.body.data.results[0] as {
       needsReview: boolean;
-      serverId: string;
+      syncStatus: string;
       stockShortfalls: Array<{ shortfall: number }>;
     };
+    assert.equal(result.syncStatus, 'SYNCED');
+    assert.equal(result.needsReview, false);
+    assert.equal(result.stockShortfalls[0]?.shortfall, 0);
+    const batch = await prisma.inventoryBatch.findUniqueOrThrow({ where: { id: shortBatch } });
+    assert.equal(batch.stockQty, -3);
+  });
+
+  it('rejects a sync that would pass the stock floor', async () => {
+    const shortBatch = await createBatch(retailer.orgId, 1);
+    const invoice = sale(customerId, shortBatch, 7);
+    const response = await request(app)
+      .post('/api/v1/sync/push')
+      .set(authHeader(token))
+      .send({ invoices: [invoice] });
+    assert.equal(response.status, 200);
+    const result = response.body.data.results[0] as {
+      needsReview: boolean;
+      syncStatus: string;
+      reviewReason: string | null;
+      serverId: string | null;
+    };
+    assert.equal(result.syncStatus, 'CONFLICT');
     assert.equal(result.needsReview, true);
-    assert.ok((result.stockShortfalls[0]?.shortfall ?? 0) > 0);
+    assert.equal(result.serverId, null);
+    assert.match(result.reviewReason ?? '', /out of stock/i);
+    const batch = await prisma.inventoryBatch.findUniqueOrThrow({ where: { id: shortBatch } });
+    assert.equal(batch.stockQty, 1);
+    const stored = await prisma.invoice.findFirst({ where: { localId: invoice.localId } });
+    assert.equal(stored, null);
     const alert = await prisma.alert.findFirst({
       where: {
         orgId: retailer.orgId,
         userId: retailer.userId,
         type: 'INVOICE_REVIEW',
-        relatedEntityId: result.serverId,
+        title: 'Offline sale needs attention',
       },
     });
     assert.ok(alert);
-    assert.equal(alert.title, 'Offline sale needs review');
   });
 });
 

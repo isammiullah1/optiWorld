@@ -15,8 +15,8 @@ export const posMigrations = schemaMigrations({
           columns: [
             { name: 'org_id', type: 'string', isOptional: true },
             { name: 'customer_name', type: 'string', isOptional: true },
-            { name: 'created_at', type: 'number', isOptional: true },
-            { name: 'updated_at', type: 'number', isOptional: true },
+            { name: 'created_at', type: 'number' },
+            { name: 'updated_at', type: 'number' },
           ],
         }),
         addColumns({

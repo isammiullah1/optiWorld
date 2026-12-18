@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { CustomerListItem } from '@optiworld/shared';
 
-import { createMobileCustomer, loadMobileCustomers } from '../../services/customers';
+import { AppHeader } from '../../components/shared';
+import { createMobileCustomer, loadAllMobileCustomers } from '../../services/customers';
 import { colors } from '../../theme/colors';
 
 type CustomerListScreenProps = {
@@ -25,92 +26,109 @@ export function CustomerListScreen({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void loadMobileCustomers({ q: query, dues, sort: 'NAME', page: 1, limit: 25 })
+    void loadAllMobileCustomers({ q: query, dues, sort: 'NAME', page: 1, limit: 100 })
       .then(setRows)
       .catch(() => setError('Customers could not be loaded'));
   }, [query, dues]);
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Pressable onPress={onBack} style={styles.back}>
-        <Text style={styles.link}>Back</Text>
-      </Pressable>
-      <Text style={styles.title}>Customers</Text>
-      <TextInput
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Name, phone, or email"
-        placeholderTextColor={colors.ink3}
-        style={styles.input}
-      />
-      <View style={styles.row}>
-        {(['ALL', 'HAS_DUES', 'NO_DUES'] as const).map((filter) => (
+    <View style={styles.screen}>
+      <AppHeader title="Customers" onBack={onBack} />
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Name, phone, or email"
+          placeholderTextColor={colors.ink3}
+          style={styles.input}
+        />
+        <View style={styles.row}>
+          {(['ALL', 'HAS_DUES', 'NO_DUES'] as const).map((filter) => (
+            <Pressable
+              key={filter}
+              onPress={() => setDues(filter)}
+              style={[styles.chip, dues === filter && styles.chipOn]}
+            >
+              <Text style={dues === filter ? styles.chipOnText : styles.meta}>
+                {filter === 'ALL' ? 'All' : filter === 'HAS_DUES' ? 'Has dues' : 'No dues'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <Pressable onPress={() => setAdding((current) => !current)} style={styles.primary}>
+          <Text style={styles.primaryText}>Add customer</Text>
+        </Pressable>
+        {adding ? (
+          <View style={styles.card}>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder="Name"
+              placeholderTextColor={colors.ink3}
+              style={styles.input}
+            />
+            <TextInput
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="Phone"
+              placeholderTextColor={colors.ink3}
+              style={styles.input}
+            />
+            <Pressable
+              onPress={() => {
+                void createMobileCustomer({
+                  name: name.trim(),
+                  phone: phone.trim(),
+                  whatsappNumber: phone.trim(),
+                  creditLimit: '0.00',
+                  currentCredit: '0.00',
+                })
+                  .then(() => {
+                    setName('');
+                    setPhone('');
+                    setAdding(false);
+                    return loadAllMobileCustomers({
+                      q: query,
+                      dues,
+                      sort: 'NAME',
+                      page: 1,
+                      limit: 100,
+                    });
+                  })
+                  .then(setRows)
+                  .catch(() => setError('The customer could not be saved'));
+              }}
+              style={styles.primary}
+            >
+              <Text style={styles.primaryText}>Save customer</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {rows.map((row) => (
           <Pressable
-            key={filter}
-            onPress={() => setDues(filter)}
-            style={[styles.chip, dues === filter && styles.chipOn]}
+            key={row.id}
+            onPress={() => onOpen(row.id)}
+            style={[
+              styles.card,
+              {
+                borderLeftColor: row.outstanding === '0.00' ? colors.blue : colors.amber,
+                borderLeftWidth: 5,
+              },
+            ]}
           >
-            <Text style={dues === filter ? styles.chipOnText : styles.meta}>
-              {filter === 'ALL' ? 'All' : filter === 'HAS_DUES' ? 'Has dues' : 'No dues'}
+            <Text style={styles.name}>{row.name}</Text>
+            <Text style={styles.meta}>{row.phone ?? 'No phone'}</Text>
+            <Text style={row.outstanding === '0.00' ? styles.meta : styles.due}>
+              {row.outstanding === '0.00' ? 'No dues' : `Outstanding ₨ ${row.outstanding}`}
             </Text>
+            <Pressable onPress={() => onNewInvoice(row.id)} style={styles.secondary}>
+              <Text style={styles.link}>New invoice</Text>
+            </Pressable>
           </Pressable>
         ))}
-      </View>
-      <Pressable onPress={() => setAdding((current) => !current)} style={styles.primary}>
-        <Text style={styles.primaryText}>Add customer</Text>
-      </Pressable>
-      {adding ? (
-        <View style={styles.card}>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="Name"
-            placeholderTextColor={colors.ink3}
-            style={styles.input}
-          />
-          <TextInput
-            value={phone}
-            onChangeText={setPhone}
-            placeholder="Phone"
-            placeholderTextColor={colors.ink3}
-            style={styles.input}
-          />
-          <Pressable
-            onPress={() => {
-              void createMobileCustomer({
-                name: name.trim(),
-                phone: phone.trim(),
-                creditLimit: '0.00',
-              })
-                .then(() => {
-                  setName('');
-                  setPhone('');
-                  setAdding(false);
-                  return loadMobileCustomers({ q: query, dues, sort: 'NAME', page: 1, limit: 25 });
-                })
-                .then(setRows)
-                .catch(() => setError('The customer could not be saved'));
-            }}
-            style={styles.primary}
-          >
-            <Text style={styles.primaryText}>Save customer</Text>
-          </Pressable>
-        </View>
-      ) : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {rows.map((row) => (
-        <Pressable key={row.id} onPress={() => onOpen(row.id)} style={styles.card}>
-          <Text style={styles.name}>{row.name}</Text>
-          <Text style={styles.meta}>{row.phone ?? 'No phone'}</Text>
-          <Text style={row.outstanding === '0.00' ? styles.meta : styles.due}>
-            {row.outstanding === '0.00' ? 'No dues' : `Outstanding ₨ ${row.outstanding}`}
-          </Text>
-          <Pressable onPress={() => onNewInvoice(row.id)} style={styles.secondary}>
-            <Text style={styles.link}>New invoice</Text>
-          </Pressable>
-        </Pressable>
-      ))}
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 

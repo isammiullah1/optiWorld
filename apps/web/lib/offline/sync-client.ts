@@ -54,6 +54,7 @@ export async function recordCartSale(input: {
     quantity: number;
     unitPrice: string;
     prescription?: CartLineInput['prescription'];
+    prescriptions?: CartLineInput['prescriptions'];
   }>;
   discount: string;
   status: InvoiceStatus;
@@ -65,6 +66,7 @@ export async function recordCartSale(input: {
   labJob?: LabPrescription;
   billLabOrgId?: string;
   assignAllToLab?: boolean;
+  sendPrescriptionToLab?: boolean;
 }): Promise<PosInvoice> {
   const snapshot = await readPosSnapshot();
   const created = createCartSale({
@@ -84,6 +86,7 @@ export async function recordCartSale(input: {
     ...(input.labJob ? { labJob: input.labJob } : {}),
     ...(input.billLabOrgId ? { billLabOrgId: input.billLabOrgId } : {}),
     ...(input.assignAllToLab ? { assignAllToLab: true } : {}),
+    ...(input.sendPrescriptionToLab ? { sendPrescriptionToLab: true } : {}),
   });
   if (!created.ok) {
     throw new Error(created.message);

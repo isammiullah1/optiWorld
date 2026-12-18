@@ -1230,11 +1230,12 @@ function blendUnitCost(
   receivedQty: number,
   receivedUnit: number,
 ): number {
-  const total = currentQty + receivedQty;
+  const onHand = Math.max(0, currentQty);
+  const total = onHand + receivedQty;
   if (total <= 0) {
     return receivedUnit;
   }
-  return Math.round((currentQty * currentUnit + receivedQty * receivedUnit) / total);
+  return Math.round((onHand * currentUnit + receivedQty * receivedUnit) / total);
 }
 
 function decimalText(value: unknown): string {
@@ -1324,7 +1325,7 @@ function toRecord(
     stockQty: row.stockQty,
     lowStockThreshold: row.lowStockThreshold,
     lowStock: row.stockQty <= row.lowStockThreshold,
-    outOfStock: row.stockQty === 0,
+    outOfStock: row.stockQty <= 0,
     prescriptionRequired: row.prescriptionRequired,
     unitsSold: 0,
     profit: null,

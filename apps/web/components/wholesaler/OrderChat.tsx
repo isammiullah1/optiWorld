@@ -344,7 +344,8 @@ export function OrderChat({
 
   async function respond(changeRequestId: string, action: 'ACCEPT' | 'DECLINE'): Promise<void> {
     const socket = socketRef.current;
-    if (!socket || lockedRef.current) {
+    if (!socket) {
+      setToast('Reconnecting. Try again in a moment.');
       return;
     }
     setRespondingId(changeRequestId);

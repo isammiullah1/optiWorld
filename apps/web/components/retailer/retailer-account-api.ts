@@ -3,9 +3,11 @@
 import {
   RetailerSessionProfileSchema,
   RetailerStaffMemberSchema,
+  ShopLogoResultSchema,
   type CreateRetailerStaffRequest,
   type RetailerSessionProfile,
   type RetailerStaffMember,
+  type ShopLogoResult,
   type UpdateRetailerAccountRequest,
   type UpdateRetailerShopProfileRequest,
   type UpdateRetailerStaffRequest,
@@ -14,9 +16,19 @@ import { z } from 'zod';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
+export const SHOP_PROFILE_CHANGED_EVENT = 'optiworld:shop-profile-changed';
+
+export function notifyShopProfileChanged(): void {
+  window.dispatchEvent(new Event(SHOP_PROFILE_CHANGED_EVENT));
+}
+
 const ProfileResponseSchema = z.object({
   success: z.literal(true),
   data: RetailerSessionProfileSchema,
+});
+const ShopLogoResponseSchema = z.object({
+  success: z.literal(true),
+  data: ShopLogoResultSchema,
 });
 const StaffListSchema = z.object({
   success: z.literal(true),
@@ -35,6 +47,28 @@ export async function saveRetailerShopProfile(
 ): Promise<RetailerSessionProfile> {
   return (await send(token, '/api/v1/retailer/profile', 'PATCH', input, ProfileResponseSchema))
     .data;
+}
+
+export async function uploadRetailerShopLogo(
+  token: string,
+  image: string,
+  useForBillPad: boolean,
+): Promise<ShopLogoResult> {
+  return (
+    await send(
+      token,
+      '/api/v1/retailer/shop-logo',
+      'POST',
+      { image, useForBillPad },
+      ShopLogoResponseSchema,
+    )
+  ).data;
+}
+
+export async function removeRetailerShopLogo(token: string): Promise<ShopLogoResult> {
+  return (
+    await send(token, '/api/v1/retailer/shop-logo', 'DELETE', undefined, ShopLogoResponseSchema)
+  ).data;
 }
 
 export async function saveRetailerAccount(

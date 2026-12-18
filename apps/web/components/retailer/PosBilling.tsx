@@ -1,18 +1,23 @@
 'use client';
 
 import {
+  cartFitsStockFloor,
   centsToMoney,
+  fitPrescriptionSlots,
   moneyToCents,
+  outOfStockPrompt,
   resolveDiscountCents,
+  unitsBeforeStockFloor,
   type CustomerSearchHit,
   type InventorySearchHit,
   type ItemPrescription,
+  type LinePrescriptionInput,
   type SavedPrescription,
 } from '@optiworld/shared';
 import { z } from 'zod';
 import { useSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { readPosSnapshot, writePosMeta } from '@/lib/offline/pos-db';
 import { shopPagePath, shopScope } from '@/lib/shop-scope';
@@ -35,6 +40,7 @@ import {
   updateCustomerRecord,
 } from './customers-api';
 import { BillingPad } from './BillingPad';
+import { StockFloorDialog } from './PosDialogs';
 import { hasFilledPrescription, linePrescription, needsPrescription } from './item-prescription';
 import { LinePrescriptionDialog } from './LinePrescriptionDialog';
 import type { CartLine } from './SaleCart';
@@ -44,11 +50,18 @@ import { resolveBillLogoUrl } from './ShopMark';
 import {
   createPosInvoice,
   loadConnectedLabs,
+  loadShopExpenseServices,
   searchPosCustomers,
   searchPosInventory,
 } from './pos-api';
 
-export function PosBilling(): React.ReactElement {
+export function PosBilling({
+  stacked = false,
+  dense = false,
+}: {
+  stacked?: boolean;
+  dense?: boolean;
+}): React.ReactElement {
   const router = useRouter();
   const searchParams = useSearchParams();
   const presetCustomerId = searchParams.get('customer');
@@ -72,11 +85,16 @@ export function PosBilling(): React.ReactElement {
   }>({});
   const [pendingProduct, setPendingProduct] = useState<InventorySearchHit | null>(null);
   const [savedPrescriptions, setSavedPrescriptions] = useState<SavedPrescription[]>([]);
-  const [rxLineId, setRxLineId] = useState<string | null>(null);
+  const [rxTarget, setRxTarget] = useState<{ lineId: string; slot: number } | null>(null);
   const [labs, setLabs] = useState<Array<{ id: string; name: string }>>([]);
+  const [labsReady, setLabsReady] = useState(false);
+  const [sendOwnLab, setSendOwnLab] = useState(false);
   const [servicesByLab, setServicesByLab] = useState<
     Record<string, Array<{ id: string; name: string; price: string }>>
   >({});
+  const [shopServices, setShopServices] = useState<
+    Array<{ id: string; name: string; price: string }>
+  >([]);
   const [billLabId, setBillLabId] = useState('');
   const [assignAllToLab, setAssignAllToLab] = useState(false);
   const [shopName, setShopName] = useState('');
@@ -95,6 +113,8 @@ export function PosBilling(): React.ReactElement {
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stockPrompt, setStockPrompt] = useState<StockPrompt | null>(null);
+  const stockRef = useRef(new Map<string, number>());
 
   useEffect(() => {
     setOffline(!navigator.onLine);
@@ -159,6 +179,12 @@ export function PosBilling(): React.ReactElement {
   }, [token, query, offline, customerQuery]);
 
   useEffect(() => {
+    for (const product of products) {
+      stockRef.current.set(product.id, product.stockQty);
+    }
+  }, [products]);
+
+  useEffect(() => {
     if (!token || offline || !menuOpen) {
       return;
     }
@@ -209,8 +235,19 @@ export function PosBilling(): React.ReactElement {
     }
     void syncPos(token).catch(() => undefined);
     void loadConnectedLabs(token)
-      .then(setLabs)
-      .catch(() => setLabs([]));
+      .then((rows) => {
+        setLabs(rows);
+        setLabsReady(true);
+        if (rows.length === 0) {
+          void loadShopExpenseServices(token)
+            .then((rows) => setShopServices(rows.filter((row) => row.isActive)))
+            .catch(() => setShopServices([]));
+        }
+      })
+      .catch(() => {
+        setLabs([]);
+        setLabsReady(false);
+      });
     void loadShopLabServices(token)
       .then((groups) => {
         const next: Record<string, Array<{ id: string; name: string; price: string }>> = {};
@@ -287,34 +324,48 @@ export function PosBilling(): React.ReactElement {
     insertProduct(product);
   }
 
-  function insertProduct(product: InventorySearchHit): void {
-    const existing = lines.some((line) => line.inventoryBatchId === product.id);
+  function commitProduct(product: InventorySearchHit): void {
+    const lineId = crypto.randomUUID();
     if (
-      !existing &&
+      shopScope() !== 'wholesaler' &&
       needsPrescription(product.category, product.productName, product.prescriptionRequired)
     ) {
-      setRxLineId(product.id);
+      setRxTarget({ lineId, slot: 0 });
     }
-    setLines((current) => {
-      const found = current.find((line) => line.inventoryBatchId === product.id);
-      if (found) {
-        return current.map((line) =>
-          line.inventoryBatchId === product.id ? { ...line, quantity: line.quantity + 1 } : line,
-        );
-      }
-      return [
-        ...current,
-        {
-          inventoryBatchId: product.id,
-          priceCode: product.priceCode,
-          productName: product.productName,
-          category: product.category,
-          prescriptionRequired: product.prescriptionRequired ?? null,
-          unitPrice: product.salePrice,
-          quantity: 1,
-          prescription: null,
-        },
-      ];
+    setLines((current) => [
+      ...current,
+      {
+        lineId,
+        inventoryBatchId: product.id,
+        priceCode: product.priceCode,
+        productName: product.productName,
+        category: product.category,
+        prescriptionRequired: product.prescriptionRequired ?? null,
+        unitPrice: product.salePrice,
+        quantity: 1,
+        prescriptions: [null],
+      },
+    ]);
+  }
+
+  function insertProduct(product: InventorySearchHit): void {
+    stockRef.current.set(product.id, product.stockQty);
+    const already = lines.reduce(
+      (sum, line) => (line.inventoryBatchId === product.id ? sum + line.quantity : sum),
+      0,
+    );
+    const available = product.stockQty - already;
+    const decision = outOfStockPrompt(available, 1);
+    if (decision === 'none') {
+      commitProduct(product);
+      return;
+    }
+    setStockPrompt({
+      mode: decision,
+      productName: product.productName,
+      stock: product.stockQty,
+      allowance: unitsBeforeStockFloor(available),
+      ...(decision === 'confirm' ? { accept: () => commitProduct(product) } : {}),
     });
   }
 
@@ -373,37 +424,89 @@ export function PosBilling(): React.ReactElement {
     });
   }
 
-  function toggleLabService(lineId: string, serviceId: string): void {
+  function toggleShopService(lineId: string, slot: number, serviceId: string): void {
     setLines((current) =>
       current.map((line) => {
-        if (line.inventoryBatchId !== lineId || !line.prescription) {
+        const reading = line.prescriptions[slot];
+        if (line.lineId !== lineId || !reading) {
           return line;
         }
-        const selected = line.prescription.labServiceIds ?? [];
+        const selected = reading.labServiceIds ?? [];
         const labServiceIds = selected.includes(serviceId)
           ? selected.filter((id) => id !== serviceId)
           : [...selected, serviceId];
-        return { ...line, prescription: { ...line.prescription, labServiceIds } };
+        const prescriptions = [...line.prescriptions];
+        prescriptions[slot] = { ...reading, labServiceIds };
+        return { ...line, prescriptions };
       }),
     );
   }
 
+  function setShopServicePrice(
+    lineId: string,
+    slot: number,
+    serviceId: string,
+    price: string,
+  ): void {
+    setLines((current) =>
+      current.map((line) => {
+        const reading = line.prescriptions[slot];
+        if (line.lineId !== lineId || !reading) {
+          return line;
+        }
+        const labServicePrices = [
+          ...(reading.labServicePrices ?? []).filter((row) => row.serviceId !== serviceId),
+          { serviceId, price },
+        ];
+        const prescriptions = [...line.prescriptions];
+        prescriptions[slot] = { ...reading, labServicePrices };
+        return { ...line, prescriptions };
+      }),
+    );
+  }
+
+  function toggleLabService(lineId: string, serviceId: string): void {
+    setLines((current) =>
+      current.map((line) => {
+        const reading = line.prescriptions[0];
+        if (line.lineId !== lineId || !reading) {
+          return line;
+        }
+        const selected = reading.labServiceIds ?? [];
+        const labServiceIds = selected.includes(serviceId)
+          ? selected.filter((id) => id !== serviceId)
+          : [...selected, serviceId];
+        const prescriptions = [...line.prescriptions];
+        prescriptions[0] = { ...reading, labServiceIds };
+        return { ...line, prescriptions };
+      }),
+    );
+  }
+
+  function writeSlot(id: string, slot: number, prescription: LinePrescriptionInput | null): void {
+    setLines((current) =>
+      current.map((line) => {
+        if (line.lineId !== id) {
+          return line;
+        }
+        const prescriptions = fitPrescriptionSlots(line.prescriptions, line.quantity);
+        prescriptions[slot] = prescription;
+        return { ...line, prescriptions };
+      }),
+    );
+    setRxTarget(null);
+  }
+
   function attachLinePrescription(
     id: string,
+    slot: number,
     value: SavedPrescription | ItemPrescription,
     labOrgId: string,
   ): void {
     const savedId = 'source' in value ? value.id : undefined;
     const chosenLab = labOrgId.length > 0 ? labOrgId : undefined;
     if (savedId || !draft.id || !token || offline) {
-      setLines((current) =>
-        current.map((line) =>
-          line.inventoryBatchId === id
-            ? { ...line, prescription: linePrescription(value, savedId, chosenLab) }
-            : line,
-        ),
-      );
-      setRxLineId(null);
+      writeSlot(id, slot, linePrescription(value, savedId, chosenLab));
       return;
     }
     void saveCustomerPrescription(token, draft.id, value)
@@ -412,29 +515,19 @@ export function PosBilling(): React.ReactElement {
           created,
           ...current.filter((entry) => entry.id !== created.id),
         ]);
-        setLines((current) =>
-          current.map((line) =>
-            line.inventoryBatchId === id
-              ? { ...line, prescription: linePrescription(created, created.id, chosenLab) }
-              : line,
-          ),
-        );
-        setRxLineId(null);
+        writeSlot(id, slot, linePrescription(created, created.id, chosenLab));
       })
       .catch((reason: unknown) => {
-        setLines((current) =>
-          current.map((line) =>
-            line.inventoryBatchId === id
-              ? { ...line, prescription: linePrescription(value, undefined, chosenLab) }
-              : line,
-          ),
-        );
-        setRxLineId(null);
+        writeSlot(id, slot, linePrescription(value, undefined, chosenLab));
         setError(reason instanceof Error ? reason.message : 'The prescription could not be saved.');
       });
   }
 
-  const rxLine = lines.find((line) => line.inventoryBatchId === rxLineId) ?? null;
+  const rxLine = lines.find((line) => line.lineId === rxTarget?.lineId) ?? null;
+  const rxSlot = rxTarget?.slot ?? 0;
+  const rxReading = rxLine
+    ? (fitPrescriptionSlots(rxLine.prescriptions, rxLine.quantity)[rxSlot] ?? null)
+    : null;
 
   async function resolveCustomerId(): Promise<string> {
     if (match) {
@@ -508,18 +601,36 @@ export function PosBilling(): React.ReactElement {
     const labLines = lines.filter((line) =>
       needsPrescription(line.category, line.productName, line.prescriptionRequired),
     );
+    const ownLab = labsReady && labs.length === 0;
+    const ownReady = lines.some((line) =>
+      line.prescriptions.some((slot) => slot !== null && hasFilledPrescription(slot)),
+    );
+    const sendOwn = ownLab && sendOwnLab && ownReady;
+    if (ownLab && sendOwnLab && !ownReady) {
+      setError('Add a prescription before sending this bill to a lab.');
+      return;
+    }
+    if (sendOwn) {
+      const problem = shopServiceProblem(lines, shopServices);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
     const sendToLab =
+      !ownLab &&
       assignAllToLab &&
       billLabId.length > 0 &&
       labLines.length > 0 &&
-      labLines.every((line) => hasFilledPrescription(line.prescription));
-    if (labLines.length === 0 && assignAllToLab) {
+      labLines.every((line) => missingPrescription(line) === null);
+    if (!ownLab && labLines.length === 0 && assignAllToLab) {
       setAssignAllToLab(false);
       setBillLabId('');
-    } else if (assignAllToLab && !sendToLab) {
-      const missing = labLines.find((line) => !hasFilledPrescription(line.prescription));
-      if (missing) {
-        setRxLineId(missing.inventoryBatchId);
+    } else if (!ownLab && assignAllToLab && !sendToLab) {
+      const missing = labLines.find((line) => missingPrescription(line) !== null);
+      const slot = missing ? missingPrescription(missing) : null;
+      if (missing && slot !== null) {
+        setRxTarget({ lineId: missing.lineId, slot });
         setError(
           `Add a prescription for ${missing.productName} before sending this bill to a lab.`,
         );
@@ -550,6 +661,19 @@ export function PosBilling(): React.ReactElement {
       setError('Enter an amount from zero up to the bill total.');
       return;
     }
+    const floor = cartFitsStockFloor(lines, (batchId) => stockRef.current.get(batchId));
+    if (!floor.ok) {
+      const stock = stockRef.current.get(
+        lines.find((line) => line.productName === floor.productName)?.inventoryBatchId ?? '',
+      );
+      setStockPrompt({
+        mode: 'stop',
+        productName: floor.productName,
+        stock: stock ?? 0,
+        allowance: unitsBeforeStockFloor(stock ?? 0),
+      });
+      return;
+    }
     const settledCents =
       paymentType === 'CREDIT' && receivedCents !== null ? receivedCents : totalCents;
     setBusy(true);
@@ -563,12 +687,20 @@ export function PosBilling(): React.ReactElement {
         paymentType,
         ...(paymentType === 'CREDIT' ? { amountReceived: centsToMoney(settledCents) } : {}),
         discount: totals.discount,
-        items: lines.map((line) => ({
-          inventoryBatchId: line.inventoryBatchId,
-          quantity: line.quantity,
-          unitPrice: normalizePrice(line.unitPrice),
-          ...(line.prescription ? { prescription: line.prescription } : {}),
-        })),
+        items: lines.map((line) => {
+          const slots = fitPrescriptionSlots(line.prescriptions, line.quantity).map((slot) =>
+            slot && hasFilledPrescription(slot) ? slot : null,
+          );
+          const first = slots.find((slot) => slot !== null);
+          return {
+            inventoryBatchId: line.inventoryBatchId,
+            quantity: line.quantity,
+            unitPrice: normalizePrice(line.unitPrice),
+            ...(first ? { prescription: first } : {}),
+            ...(slots.some((slot) => slot !== null) ? { prescriptions: slots } : {}),
+          };
+        }),
+        ...(sendOwn ? { sendPrescriptionToLab: true } : {}),
         ...(sendToLab ? { assignAllToLab: true, billLabOrgId: billLabId } : {}),
         ...deliveryFields,
       };
@@ -585,6 +717,7 @@ export function PosBilling(): React.ReactElement {
         paymentType,
         ...(paymentType === 'CREDIT' ? { amountReceived: centsToMoney(settledCents) } : {}),
         localId,
+        ...(sendOwn ? { sendPrescriptionToLab: true } : {}),
         ...(sendToLab ? { assignAllToLab: true, billLabOrgId: billLabId } : {}),
         ...deliveryFields,
       });
@@ -621,6 +754,8 @@ export function PosBilling(): React.ReactElement {
         </p>
       ) : null}
       <BillingPad
+        stacked={stacked}
+        dense={dense}
         shopName={shopName}
         billHeading={billHeading}
         billTagline={billTagline}
@@ -635,17 +770,24 @@ export function PosBilling(): React.ReactElement {
             (deliveryAddress.trim().length > 0 &&
               /^\d{1,10}(\.\d{1,2})?$/.test(deliveryCharge.trim()))) &&
           lines.every((line) => {
-            const labId = assignAllToLab ? billLabId : line.prescription?.labOrgId;
-            if (!labId || !line.prescription) {
+            const reading = line.prescriptions[0];
+            const labId = assignAllToLab ? billLabId : reading?.labOrgId;
+            if (!labId || !reading) {
               return true;
             }
-            return (line.prescription.labServiceIds?.length ?? 0) > 0;
-          })
+            return (reading.labServiceIds?.length ?? 0) > 0;
+          }) &&
+          shopServiceProblem(lines, shopServices, labsReady && labs.length === 0 && sendOwnLab) ===
+            null
         }
         servicesByLab={servicesByLab}
         onToggleLabService={toggleLabService}
+        shopServices={shopServices}
+        onToggleShopService={toggleShopService}
+        onShopServicePrice={setShopServicePrice}
         customer={
           <BillCustomerSection
+            compact={shopScope() === 'wholesaler'}
             draft={draft}
             suggestions={customers}
             menuOpen={menuOpen}
@@ -738,53 +880,60 @@ export function PosBilling(): React.ReactElement {
         deliveryAddress={deliveryAddress}
         deliveryCharge={deliveryCharge}
         assignAllToLab={assignAllToLab}
+        ownLab={labsReady && labs.length === 0}
+        ownLabChecked={sendOwnLab}
+        ownLabReady={lines.some((line) =>
+          line.prescriptions.some((slot) => slot !== null && hasFilledPrescription(slot)),
+        )}
+        onOwnLab={setSendOwnLab}
         billLabId={billLabId}
         busy={busy}
-        prescriptionLineId={rxLine?.inventoryBatchId ?? null}
+        prescriptionLineId={rxLine?.lineId ?? null}
+        prescriptionSlot={rxSlot}
         prescriptionPanel={
           rxLine ? (
             <LinePrescriptionDialog
-              key={rxLine.inventoryBatchId}
-              productName={rxLine.productName}
+              key={`${rxLine.lineId}:${rxSlot}`}
+              productName={
+                rxLine.quantity > 1
+                  ? `${rxLine.productName} · Prescription ${rxSlot + 1}`
+                  : rxLine.productName
+              }
               customerName={draft.name.trim() || null}
               saved={savedPrescriptions}
-              billLines={lines.flatMap((line) => {
-                if (
-                  line.inventoryBatchId === rxLine.inventoryBatchId ||
-                  !line.prescription ||
-                  !hasFilledPrescription(line.prescription)
-                ) {
-                  return [];
-                }
-                return [
-                  {
-                    lineId: line.inventoryBatchId,
-                    productName: line.productName,
-                    savedId: line.prescription.savedId,
-                    labOrgId: line.prescription.labOrgId ?? '',
-                    prescription: line.prescription,
-                  },
-                ];
-              })}
+              billLines={lines.flatMap((line) =>
+                fitPrescriptionSlots(line.prescriptions, line.quantity).flatMap((reading, slot) => {
+                  if (
+                    (line.lineId === rxLine.lineId && slot === rxSlot) ||
+                    !reading ||
+                    !hasFilledPrescription(reading)
+                  ) {
+                    return [];
+                  }
+                  return [
+                    {
+                      lineId: `${line.lineId}:${slot}`,
+                      productName:
+                        line.quantity > 1
+                          ? `${line.productName} · Prescription ${slot + 1}`
+                          : line.productName,
+                      savedId: reading.savedId,
+                      labOrgId: reading.labOrgId ?? '',
+                      prescription: reading,
+                    },
+                  ];
+                }),
+              )}
               labs={labs}
-              initialLabId={rxLine.prescription?.labOrgId ?? ''}
-              initialPrescription={rxLine.prescription ?? null}
-              onClose={() => setRxLineId(null)}
-              onSkip={() => {
-                setLines((current) =>
-                  current.map((line) =>
-                    line.inventoryBatchId === rxLine.inventoryBatchId
-                      ? { ...line, prescription: null }
-                      : line,
-                  ),
-                );
-                setRxLineId(null);
-              }}
+              initialLabId={rxReading?.labOrgId ?? ''}
+              initialPrescription={rxReading}
+              onClose={() => setRxTarget(null)}
+              onSkip={() => writeSlot(rxLine.lineId, rxSlot, null)}
               onUse={(record, labOrgId) =>
-                attachLinePrescription(rxLine.inventoryBatchId, record, labOrgId)
+                attachLinePrescription(rxLine.lineId, rxSlot, record, labOrgId)
               }
               onSaveNew={(value, labOrgId) =>
-                attachLinePrescription(rxLine.inventoryBatchId, value, labOrgId)
+                attachLinePrescription(rxLine.lineId, rxSlot, value, labOrgId)
               }
               onUpdate={async (record, value, labOrgId) => {
                 if (!token || !draft.id || offline) {
@@ -796,32 +945,71 @@ export function PosBilling(): React.ReactElement {
                     entry.id === updated.id && entry.source === 'SAVED' ? updated : entry,
                   ),
                 );
-                attachLinePrescription(rxLine.inventoryBatchId, updated, labOrgId);
+                attachLinePrescription(rxLine.lineId, rxSlot, updated, labOrgId);
               }}
             />
           ) : null
         }
         onQuery={setQuery}
         onAdd={addProduct}
-        onQuantity={(id, quantity) =>
+        onQuantity={(id, quantity) => {
+          const next = Math.max(1, Math.min(quantity, 10_000));
+          const line = lines.find((entry) => entry.lineId === id);
+          if (line && next > line.quantity) {
+            const stock = stockRef.current.get(line.inventoryBatchId);
+            if (stock !== undefined) {
+              const others = lines.reduce(
+                (sum, entry) =>
+                  entry.inventoryBatchId === line.inventoryBatchId && entry.lineId !== line.lineId
+                    ? sum + entry.quantity
+                    : sum,
+                0,
+              );
+              const available = stock - others;
+              if (outOfStockPrompt(available, next) === 'stop') {
+                setStockPrompt({
+                  mode: 'stop',
+                  productName: line.productName,
+                  stock,
+                  allowance: unitsBeforeStockFloor(available),
+                });
+                return;
+              }
+            }
+          }
           setLines((current) =>
-            current.map((line) =>
-              line.inventoryBatchId === id
-                ? { ...line, quantity: Math.max(1, Math.min(quantity, 10_000)) }
-                : line,
+            current.map((entry) =>
+              entry.lineId === id
+                ? {
+                    ...entry,
+                    quantity: next,
+                    prescriptions: fitPrescriptionSlots(entry.prescriptions, next),
+                  }
+                : entry,
             ),
-          )
-        }
+          );
+          setRxTarget((current) =>
+            current && current.lineId === id && current.slot >= next ? null : current,
+          );
+        }}
         onPrice={(id, unitPrice) =>
           setLines((current) =>
-            current.map((line) => (line.inventoryBatchId === id ? { ...line, unitPrice } : line)),
+            current.map((line) => (line.lineId === id ? { ...line, unitPrice } : line)),
           )
         }
         onRemove={(id) => {
-          setLines((current) => current.filter((line) => line.inventoryBatchId !== id));
-          setRxLineId((current) => (current === id ? null : current));
+          setLines((current) => current.filter((line) => line.lineId !== id));
+          setRxTarget((current) => (current?.lineId === id ? null : current));
         }}
-        onLinePrescription={setRxLineId}
+        onLinePrescription={(lineId, slot = 0) => {
+          setRxTarget((current) =>
+            current?.lineId === lineId && current.slot === slot
+              ? null
+              : lineId
+                ? { lineId, slot }
+                : null,
+          );
+        }}
         onDiscountMode={setDiscountMode}
         onDiscountInput={setDiscountInput}
         onPayment={setPaymentType}
@@ -842,10 +1030,11 @@ export function PosBilling(): React.ReactElement {
             setAssignAllToLab(false);
             return;
           }
-          const missing = labLines.find((line) => !hasFilledPrescription(line.prescription));
-          if (missing) {
+          const missing = labLines.find((line) => missingPrescription(line) !== null);
+          const slot = missing ? missingPrescription(missing) : null;
+          if (missing && slot !== null) {
             setAssignAllToLab(false);
-            setRxLineId(missing.inventoryBatchId);
+            setRxTarget({ lineId: missing.lineId, slot });
             setError(
               `Add a prescription for ${missing.productName} before sending this bill to a lab.`,
             );
@@ -859,8 +1048,76 @@ export function PosBilling(): React.ReactElement {
           void complete();
         }}
       />
+      {stockPrompt ? (
+        <StockFloorDialog
+          mode={stockPrompt.mode}
+          productName={stockPrompt.productName}
+          stock={stockPrompt.stock}
+          allowance={stockPrompt.allowance}
+          onRemove={() => setStockPrompt(null)}
+          onAdd={() => {
+            const accept = stockPrompt.mode === 'confirm' ? stockPrompt.accept : null;
+            setStockPrompt(null);
+            accept?.();
+          }}
+        />
+      ) : null}
     </div>
   );
+}
+
+type StockPrompt = {
+  mode: 'stop' | 'confirm';
+  productName: string;
+  stock: number;
+  allowance: number;
+  accept?: () => void;
+};
+
+function missingPrescription(line: CartLine): number | null {
+  return line.prescriptions.some((slot) => slot && hasFilledPrescription(slot)) ? null : 0;
+}
+
+const SERVICE_PRICE = /^\d{1,10}(\.\d{1,2})?$/;
+
+function shopServiceProblem(
+  lines: readonly CartLine[],
+  services: readonly { id: string; price: string }[],
+  required = true,
+): string | null {
+  if (!required) {
+    return null;
+  }
+  const filled = lines.flatMap((line) =>
+    line.prescriptions.filter(
+      (slot): slot is NonNullable<(typeof line.prescriptions)[number]> =>
+        slot !== null && hasFilledPrescription(slot),
+    ),
+  );
+  if (filled.length === 0) {
+    return 'Add a prescription before sending this bill to a lab.';
+  }
+  if (services.length === 0) {
+    return 'Lab jobs are still loading.';
+  }
+  for (const reading of filled) {
+    const ids = reading.labServiceIds ?? [];
+    if (ids.length === 0) {
+      return 'Choose at least one lab service for each prescription.';
+    }
+    for (const id of ids) {
+      const service = services.find((row) => row.id === id);
+      const raw = (
+        reading.labServicePrices?.find((row) => row.serviceId === id)?.price ??
+        service?.price ??
+        ''
+      ).trim();
+      if (!SERVICE_PRICE.test(raw) || moneyToCents(raw) <= 0) {
+        return 'Enter a price above zero for each lab service.';
+      }
+    }
+  }
+  return null;
 }
 
 function priceCart(

@@ -9,7 +9,10 @@ import {
   ReportRangeQuerySchema,
   SaveCatalogProductSchema,
   UpdateWholesalerListingProfileSchema,
+  UploadShopLogoSchema,
   WholesalerOrderListQuerySchema,
+  AddWholesalerBookChargeSchema,
+  CreateWholesalerBookAccountSchema,
   CreateWholesalerOrderSchema,
   ReceiveRetailerCreditSchema,
   type AuthSessionUser,
@@ -34,6 +37,8 @@ import {
   listWholesalerOrders,
 } from '../services/wholesaler-dashboard.service.js';
 import {
+  addWholesalerBookCharge,
+  createWholesalerBookAccount,
   createWholesalerOrder,
   getWholesalerLedger,
   receiveRetailerCredit,
@@ -49,6 +54,7 @@ import {
   updateConnectionVisibility,
 } from '../services/wholesaler-connections.service.js';
 import { getListingProfile, updateListingProfile } from '../services/wholesaler-profile.service.js';
+import { clearShopLogo, saveShopLogo } from '../services/shop-logo.service.js';
 import {
   exportOrderHistory,
   getCatalogActivity,
@@ -95,6 +101,17 @@ export function createWholesalerController() {
       const input = ReceiveRetailerCreditSchema.parse(req.body);
       const data = await receiveRetailerCredit(session(req), input);
       res.status(200).json({ success: true, data });
+    }),
+    createBookAccount: asyncHandler(async (req: Request, res: Response) => {
+      const input = CreateWholesalerBookAccountSchema.parse(req.body);
+      const data = await createWholesalerBookAccount(session(req), input);
+      res.status(201).json({ success: true, data });
+    }),
+    addBookCharge: asyncHandler(async (req: Request, res: Response) => {
+      const params = z.object({ accountId: z.string().uuid() }).parse(req.params);
+      const input = AddWholesalerBookChargeSchema.parse(req.body);
+      const data = await addWholesalerBookCharge(session(req), params.accountId, input);
+      res.status(201).json({ success: true, data });
     }),
     listCatalog: asyncHandler(async (req: Request, res: Response) => {
       const query = CatalogListQuerySchema.parse(req.query);
@@ -178,6 +195,15 @@ export function createWholesalerController() {
     updateProfile: asyncHandler(async (req: Request, res: Response) => {
       const input = UpdateWholesalerListingProfileSchema.parse(req.body);
       const data = await updateListingProfile(session(req), input);
+      res.status(200).json({ success: true, data });
+    }),
+    uploadShopLogo: asyncHandler(async (req: Request, res: Response) => {
+      const input = UploadShopLogoSchema.parse(req.body);
+      const data = await saveShopLogo(session(req), input.image, input.useForBillPad === true);
+      res.status(200).json({ success: true, data });
+    }),
+    removeShopLogo: asyncHandler(async (req: Request, res: Response) => {
+      const data = await clearShopLogo(session(req));
       res.status(200).json({ success: true, data });
     }),
     orderActivity: asyncHandler(async (req: Request, res: Response) => {

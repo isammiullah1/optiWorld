@@ -216,8 +216,18 @@ export function InvoiceDetail({
                               </tr>
                               {item.prescriptionSummary ? (
                                 <tr className="border-b border-action-soft">
-                                  <td colSpan={5} className="px-3 pb-3 text-xs text-ink3">
-                                    {item.prescriptionSummary}
+                                  <td
+                                    colSpan={5}
+                                    className="whitespace-pre-line px-3 pb-3 text-xs text-ink3"
+                                  >
+                                    {item.prescriptionSummaries.length > 1
+                                      ? item.prescriptionSummaries
+                                          .map(
+                                            (summary, index) =>
+                                              `Prescription ${index + 1}: ${summary}`,
+                                          )
+                                          .join('\n')
+                                      : item.prescriptionSummary}
                                   </td>
                                 </tr>
                               ) : null}

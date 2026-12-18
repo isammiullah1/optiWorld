@@ -23,7 +23,11 @@ interface PlanDetails {
   type(kind: 'MOBILE'): { possibleLengths(): number[] } | undefined;
 }
 
-const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+// Hermes in the Android runtime does not implement Intl.DisplayNames.
+// Country codes still work; browsers keep the English region names.
+const RegionNames =
+  typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function' ? Intl.DisplayNames : null;
+const regionNames = RegionNames ? new RegionNames(['en'], { type: 'region' }) : null;
 
 function countryFlag(code: string): string {
   return [...code.toUpperCase()]
@@ -51,7 +55,7 @@ function limitsFor(country: CountryCode): { min: number; max: number; trunk: str
 function buildCountries(): PhoneCountryOption[] {
   const options: PhoneCountryOption[] = [];
   for (const code of getCountries()) {
-    const name = regionNames.of(code);
+    const name = regionNames ? regionNames.of(code) : code;
     if (!name) {
       continue;
     }
@@ -145,6 +149,41 @@ function longestDialMatch(digits: string): PhoneCountryOption | undefined {
 
 function matchesNationalLength(country: PhoneCountryOption, national: string): boolean {
   return national.length >= country.min && national.length <= country.max;
+}
+
+/**
+ * Digits that identify a Pakistan mobile once the country code is ignored.
+ * +92, 92, 092, 0092, and a local leading 0 all leave the same number.
+ */
+export function nationalPhoneDigits(value: string): string {
+  let digits = value.replace(/\D/g, '');
+  if (digits.startsWith('0092')) {
+    digits = digits.slice(4);
+  } else if (digits.startsWith('092')) {
+    digits = digits.slice(3);
+  } else if (digits.startsWith('92')) {
+    digits = digits.slice(2);
+  }
+  if (digits.startsWith('0')) {
+    digits = digits.slice(1);
+  }
+  return digits;
+}
+
+/** A customer-name query that is only a dialed number, with at least one digit after the country code. */
+export function isDialedPhoneQuery(value: string): boolean {
+  const compact = value.trim().replace(/[\s()-]/g, '');
+  return /^\+?\d+$/.test(compact) && nationalPhoneDigits(value).length > 0;
+}
+
+/** True when both numbers are the same after dropping +92, 092, and the local 0. */
+export function phoneNumberMatches(stored: string | null | undefined, query: string): boolean {
+  const needle = nationalPhoneDigits(query);
+  if (needle.length === 0) {
+    return false;
+  }
+  const hay = nationalPhoneDigits(stored ?? '');
+  return hay.includes(needle);
 }
 
 /** Customer mobiles: Pakistan is 10 digits after +92, and every other country uses its own mobile length. */

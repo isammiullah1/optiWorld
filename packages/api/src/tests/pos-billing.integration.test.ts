@@ -89,6 +89,24 @@ describe('retailer POS billing', () => {
     assert.equal(added.body.data.outstanding, '0.00');
     assert.equal(added.body.data.creditLimit, '0.00');
 
+    const byLocalNumber = await request(app)
+      .get('/api/v1/retailer/customers/search?q=03001112233')
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(byLocalNumber.status, 200);
+    assert.equal(
+      byLocalNumber.body.data.some((row: { name: string }) => row.name === 'Walk In'),
+      true,
+    );
+
+    const byTrunkCountry = await request(app)
+      .get('/api/v1/retailer/customers/search?q=0923001112233')
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(byTrunkCountry.status, 200);
+    assert.equal(
+      byTrunkCountry.body.data.some((row: { name: string }) => row.name === 'Walk In'),
+      true,
+    );
+
     const customers = await request(app)
       .get('/api/v1/retailer/customers/search?q=Sana')
       .set('Authorization', `Bearer ${token}`);

@@ -1,14 +1,17 @@
 'use client';
 
-import { Glasses, Settings } from 'lucide-react';
+import type { WholesalerFeature } from '@optiworld/shared';
+import { Settings } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { SignOutButton } from '@/components/auth/SignOutButton';
+import { SidebarShopMark } from '@/components/retailer/SidebarShopMark';
 
 import {
   WHOLESALER_NAV,
   WHOLESALER_SECTIONS,
+  canSeeWholesalerNav,
   isWholesalerNavActive,
   roleLabel,
 } from './wholesaler-nav';
@@ -17,26 +20,25 @@ type WholesalerSidebarProps = {
   userName: string;
   role: string;
   orgName: string;
+  logoUrl: string | null;
   pendingOrderCount: number;
+  features: readonly WholesalerFeature[] | null;
 };
 
 export function WholesalerSidebar({
   userName,
   role,
   orgName,
+  logoUrl,
   pendingOrderCount,
+  features,
 }: WholesalerSidebarProps): React.ReactElement {
   const pathname = usePathname();
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-16 flex-col bg-navy text-white md:flex lg:w-[280px]">
       <div className="flex items-center gap-2 border-b border-white/10 px-3 py-4 lg:px-4">
-        <span
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-action text-white"
-          aria-hidden="true"
-        >
-          <Glasses size={18} />
-        </span>
+        <SidebarShopMark logoUrl={logoUrl} />
         <span className="hidden min-w-0 lg:block">
           {orgName ? (
             <span className="block truncate text-md font-semibold text-white">{orgName}</span>
@@ -47,38 +49,46 @@ export function WholesalerSidebar({
         </span>
       </div>
       <nav className="flex-1 overflow-y-auto px-2" aria-label="Wholesaler">
-        {WHOLESALER_SECTIONS.map((section) => (
-          <div key={section} className="mb-3">
-            <p className="hidden px-2 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-white/40 lg:block">
-              {section}
-            </p>
-            <ul className="space-y-1">
-              {WHOLESALER_NAV.filter((item) => item.section === section).map((item) => {
-                const active = isWholesalerNavActive(pathname, item.href);
-                const Icon = item.icon;
-                const count = 'badge' in item && item.badge === 'pending' ? pendingOrderCount : 0;
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      aria-current={active ? 'page' : undefined}
-                      title={item.label}
-                      className={`relative flex min-h-11 items-center gap-2 rounded-lg px-2 text-base lg:px-3 ${
-                        active
-                          ? 'ow-nav-active text-white'
-                          : 'text-white/75 hover:bg-white/[0.08] hover:text-white'
-                      }`}
-                    >
-                      <Icon size={18} aria-hidden="true" />
-                      <span className="hidden truncate lg:inline">{item.label}</span>
-                      <CountBadge count={count} />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+        {WHOLESALER_SECTIONS.map((section) => {
+          const items = WHOLESALER_NAV.filter(
+            (item) => item.section === section && canSeeWholesalerNav(item.feature, role, features),
+          );
+          if (items.length === 0) {
+            return null;
+          }
+          return (
+            <div key={section} className="mb-3">
+              <p className="hidden px-2 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-white/40 lg:block">
+                {section}
+              </p>
+              <ul className="space-y-1">
+                {items.map((item) => {
+                  const active = isWholesalerNavActive(pathname, item.href);
+                  const Icon = item.icon;
+                  const count = 'badge' in item && item.badge === 'pending' ? pendingOrderCount : 0;
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        aria-current={active ? 'page' : undefined}
+                        title={item.label}
+                        className={`relative flex min-h-11 items-center gap-2 rounded-lg px-2 text-base lg:px-3 ${
+                          active
+                            ? 'ow-nav-active text-white'
+                            : 'text-white/75 hover:bg-white/[0.08] hover:text-white'
+                        }`}
+                      >
+                        <Icon size={18} aria-hidden="true" />
+                        <span className="hidden truncate lg:inline">{item.label}</span>
+                        <CountBadge count={count} />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
       </nav>
       <div className="border-t border-white/10 px-2 py-3 lg:px-3">
         <div className="flex items-center gap-2">

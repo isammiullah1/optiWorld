@@ -2,9 +2,13 @@ import { prisma } from '@optiworld/db';
 import {
   categoryRequiresPrescription,
   centsToMoney,
+  isDialedPhoneQuery,
   labDayMonth,
   moneyToCents,
   nextProductTag,
+  outOfStockSaleMessage,
+  phoneNumberMatches,
+  saleWithinStockFloor,
   type AuthSessionUser,
   type ConnectedLab,
   type CreatePosInvoiceRequest,
@@ -21,6 +25,12 @@ import { AppError } from '../lib/errors.js';
 import { isShopOwner, requiredShopOrgId } from '../lib/shop-org.js';
 import { openLabBill } from './lab-bills.service.js';
 import { deliveryChargeCents, recordInvoiceDelivery } from './deliveries.service.js';
+import {
+  ensureShopLabOrder,
+  ensureShopLabServices,
+  openShopLabOrder,
+  recordShopLabExpenses,
+} from './shop-lab-orders.service.js';
 import { invoiceActivity } from './record-activity.js';
 import { persistLinePrescription } from './customers.service.js';
 import { frameJson, labJobAssignedAlert, prescriptionJson } from './lab-jobs.service.js';
@@ -84,11 +94,12 @@ export async function searchCustomers(
 ): Promise<CustomerSearchHit[]> {
   const orgId = requiredRetailerOrgId(auth);
   const q = query.trim();
+  const phoneQuery = isDialedPhoneQuery(q);
   const customers = await prisma.customer.findMany({
     where: {
       orgId,
       deletedAt: null,
-      ...(q
+      ...(q && !phoneQuery
         ? {
             OR: [
               { name: { contains: q, mode: 'insensitive' } },
@@ -99,7 +110,7 @@ export async function searchCustomers(
         : {}),
     },
     orderBy: { name: 'asc' },
-    take: 15,
+    ...(phoneQuery ? {} : { take: 15 }),
     select: {
       id: true,
       name: true,
@@ -111,12 +122,22 @@ export async function searchCustomers(
       creditLimit: true,
     },
   });
-  const ids = customers.map((customer) => customer.id);
+  const matched = phoneQuery
+    ? customers
+        .filter(
+          (customer) =>
+            customer.name.toLowerCase().includes(q.toLowerCase()) ||
+            phoneNumberMatches(customer.phone, q) ||
+            phoneNumberMatches(customer.whatsappNumber, q),
+        )
+        .slice(0, 15)
+    : customers;
+  const ids = matched.map((customer) => customer.id);
   const [outstanding, lastPurchase] = await Promise.all([
     outstandingByCustomer(orgId, ids),
     lastPurchaseByCustomer(orgId, ids),
   ]);
-  return customers.map((customer) => ({
+  return matched.map((customer) => ({
     id: customer.id,
     name: customer.name,
     phone: customer.phone,
@@ -193,7 +214,20 @@ export async function createPosInvoice(
     select: { id: true },
   });
   if (existing) {
+    if (input.sendPrescriptionToLab) {
+      await ensureShopLabOrder(orgId, existing.id, auth.userId);
+    }
     return getPosReceipt(auth, existing.id);
+  }
+  if (input.sendPrescriptionToLab && !requestHasPrescription(input.items)) {
+    throw new AppError(
+      422,
+      'VALIDATION_ERROR',
+      'Add a prescription before sending this bill to a lab.',
+    );
+  }
+  if (input.sendPrescriptionToLab) {
+    await ensureShopLabServices(orgId);
   }
 
   const chosenLabs = new Set<string>();
@@ -205,8 +239,10 @@ export async function createPosInvoice(
   }
   if (!input.assignAllToLab) {
     for (const item of input.items) {
-      if (item.prescription?.labOrgId) {
-        chosenLabs.add(item.prescription.labOrgId);
+      for (const reading of requestReadings(item)) {
+        if (reading?.labOrgId) {
+          chosenLabs.add(reading.labOrgId);
+        }
       }
     }
   }
@@ -230,13 +266,15 @@ export async function createPosInvoice(
     throw new AppError(422, 'VALIDATION_ERROR', 'The discount is larger than the sale total');
   }
 
-  const linePrescriptions: Array<Awaited<ReturnType<typeof persistLinePrescription>> | null> = [];
+  const linePrescriptions: Array<
+    Array<Awaited<ReturnType<typeof persistLinePrescription>> | null>
+  > = [];
   for (const item of input.items) {
-    linePrescriptions.push(
-      item.prescription
-        ? await persistLinePrescription(orgId, input.customerId, item.prescription)
-        : null,
-    );
+    const stored: Array<Awaited<ReturnType<typeof persistLinePrescription>> | null> = [];
+    for (const reading of requestReadings(item)) {
+      stored.push(reading ? await persistLinePrescription(orgId, input.customerId, reading) : null);
+    }
+    linePrescriptions.push(stored);
   }
 
   const invoiceId = await prisma.$transaction(async (tx) => {
@@ -254,16 +292,15 @@ export async function createPosInvoice(
       input.items.map((item) => item.inventoryBatchId),
     );
     const lines = [];
-    let shortUnits = 0;
     for (const [index, item] of input.items.entries()) {
       const batch = locked.get(item.inventoryBatchId);
       if (!batch) {
         throw new AppError(422, 'VALIDATION_ERROR', 'A product in the cart is not in this shop');
       }
-      const deducted = Math.min(batch.stockQty, item.quantity);
-      const shortfall = item.quantity - deducted;
-      batch.stockQty -= deducted;
-      shortUnits += shortfall;
+      if (!saleWithinStockFloor(batch.stockQty, item.quantity)) {
+        throw new AppError(422, 'VALIDATION_ERROR', outOfStockSaleMessage(batch.productName));
+      }
+      batch.stockQty -= item.quantity;
       lines.push({
         inventoryBatchId: item.inventoryBatchId,
         productName: batch.productName,
@@ -271,8 +308,10 @@ export async function createPosInvoice(
         quantity: item.quantity,
         unitPrice: centsToMoney(moneyToCents(item.unitPrice)),
         salePrice: batch.salePrice,
-        stockShortfall: shortfall,
-        ...(linePrescriptions[index] ? { prescription: linePrescriptions[index] } : {}),
+        stockShortfall: 0,
+        ...(packLineReadings(linePrescriptions[index] ?? [])
+          ? { prescription: packLineReadings(linePrescriptions[index] ?? []) }
+          : {}),
       });
     }
 
@@ -297,11 +336,8 @@ export async function createPosInvoice(
         isOffline: false,
         issuedAt: new Date(),
         syncedAt: new Date(),
-        needsReview: shortUnits > 0,
-        reviewReason:
-          shortUnits > 0
-            ? `Stock was short by ${shortUnits} units. The sale was kept and needs an owner review.`
-            : null,
+        needsReview: false,
+        reviewReason: null,
         items: { create: lines },
       },
       select: {
@@ -344,6 +380,20 @@ export async function createPosInvoice(
       });
     }
 
+    if (input.sendPrescriptionToLab) {
+      const orderId = await openShopLabOrder(tx, {
+        orgId,
+        invoiceId: created.id,
+        userId: auth.userId,
+      });
+      await recordShopLabExpenses(tx, {
+        orgId,
+        invoiceId: created.id,
+        orderId,
+        readings: input.items.flatMap((item) => requestReadings(item)),
+      });
+    }
+
     await attachLineLabJobs(tx, {
       orgId,
       userId: auth.userId,
@@ -351,16 +401,19 @@ export async function createPosInvoice(
       customerName: customer.name,
       billLabOrgId: input.billLabOrgId,
       assignAllToLab: input.assignAllToLab === true,
-      lines: input.items.map((item, index) => {
+      lines: input.items.flatMap((item, index) => {
         const batch = locked.get(item.inventoryBatchId);
-        return {
+        const requested = requestReadings(item);
+        const stored = linePrescriptions[index] ?? [];
+        const slots = stored.length > 0 ? stored : [null];
+        return slots.map((reading, slot) => ({
           productName: batch?.productName ?? '',
           category: batch?.category ?? '',
           prescriptionRequired: batch?.prescriptionRequired ?? null,
-          reading: linePrescriptions[index] ?? null,
-          labOrgId: item.prescription?.labOrgId,
-          serviceIds: item.prescription?.labServiceIds,
-        };
+          reading,
+          labOrgId: requested[slot]?.labOrgId,
+          serviceIds: requested[slot]?.labServiceIds,
+        }));
       }),
     });
 
@@ -518,7 +571,8 @@ export async function getPosReceipt(auth: AuthSessionUser, invoiceId: string): P
       unitPrice: money(item.unitPrice),
       lineTotal: centsToMoney(moneyToCents(money(item.unitPrice)) * item.quantity),
       prescriptionSummary: prescriptionText(item.prescription),
-      prescription: receiptReading(item.prescription),
+      prescriptionSummaries: prescriptionParts(item.prescription).map((part) => part.text),
+      prescription: receiptReading(firstStoredReading(item.prescription)),
     })),
     activity,
     costing,
@@ -1081,7 +1135,72 @@ function receiptText(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+function requestHasPrescription(items: CreatePosInvoiceRequest['items']): boolean {
+  return items.some((item) =>
+    requestReadings(item).some((reading) => reading !== null && reading !== undefined),
+  );
+}
+
+function requestReadings(
+  item: CreatePosInvoiceRequest['items'][number],
+): Array<NonNullable<CreatePosInvoiceRequest['items'][number]['prescription']> | null> {
+  if (item.prescriptions && item.prescriptions.length > 0) {
+    return item.prescriptions;
+  }
+  return item.prescription ? [item.prescription] : [];
+}
+
+export function packLineReadings(stored: ReadonlyArray<object | null>): object | undefined {
+  if (!stored.some((entry) => entry !== null)) {
+    return undefined;
+  }
+  if (stored.length === 1) {
+    return stored[0] ?? undefined;
+  }
+  return { readings: stored };
+}
+
+function firstStoredReading(value: unknown): unknown {
+  return prescriptionParts(value)[0]?.value ?? null;
+}
+
+function prescriptionParts(value: unknown): Array<{ index: number; value: unknown; text: string }> {
+  return indexedReadings(value).flatMap((part) => {
+    const text = prescriptionBody(part.value);
+    return text ? [{ ...part, text }] : [];
+  });
+}
+
+function indexedReadings(value: unknown): Array<{ index: number; value: unknown }> {
+  if (!value || typeof value !== 'object') {
+    return [];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((entry, index) =>
+      entry && typeof entry === 'object' ? [{ index, value: entry }] : [],
+    );
+  }
+  const record = value as Record<string, unknown>;
+  if (Array.isArray(record.readings)) {
+    return record.readings.flatMap((entry, index) =>
+      entry && typeof entry === 'object' ? [{ index, value: entry }] : [],
+    );
+  }
+  return [{ index: 0, value }];
+}
+
 function prescriptionText(value: unknown): string | null {
+  const parts = prescriptionParts(value);
+  if (parts.length === 0) {
+    return null;
+  }
+  if (parts.length === 1 && parts[0]?.index === 0 && indexedReadings(value).length === 1) {
+    return parts[0].text;
+  }
+  return parts.map((part) => `Prescription ${part.index + 1}: ${part.text}`).join('\n');
+}
+
+function prescriptionBody(value: unknown): string | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null;
   }

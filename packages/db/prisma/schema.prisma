@@ -86,6 +86,11 @@ enum PaymentMethod {
   OTHER
 }
 
+enum WholesalerBookKind {
+  CHARGE
+  PAYMENT
+}
+
 // Offline POS lifecycle. Invoice stores isOffline, syncedAt, and needsReview;
 // the sync API reports this status from those fields.
 enum SyncStatus {
@@ -168,6 +173,13 @@ enum DeliveryStatus {
   DELIVERED
 }
 
+// Shop-side lab book for a retailer with no connected laboratory.
+enum ShopLabOrderStatus {
+  IN_LAB
+  RECEIVED
+  DELIVERED
+}
+
 enum AlertType {
   LOW_STOCK
   PAYMENT_DUE
@@ -216,6 +228,7 @@ model Organisation {
   billTagline          String?            @map("bill_tagline") @db.VarChar(160)
   billTerms            String?            @map("bill_terms") @db.Text
   billLogoKey          String?            @unique @map("bill_logo_key") @db.VarChar(48)
+  shopLogoKey          String?            @unique @map("shop_logo_key") @db.VarChar(48)
   subscriptionStatus        SubscriptionStatus @default(TRIAL) @map("subscription_status")
   planType                  PlanType           @map("plan_type")
   defaultLowStockThreshold  Int                @default(5) @map("default_low_stock_threshold")
@@ -244,6 +257,9 @@ model Organisation {
   labJobs                LabJob[]             @relation("LabOrganisation")
   retailerLabJobs        LabJob[]             @relation("RetailerLabJobs")
   deliveries             Delivery[]
+  shopLabOrders          ShopLabOrder[]
+  shopLabServices        ShopLabService[]
+  shopLabExpenses        ShopLabExpense[]
   labInventoryItems      LabInventory[]
   labStockMovements      LabStockMovement[]
   labClients             LabClient[]          @relation("LabClientOwner")
@@ -258,6 +274,7 @@ model Organisation {
   stockMovements         StockMovement[]
   customerPrescriptions  CustomerPrescription[]
   invoiceSequence        InvoiceSequence?
+  wholesalerBookAccounts WholesalerBookAccount[]
 
   @@index([type, status])
   @@index([subscriptionStatus])
@@ -275,7 +292,7 @@ model User {
   // OWNER | STAFF for retailers, ADMIN | ORDER_HANDLER for wholesalers,
   // ADMIN | TECHNICIAN for laboratories. Reject any other value at login.
   role         String    @db.VarChar(32)
-  // Null means every laboratory section. Admins ignore this and keep full access.
+  // Null means every section for that org type. Admins ignore this and keep full access.
   featureAccess Json?    @map("feature_access")
   isActive     Boolean   @default(true) @map("is_active")
   lastLoginAt  DateTime? @map("last_login_at")
@@ -387,9 +404,11 @@ model Invoice {
   customer Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
   items    InvoiceItem[]
   payments Payment[]
-  labJobs  LabJob[]
-  labBills LabBill[]
-  delivery Delivery?
+  labJobs      LabJob[]
+  labBills     LabBill[]
+  delivery     Delivery?
+  shopLabOrder    ShopLabOrder?
+  shopLabExpenses ShopLabExpense[]
 
   @@unique([orgId, invoiceNumber])
   @@index([orgId])
@@ -418,6 +437,78 @@ model Delivery {
 
   @@index([orgId, status])
   @@map("deliveries")
+}
+
+model ShopLabOrder {
+  id          String             @id @default(uuid()) @db.Uuid
+  orgId       String             @map("org_id") @db.Uuid
+  invoiceId   String             @unique @map("invoice_id") @db.Uuid
+  status      ShopLabOrderStatus @default(IN_LAB)
+  sentAt      DateTime           @default(now()) @map("sent_at")
+  receivedAt  DateTime?          @map("received_at")
+  deliveredAt DateTime?          @map("delivered_at")
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  org      Organisation         @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  invoice  Invoice              @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  events   ShopLabOrderEvent[]
+  expenses ShopLabExpense[]
+
+  @@index([orgId, status])
+  @@index([orgId, deliveredAt])
+  @@map("shop_lab_orders")
+}
+
+model ShopLabOrderEvent {
+  id              String             @id @default(uuid()) @db.Uuid
+  orderId         String             @map("order_id") @db.Uuid
+  status          ShopLabOrderStatus
+  note            String             @db.Text
+  changedAt       DateTime           @default(now()) @map("changed_at")
+  changedByUserId String?            @map("changed_by_user_id") @db.Uuid
+
+  order ShopLabOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, changedAt])
+  @@map("shop_lab_order_events")
+}
+
+// Shop-owned jobs (cutting, edging, fitting) used when the bill is not sent to a connected laboratory.
+// The price is a retailer lab expense. It is never added to the customer invoice total.
+model ShopLabService {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  name      String
+  price     Decimal  @default(0) @db.Decimal(12, 2)
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  org Organisation @relation(fields: [orgId], references: [id], onDelete: Restrict)
+
+  @@unique([orgId, name])
+  @@index([orgId, isActive])
+  @@map("shop_lab_services")
+}
+
+model ShopLabExpense {
+  id          String   @id @default(uuid()) @db.Uuid
+  orgId       String   @map("org_id") @db.Uuid
+  invoiceId   String   @map("invoice_id") @db.Uuid
+  orderId     String   @map("order_id") @db.Uuid
+  serviceName String   @map("service_name")
+  amount      Decimal  @db.Decimal(12, 2)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  org     Organisation @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  invoice Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  order   ShopLabOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@index([orderId])
+  @@map("shop_lab_expenses")
 }
 
 // Per-organisation counter. The next offline sync assigns lastNumber + 1.
@@ -620,6 +711,45 @@ model OrderItem {
   @@index([orderId])
   @@index([catalogProductId])
   @@map("order_items")
+}
+
+// A retailer the wholesaler keeps in the ledger without an OptiWorld account.
+// Charges and payments are this wholesaler's own receivables, not platform revenue.
+
+model WholesalerBookAccount {
+  id              String   @id @default(uuid()) @db.Uuid
+  wholesalerOrgId String   @map("wholesaler_org_id") @db.Uuid
+  name            String
+  phone           String?
+  city            String?
+  paymentDays     Int      @default(30) @map("payment_days")
+  notes           String?  @db.Text
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  wholesaler Organisation          @relation(fields: [wholesalerOrgId], references: [id], onDelete: Restrict)
+  entries    WholesalerBookEntry[]
+
+  @@index([wholesalerOrgId])
+  @@index([wholesalerOrgId, name])
+  @@map("wholesaler_book_accounts")
+}
+
+model WholesalerBookEntry {
+  id               String             @id @default(uuid()) @db.Uuid
+  accountId        String             @map("account_id") @db.Uuid
+  wholesalerOrgId  String             @map("wholesaler_org_id") @db.Uuid
+  kind             WholesalerBookKind
+  amount           Decimal            @db.Decimal(12, 2)
+  note             String?            @db.Text
+  recordedByUserId String             @map("recorded_by_user_id") @db.Uuid
+  recordedAt       DateTime           @default(now()) @map("recorded_at")
+
+  account WholesalerBookAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, recordedAt])
+  @@index([wholesalerOrgId])
+  @@map("wholesaler_book_entries")
 }
 
 model OrderReceipt {

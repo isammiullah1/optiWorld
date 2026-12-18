@@ -1,10 +1,13 @@
+export { AppIcon, type AppIconName } from './AppIcon';
 export { AppHeader } from './AppHeader';
 export { ConfirmSheet } from './ConfirmSheet';
 export { EmptyState } from './EmptyState';
 export { ErrorBoundary } from './ErrorBoundary';
 export { LoadingScreen } from './LoadingScreen';
 export { OfflineBanner } from './OfflineBanner';
+export { RecordCard, type RecordTone } from './RecordCard';
 export { SearchBar } from './SearchBar';
+export { ShopIdentity } from './ShopIdentity';
 export { SkeletonCard } from './SkeletonCard';
 export { StatusBadge } from './StatusBadge';
 export { SyncStatusIcon } from './SyncStatusIcon';

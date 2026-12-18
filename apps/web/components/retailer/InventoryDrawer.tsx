@@ -130,14 +130,16 @@ function InventoryDrawerForm({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-end overflow-hidden bg-ink/40 sm:items-stretch"
+      className="fixed inset-0 z-40 flex items-end justify-end bg-ink/40 sm:items-stretch"
       role="presentation"
+      onClick={onClose}
     >
       <form
         role="dialog"
         aria-modal="true"
         aria-labelledby="inventory-drawer-title"
-        className="grid max-h-[92vh] w-full min-w-0 max-w-full gap-3 overflow-x-hidden overflow-y-auto overscroll-y-contain rounded-t-xl border-2 border-action bg-white p-4 ring-4 ring-action-soft sm:h-full sm:max-h-none sm:w-[28rem] sm:max-w-[28rem] sm:rounded-none"
+        className="grid max-h-[92vh] w-full min-w-0 max-w-full gap-3 overflow-x-hidden overflow-y-auto overscroll-y-contain border-l border-line bg-white p-4 sm:h-full sm:max-h-none sm:w-[28rem] sm:max-w-[28rem]"
+        onClick={(event) => event.stopPropagation()}
         onSubmit={form.handleSubmit(async (values) => {
           const chosen = values.category.trim();
           const known = findInventoryCategory(chosen);
@@ -168,11 +170,11 @@ function InventoryDrawerForm({
           );
         })}
       >
-        <div className="flex items-center justify-between">
-          <h2 id="inventory-drawer-title" className="text-lg font-semibold text-ink">
+        <div className="sticky top-0 z-10 -mx-4 -mt-4 flex items-center justify-between border-b border-line bg-white px-4 py-3">
+          <h2 id="inventory-drawer-title" className="text-lg font-semibold text-navy">
             {batch ? 'Adjust price' : 'Add batch'}
           </h2>
-          <button type="button" className="min-h-[44px] px-2 text-sm text-ink2" onClick={onClose}>
+          <button type="button" className="min-h-[44px] px-2 text-sm text-action" onClick={onClose}>
             Close
           </button>
         </div>
@@ -344,4 +346,4 @@ function valuesFromBatch(batch: InventoryBatchRecord): InventoryFormValues {
 }
 
 const inputClass =
-  'min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-line px-3 text-base text-ink outline-none focus:border-action';
+  'min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-line bg-white px-3 text-base text-ink outline-none focus:border-action';

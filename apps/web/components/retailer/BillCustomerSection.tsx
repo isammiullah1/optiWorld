@@ -110,6 +110,7 @@ const GENDERS: ReadonlyArray<{
 ];
 
 export function BillCustomerSection({
+  compact = false,
   draft,
   suggestions,
   menuOpen,
@@ -131,6 +132,7 @@ export function BillCustomerSection({
   whatsappError,
   genderError,
 }: {
+  compact?: boolean;
   draft: BillCustomerDraft;
   suggestions: readonly CustomerSearchHit[];
   menuOpen: boolean;
@@ -163,14 +165,22 @@ export function BillCustomerSection({
   }, [focusTick]);
 
   return (
-    <section className="grid gap-3 rounded-xl border border-line bg-canvas p-3">
-      <div className="flex items-center gap-2 text-ink">
-        <User size={16} className="text-action" aria-hidden="true" />
-        <h3 className="text-sm font-medium">Customer</h3>
-      </div>
-      <div className="grid items-start gap-3 sm:grid-cols-2">
+    <section
+      className={
+        compact
+          ? 'grid items-start gap-2 lg:grid-cols-[minmax(11rem,1fr)_minmax(15rem,1.15fr)_auto]'
+          : 'grid gap-3 rounded-xl border border-line bg-canvas p-3'
+      }
+    >
+      {compact ? null : (
+        <div className="flex items-center gap-2 text-ink">
+          <User size={16} className="text-action" aria-hidden="true" />
+          <h3 className="text-sm font-medium">Customer</h3>
+        </div>
+      )}
+      <div className={`grid items-start gap-2 ${compact ? 'lg:contents' : 'gap-3 sm:grid-cols-2'}`}>
         <div className="relative">
-          <label className="grid gap-1 text-xs text-ink2">
+          <label className="grid min-w-0 gap-1 text-xs text-ink2">
             <span className="inline-flex items-center gap-1">
               <User size={14} className="text-action" aria-hidden="true" />
               Name <span className="text-danger">*</span>
@@ -187,7 +197,7 @@ export function BillCustomerSection({
               onFocus={() => onMenu(true)}
               onBlur={() => onMenu(false)}
               onChange={(event) => onName(event.target.value)}
-              className={`min-h-11 rounded-lg border bg-white px-3 text-sm text-ink outline-none focus:border-action ${nameError ? 'border-danger' : 'border-line'}`}
+              className={`${compact ? 'h-10' : 'min-h-11'} w-full min-w-0 rounded-lg border bg-white px-3 text-sm text-ink outline-none focus:border-action ${nameError ? 'border-danger' : 'border-line'}`}
             />
             {nameError ? (
               <span className="text-xs text-danger" role="alert">
@@ -235,21 +245,23 @@ export function BillCustomerSection({
           onBlur={onWhatsappBlur}
         />
       </div>
-      <div className="grid items-start gap-3 sm:grid-cols-2">
-        <CustomerPhoneField
-          label="Contact"
-          inputLabel="Contact number"
-          icon="phone"
-          value={draft.phone}
-          onChange={onPhone}
-          onBlur={onPhoneBlur}
-        />
+      <div className={`grid items-start gap-3 ${compact ? 'lg:contents' : 'sm:grid-cols-2'}`}>
+        {compact ? null : (
+          <CustomerPhoneField
+            label="Contact"
+            inputLabel="Contact number"
+            icon="phone"
+            value={draft.phone}
+            onChange={onPhone}
+            onBlur={onPhoneBlur}
+          />
+        )}
         <div className="grid gap-1">
           <span className="text-xs text-ink2">
             Gender <span className="text-danger">*</span>
           </span>
           <div
-            className="flex flex-wrap gap-1.5"
+            className={`flex gap-1.5 ${compact ? 'flex-nowrap' : 'flex-wrap'}`}
             role="group"
             aria-label="Gender"
             aria-required="true"
@@ -263,11 +275,13 @@ export function BillCustomerSection({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => onGender(option.id)}
-                  className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-medium ${
-                    selected ? option.selected : 'border-line bg-white text-ink2'
-                  }`}
+                  className={`inline-flex items-center gap-1 rounded-full border font-medium ${
+                    compact ? 'h-7 shrink-0 px-2 text-xs' : 'h-8 px-2.5 text-xs'
+                  } ${selected ? option.selected : 'border-line bg-white text-ink2'}`}
                 >
-                  <Icon size={14} className={option.iconClass} aria-hidden="true" />
+                  {compact ? null : (
+                    <Icon size={14} className={option.iconClass} aria-hidden="true" />
+                  )}
                   {option.label}
                 </button>
               );
@@ -280,32 +294,34 @@ export function BillCustomerSection({
           ) : null}
         </div>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1 text-xs text-ink2">
-          <span className="inline-flex items-center gap-1">
-            <Cake size={14} className="text-amber" aria-hidden="true" />
-            Date of birth
-          </span>
-          <input
-            aria-label="Date of birth"
-            type="date"
-            value={draft.dateOfBirth}
-            onChange={(event) => onDateOfBirth(event.target.value)}
-            className="min-h-11 rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none focus:border-action"
-          />
-        </label>
-        <label className="grid gap-1 text-xs text-ink2">
-          <span>Age</span>
-          <input
-            aria-label="Age"
-            inputMode="numeric"
-            readOnly={ageLocked}
-            value={ageLocked ? dobAge : draft.age}
-            onChange={(event) => onAge(event.target.value.replace(/\D/g, '').slice(0, 3))}
-            className="min-h-11 rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none focus:border-action read-only:bg-canvas"
-          />
-        </label>
-      </div>
+      {compact ? null : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-xs text-ink2">
+            <span className="inline-flex items-center gap-1">
+              <Cake size={14} className="text-amber" aria-hidden="true" />
+              Date of birth
+            </span>
+            <input
+              aria-label="Date of birth"
+              type="date"
+              value={draft.dateOfBirth}
+              onChange={(event) => onDateOfBirth(event.target.value)}
+              className="min-h-11 rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none focus:border-action"
+            />
+          </label>
+          <label className="grid gap-1 text-xs text-ink2">
+            <span>Age</span>
+            <input
+              aria-label="Age"
+              inputMode="numeric"
+              readOnly={ageLocked}
+              value={ageLocked ? dobAge : draft.age}
+              onChange={(event) => onAge(event.target.value.replace(/\D/g, '').slice(0, 3))}
+              className="min-h-11 rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none focus:border-action read-only:bg-canvas"
+            />
+          </label>
+        </div>
+      )}
       {draft.id && draft.outstanding ? (
         <p className="text-xs text-ink3">Outstanding {formatRupee(draft.outstanding)}</p>
       ) : null}

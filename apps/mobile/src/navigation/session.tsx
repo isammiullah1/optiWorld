@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState } from 'react';
 import type { AuthSessionUser } from '@optiworld/shared';
 
 import { logout, restoreSession } from '../services/auth-service';
+import { setMobileOrg } from '../services/shop-scope';
 
 type SessionValue = {
   user: AuthSessionUser | null;
@@ -18,7 +19,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
 
   React.useEffect(() => {
     void restoreSession()
-      .then(setUser)
+      .then((next) => {
+        setMobileOrg(next?.orgType ?? null);
+        setUser(next);
+      })
       .catch(() => setUser(null))
       .finally(() => setReady(true));
   }, []);
@@ -26,13 +30,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
   const value: SessionValue = {
     user,
     ready,
-    signIn: setUser,
+    signIn: (next) => {
+      setMobileOrg(next.orgType);
+      setUser(next);
+    },
     signOut: async () => {
       try {
         await logout();
       } catch {
         // Leave the signed-in screens even if the server cannot be reached.
       }
+      setMobileOrg(null);
       setUser(null);
     },
   };

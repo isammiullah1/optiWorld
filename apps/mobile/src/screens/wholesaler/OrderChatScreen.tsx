@@ -55,6 +55,7 @@ type OrderChatScreenProps = {
   initialTotal: string | null;
   initialItems: readonly ChatItem[];
   onOrderChanged?: () => void;
+  canConfirm?: boolean;
 };
 
 export function OrderChatScreen(props: OrderChatScreenProps): React.ReactElement {
@@ -70,6 +71,7 @@ export function OrderChatScreen(props: OrderChatScreenProps): React.ReactElement
     initialItems,
     onOrderChanged,
   } = props;
+  const canConfirm = props.canConfirm ?? true;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [wholesalerOrgId, setWholesalerOrgId] = useState<string | null>(null);
   const [changes, setChanges] = useState<Record<string, ChangeCard>>({});
@@ -367,7 +369,8 @@ export function OrderChatScreen(props: OrderChatScreenProps): React.ReactElement
 
   async function respond(changeRequestId: string, action: 'ACCEPT' | 'DECLINE'): Promise<void> {
     const socket = socketRef.current;
-    if (!socket || lockedRef.current) {
+    if (!socket) {
+      setToast('Reconnecting. Try again in a moment.');
       return;
     }
     try {
@@ -476,15 +479,15 @@ export function OrderChatScreen(props: OrderChatScreenProps): React.ReactElement
         ) : null}
       </View>
       <View style={styles.composerSlot}>
-        {locked ? (
-          <View style={styles.confirmed}>
-            <Text style={styles.confirmedText}>🔒 Order confirmed</Text>
-          </View>
-        ) : (
+        {canConfirm && !locked ? (
           <Pressable style={styles.confirm} onPress={askConfirm}>
             <Text style={styles.confirmText}>✓ Confirm order</Text>
           </Pressable>
-        )}
+        ) : locked ? (
+          <View style={styles.confirmed}>
+            <Text style={styles.confirmedText}>Order confirmed</Text>
+          </View>
+        ) : null}
         {locked ? null : (
           <FlatList
             horizontal

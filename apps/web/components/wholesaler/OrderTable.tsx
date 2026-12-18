@@ -2,77 +2,71 @@
 
 import type { OrderStatus, WholesalerOrderRow } from '@optiworld/shared';
 import { Check, Eye } from 'lucide-react';
+import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
-import { formatRelativeTime } from '@/components/retailer/dashboard-format';
+import { formatRelativeTime, formatRupee } from '@/components/retailer/dashboard-format';
 
 import { WHOLESALER_ORDERS_CHANGED, confirmWholesalerOrder } from './wholesaler-api';
-import {
-  headCellClass,
-  headRowClass,
-  ListPager,
-  pageWindow,
-  type PageSize,
-} from './wholesaler-surface';
 
 type OrderTableProps = {
   orders: readonly WholesalerOrderRow[];
   onChanged: () => void;
 };
 
+const LEDGER_LIMIT = 4;
+
+const STATUS_BAR: Record<OrderStatus, string> = {
+  PENDING: 'bg-amber',
+  CONFIRMED: 'bg-action',
+  DISPATCHED: 'bg-teal',
+  DELIVERED: 'bg-navy',
+  CANCELLED: 'bg-danger',
+};
+
+const STATUS_FILL: Record<OrderStatus, string> = {
+  PENDING: 'bg-amber-soft',
+  CONFIRMED: 'bg-action-soft',
+  DISPATCHED: 'bg-teal-soft',
+  DELIVERED: 'bg-[color-mix(in_srgb,var(--ow-navy)_7%,white)]',
+  CANCELLED: 'bg-danger-soft',
+};
+
 export function OrderTable({ orders, onChanged }: OrderTableProps): React.ReactElement {
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<PageSize>(10);
-  const windowed = pageWindow(orders, page, pageSize);
-
-  useEffect(() => {
-    setPage(1);
-  }, [orders, pageSize]);
-
-  if (orders.length === 0) {
-    return (
-      <div className="rounded-xl border border-line bg-white p-6 text-center">
-        <p className="text-md font-medium text-ink">No orders yet</p>
-        <p className="mt-1 text-sm text-ink2">Orders from connected retailers will show up here.</p>
-      </div>
-    );
-  }
+  const visible = orders.slice(0, LEDGER_LIMIT);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-action-soft bg-white">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-left">
-          <thead>
-            <tr className={headRowClass}>
-              {['Order', 'Retailer', 'Items', 'Status', 'Submitted', 'Action'].map((heading) => (
-                <th key={heading} className={headCellClass}>
-                  {heading}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {windowed.visible.map((order) => (
-              <OrderRow key={order.id} order={order} onChanged={onChanged} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <ListPager
-        total={orders.length}
-        shown={windowed.visible.length}
-        page={windowed.current}
-        pageCount={windowed.pageCount}
-        pageSize={pageSize}
-        onPage={setPage}
-        onPageSize={setPageSize}
-      />
-    </div>
+    <section className="overflow-hidden rounded-xl border border-line bg-white">
+      <header className="flex items-center justify-between gap-3 border-b border-line px-3 py-2.5">
+        <h2 className="text-sm font-semibold text-navy">Recent orders</h2>
+        <Link href="/wholesaler/orders" className="text-xs font-medium text-action">
+          All orders
+        </Link>
+      </header>
+      {orders.length === 0 ? (
+        <p className="px-3 py-6 text-sm text-ink2">
+          Orders from connected retailers will show up here.
+        </p>
+      ) : (
+        <ul className="grid gap-2 p-3">
+          {visible.map((order) => (
+            <li key={order.id} className="overflow-hidden rounded-xl border border-line">
+              <OrderCard order={order} onChanged={onChanged} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {orders.length > LEDGER_LIMIT ? (
+        <p className="border-t border-line px-3 py-2 text-xs text-ink3">
+          {orders.length - LEDGER_LIMIT} more in the order book
+        </p>
+      ) : null}
+    </section>
   );
 }
 
-function OrderRow({
+function OrderCard({
   order,
   onChanged,
 }: {
@@ -102,59 +96,66 @@ function OrderRow({
   }
 
   return (
-    <tr className="border-b border-line last:border-0 hover:bg-canvas">
-      <td className="px-3 py-2 text-sm font-medium text-ink">
-        <span className="inline-flex items-center gap-2">
-          {order.hasUnread ? (
-            <span
-              className="h-2 w-2 rounded-full bg-action"
-              title="Unread chat"
-              aria-label="Unread chat"
-            />
-          ) : null}
-          #{order.reference}
-          {order.isNew ? (
-            <span className="rounded-full bg-action-soft px-1.5 py-0.5 text-xs font-medium text-action">
-              NEW
-            </span>
-          ) : null}
-        </span>
+    <article className={`grid grid-cols-[4px_minmax(0,1fr)] ${STATUS_FILL[order.status]}`}>
+      <span className={STATUS_BAR[order.status]} aria-hidden="true" />
+      <div className="grid gap-1 px-3 py-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <p className="inline-flex min-w-0 items-center gap-2 font-mono text-sm font-semibold text-navy">
+            {order.hasUnread ? (
+              <span
+                className="inline-block h-2 w-2 shrink-0 rounded-full bg-action"
+                aria-label="Unread chat"
+              />
+            ) : null}
+            <span className="truncate">#{order.reference}</span>
+            {order.isNew ? (
+              <span className="rounded-full bg-action-soft px-1.5 py-0.5 font-sans text-xs font-medium text-action">
+                NEW
+              </span>
+            ) : null}
+          </p>
+          <StatusPill status={order.status} />
+        </div>
+        <p className="truncate text-sm text-ink">{order.retailerName}</p>
+        <p className="flex items-baseline justify-between gap-2 text-xs text-ink2">
+          <span className="min-w-0 truncate">{order.itemsSummary}</span>
+          <span className="shrink-0">{formatRelativeTime(order.createdAt)}</span>
+        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-medium text-teal">
+            {order.totalValue ? formatRupee(order.totalValue) : 'On request'}
+          </p>
+          <div className="flex items-center gap-2">
+            {order.status === 'PENDING' && order.settlement === null ? (
+              <button
+                type="button"
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-action px-2.5 text-xs font-medium text-white disabled:opacity-60"
+                disabled={busy}
+                onClick={() => void confirm()}
+              >
+                <Check size={14} aria-hidden="true" />
+                {busy ? 'Confirming' : 'Confirm'}
+              </button>
+            ) : null}
+            {order.status === 'PENDING' && order.settlement !== null ? (
+              <span className="text-xs text-ink3">Retailer confirms</span>
+            ) : null}
+            <Link
+              href={`/wholesaler/orders/${order.id}`}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-ink"
+            >
+              <Eye size={14} aria-hidden="true" />
+              View
+            </Link>
+          </div>
+        </div>
         {error ? (
-          <span className="mt-1 block text-sm text-danger" role="alert">
+          <p className="text-sm text-danger" role="alert">
             {error}
-          </span>
+          </p>
         ) : null}
-      </td>
-      <td className="px-3 py-2 text-sm text-ink">{order.retailerName}</td>
-      <td className="px-3 py-2 text-sm text-ink2">{order.itemCount}</td>
-      <td className="px-3 py-2">
-        <StatusPill status={order.status} />
-      </td>
-      <td className="px-3 py-2 text-sm text-ink2">{formatRelativeTime(order.createdAt)}</td>
-      <td className="px-3 py-2">
-        {order.status === 'PENDING' && order.settlement === null ? (
-          <button
-            type="button"
-            className="inline-flex h-8 items-center gap-1 rounded-lg bg-action px-2 text-xs font-medium text-white disabled:opacity-60"
-            disabled={busy}
-            onClick={() => void confirm()}
-          >
-            <Check size={14} aria-hidden="true" />
-            {busy ? 'Confirming' : 'Confirm'}
-          </button>
-        ) : null}
-        {order.status === 'PENDING' && order.settlement !== null ? (
-          <span className="text-xs text-ink3">Retailer confirms</span>
-        ) : null}
-        <a
-          href={`/wholesaler/orders/${order.id}`}
-          className="ml-2 inline-flex h-8 items-center gap-1 rounded-lg px-1 text-xs font-medium text-action"
-        >
-          <Eye size={14} aria-hidden="true" />
-          View
-        </a>
-      </td>
-    </tr>
+      </div>
+    </article>
   );
 }
 

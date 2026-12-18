@@ -2,7 +2,12 @@ import { z } from 'zod';
 
 import { RecordActivitySchema } from './record-activity.js';
 
-import { CONNECTION_STATUSES, ORDER_STATUSES, VISIBILITY_MODES } from '../enums/index.js';
+import {
+  ALERT_TYPES,
+  CONNECTION_STATUSES,
+  ORDER_STATUSES,
+  VISIBILITY_MODES,
+} from '../enums/index.js';
 import { OrderAmendmentLineSchema } from './chat.js';
 
 const uuid = z.string().uuid();
@@ -11,6 +16,7 @@ const availability = z.enum(['AVAILABLE', 'OUT_OF_STOCK']);
 
 export const WholesalerShellSchema = z.object({
   orgName: z.string(),
+  logoUrl: z.string().nullable(),
   pendingOrderCount: z.number().int().nonnegative(),
 });
 
@@ -45,6 +51,32 @@ export const WholesalerDashboardSchema = z.object({
     DISPATCHED: z.number().int().nonnegative(),
     DELIVERED: z.number().int().nonnegative(),
   }),
+  pipelineDelta: z.object({
+    PENDING: z.number().int(),
+    CONFIRMED: z.number().int(),
+    DISPATCHED: z.number().int(),
+    DELIVERED: z.number().int(),
+  }),
+  ordersTodayDelta: z.number().int(),
+  notices: z.array(
+    z.object({
+      id: uuid,
+      type: z.enum(ALERT_TYPES),
+      title: z.string(),
+      body: z.string(),
+      createdAt: z.string().datetime(),
+    }),
+  ),
+  stockNotes: z.array(
+    z.object({
+      id: uuid,
+      productName: z.string(),
+      priceCode: z.string(),
+      stockQty: z.number().int(),
+      lowStockThreshold: z.number().int().nonnegative(),
+      kind: z.enum(['LOW', 'NEW']),
+    }),
+  ),
   recentOrders: z.array(WholesalerOrderRowSchema),
 });
 
@@ -214,6 +246,7 @@ export const WholesalerListingProfileSchema = z.object({
   phone: z.string().nullable(),
   whatsappNumber: z.string().nullable(),
   listingProfileNotes: z.string().nullable(),
+  logoUrl: z.string().nullable(),
 });
 
 export type WholesalerListingProfile = z.infer<typeof WholesalerListingProfileSchema>;
@@ -304,28 +337,65 @@ export const CreateWholesalerOrderSchema = z
 export type CreateWholesalerOrderRequest = z.infer<typeof CreateWholesalerOrderSchema>;
 
 export const WholesalerLedgerRowSchema = z.object({
-  retailerOrgId: uuid,
+  id: uuid,
+  source: z.enum(['CONNECTED', 'MANUAL']),
+  retailerOrgId: uuid.nullable(),
+  accountId: uuid.nullable(),
   retailerName: z.string(),
   city: z.string().nullable(),
   phone: z.string().nullable(),
+  paymentDays: z.number().int().positive(),
   cashReceived: money,
   creditOutstanding: money,
   openCreditOrders: z.number().int().nonnegative(),
+  current: money,
+  days31to60: money,
+  days61to90: money,
+  days90plus: money,
+  status: z.enum(['CURRENT', 'DAYS_31_60', 'OVERDUE']),
 });
 
 export const WholesalerLedgerSchema = z.object({
   cashReceived: money,
   creditOutstanding: money,
   retailersWithDues: z.number().int().nonnegative(),
+  overdue30Plus: z.number().int().nonnegative(),
+  overdue60Plus: z.number().int().nonnegative(),
   rows: z.array(WholesalerLedgerRowSchema),
 });
 
 export type WholesalerLedger = z.infer<typeof WholesalerLedgerSchema>;
+export type WholesalerLedgerRow = z.infer<typeof WholesalerLedgerRowSchema>;
 
-export const ReceiveRetailerCreditSchema = z.object({
-  retailerOrgId: uuid,
-  amount: money.refine((value) => Number(value) > 0, 'Enter an amount greater than zero'),
-  notes: z.string().trim().max(500).optional(),
+const optionalBookText = (max: number) => z.string().trim().max(max).optional().or(z.literal(''));
+
+export const CreateWholesalerBookAccountSchema = z.object({
+  name: z.string().trim().min(1, 'Enter the retailer name.').max(160),
+  phone: optionalBookText(30),
+  city: optionalBookText(80),
+  paymentDays: z.coerce.number().int().min(1).max(365).default(30),
+  openingBalance: money.default('0.00'),
+  notes: optionalBookText(500),
 });
+
+export type CreateWholesalerBookAccountRequest = z.infer<typeof CreateWholesalerBookAccountSchema>;
+
+export const AddWholesalerBookChargeSchema = z.object({
+  amount: money.refine((value) => Number(value) > 0, 'Enter an amount greater than zero'),
+  note: z.string().trim().max(500).optional(),
+});
+
+export type AddWholesalerBookChargeRequest = z.infer<typeof AddWholesalerBookChargeSchema>;
+
+export const ReceiveRetailerCreditSchema = z
+  .object({
+    retailerOrgId: uuid.optional(),
+    accountId: uuid.optional(),
+    amount: money.refine((value) => Number(value) > 0, 'Enter an amount greater than zero'),
+    notes: z.string().trim().max(500).optional(),
+  })
+  .refine((value) => Boolean(value.retailerOrgId) !== Boolean(value.accountId), {
+    message: 'Choose one retailer',
+  });
 
 export type ReceiveRetailerCreditRequest = z.infer<typeof ReceiveRetailerCreditSchema>;

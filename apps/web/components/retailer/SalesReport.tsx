@@ -13,7 +13,11 @@ import { SalesSections } from './SalesSections';
 import { SalesInvoiceList } from './SalesInvoiceList';
 import { defaultReportRange, downloadReport, loadSalesReport } from './reports-api';
 
-export function SalesReport(): React.ReactElement {
+export function SalesReport({
+  view = 'sales',
+}: {
+  view?: 'sales' | 'reports';
+} = {}): React.ReactElement {
   const { data: session } = useSession();
   const token = session?.accessToken;
   const initial = defaultReportRange();
@@ -43,10 +47,16 @@ export function SalesReport(): React.ReactElement {
   return (
     <div className="grid gap-4">
       <div>
-        <h1 className="text-xl font-semibold text-ink">Sales</h1>
-        <p className="text-sm text-ink2">Revenue, invoices, and payment mix for this shop.</p>
+        <h1 className="text-xl font-semibold text-ink">
+          {view === 'reports' ? 'Reports' : 'Sales'}
+        </h1>
+        <p className="text-sm text-ink2">
+          {view === 'reports'
+            ? 'Daily summary, products, categories, and payment mix for this shop.'
+            : 'Invoices for this shop.'}
+        </p>
       </div>
-      {report ? (
+      {view === 'sales' && report ? (
         <SalesInvoiceList
           invoices={report.invoices}
           from={from}
@@ -74,26 +84,28 @@ export function SalesReport(): React.ReactElement {
           }}
         />
       ) : null}
-      <ReportRange
-        from={from}
-        to={to}
-        onFrom={setFrom}
-        onTo={setTo}
-        exporting={exporting}
-        onExport={(format) => {
-          if (!token) {
-            return;
-          }
-          setExporting(true);
-          void downloadReport(token, 'SALES', from, to, format)
-            .catch((caught: unknown) => {
-              setError(
-                caught instanceof Error ? caught.message : 'The workbook could not be downloaded',
-              );
-            })
-            .finally(() => setExporting(false));
-        }}
-      />
+      {view === 'reports' ? (
+        <ReportRange
+          from={from}
+          to={to}
+          onFrom={setFrom}
+          onTo={setTo}
+          exporting={exporting}
+          onExport={(format) => {
+            if (!token) {
+              return;
+            }
+            setExporting(true);
+            void downloadReport(token, 'SALES', from, to, format)
+              .catch((caught: unknown) => {
+                setError(
+                  caught instanceof Error ? caught.message : 'The workbook could not be downloaded',
+                );
+              })
+              .finally(() => setExporting(false));
+          }}
+        />
+      ) : null}
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -102,7 +114,7 @@ export function SalesReport(): React.ReactElement {
       {report === null && !error ? (
         <div className="h-24 animate-pulse rounded-xl bg-white" />
       ) : null}
-      {report ? (
+      {view === 'reports' && report ? (
         <>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             <SummaryCard

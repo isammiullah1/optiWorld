@@ -28,7 +28,7 @@ export function RetailersScreen(): React.ReactElement {
       setLists(await loadWholesalerRetailers());
       setError(null);
     } catch (caught) {
-      setLists({ connected: [], pending: [], declined: [] });
+      setLists({ connected: [], pending: [], outgoing: [], declined: [] });
       setError(caught instanceof Error ? caught.message : 'Retailers could not be loaded');
     }
   }, []);

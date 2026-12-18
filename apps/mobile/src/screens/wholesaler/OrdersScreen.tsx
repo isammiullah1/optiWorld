@@ -36,6 +36,7 @@ export function OrdersScreen({
   });
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const refresh = useCallback(async (): Promise<void> => {
     setRefreshing(true);
@@ -85,58 +86,77 @@ export function OrdersScreen({
         style={styles.input}
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      {orders.map((order) => (
-        <OrderCard
-          key={order.id}
-          order={order}
-          onOpen={() => onOpen(order.id)}
-          onStatus={() => {
-            const next =
-              order.status === 'CONFIRMED'
-                ? 'DISPATCHED'
-                : order.status === 'DISPATCHED'
-                  ? 'DELIVERED'
-                  : null;
-            if (!next) {
-              return;
-            }
-            const label = next === 'DISPATCHED' ? 'dispatched' : 'delivered';
-            Alert.alert(
-              `Mark as ${label}`,
-              'This updates the order and notifies the retailer on WhatsApp.',
-              [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: `Mark ${label}`,
-                  onPress: () => {
-                    void updateWholesalerOrderStatus(order.id, next)
-                      .then((message) => {
-                        Alert.alert('Order updated', message);
-                        return refresh();
-                      })
-                      .catch((caught: unknown) =>
-                        Alert.alert(
-                          'Order',
-                          caught instanceof Error ? caught.message : 'Could not update',
-                        ),
-                      );
-                  },
-                },
-              ],
-            );
-          }}
-        />
-      ))}
+      {STAGES.map((stage) => {
+        const rows = orders.filter((order) => order.status === stage);
+        if (filter && filter !== stage) {
+          return null;
+        }
+        return (
+          <View key={stage} style={styles.column}>
+            <Text style={styles.columnTitle}>
+              {stage[0] + stage.slice(1).toLowerCase()} · {rows.length}
+            </Text>
+            {rows.map((order) => (
+              <OrderCard
+                key={order.id}
+                order={order}
+                open={openId === order.id}
+                onToggle={() => setOpenId((current) => (current === order.id ? null : order.id))}
+                onOpen={() => onOpen(order.id)}
+                onStatus={() => {
+                  const next =
+                    order.status === 'CONFIRMED'
+                      ? 'DISPATCHED'
+                      : order.status === 'DISPATCHED'
+                        ? 'DELIVERED'
+                        : null;
+                  if (!next) {
+                    return;
+                  }
+                  const label = next === 'DISPATCHED' ? 'dispatched' : 'delivered';
+                  Alert.alert(
+                    `Mark as ${label}`,
+                    'This updates the order and notifies the retailer on WhatsApp.',
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      {
+                        text: `Mark ${label}`,
+                        onPress: () => {
+                          void updateWholesalerOrderStatus(order.id, next)
+                            .then((message) => {
+                              Alert.alert('Order updated', message);
+                              return refresh();
+                            })
+                            .catch((caught: unknown) =>
+                              Alert.alert(
+                                'Order',
+                                caught instanceof Error ? caught.message : 'Could not update',
+                              ),
+                            );
+                        },
+                      },
+                    ],
+                  );
+                }}
+              />
+            ))}
+          </View>
+        );
+      })}
     </ScrollView>
   );
 }
 
 function OrderCard({
   order,
+  open,
+  onToggle,
   onOpen,
   onStatus,
 }: {
   order: WholesalerOrderRow;
+  open: boolean;
+  onToggle: () => void;
   onOpen: () => void;
   onStatus: () => void;
 }): React.ReactElement {
@@ -153,16 +173,33 @@ function OrderCard({
   });
   return (
     <View {...pan.panHandlers} style={styles.card}>
-      <Pressable onPress={onOpen} style={styles.cardBody}>
+      <Pressable onPress={onToggle} style={styles.cardBody}>
         <Text style={styles.name}>
-          {order.hasUnread ? '● ' : ''}#{order.reference} · {order.retailerName}
+          {order.hasUnread ? '● ' : ''}#{order.reference}
         </Text>
-        <Text style={styles.meta}>{order.itemsSummary}</Text>
-        <Text style={styles.meta}>
-          {order.totalValue ? `₨ ${order.totalValue}` : 'On request'} · {order.status}
-        </Text>
-        <Text style={styles.link}>Swipe right to open chat · swipe left for the status action</Text>
+        <Text style={styles.meta}>{order.retailerName}</Text>
       </Pressable>
+      {open ? (
+        <View style={styles.detail}>
+          <Text style={styles.meta}>{order.itemsSummary}</Text>
+          <Text style={styles.meta}>
+            {order.totalValue ? `₨ ${order.totalValue}` : 'On request'} ·{' '}
+            {order.settlement === 'CASH'
+              ? 'Cash'
+              : order.settlement === 'CREDIT'
+                ? 'Credit'
+                : 'From retailer'}
+          </Text>
+          <View style={styles.actions}>
+            <Pressable accessibilityRole="button" onPress={onOpen} style={styles.action}>
+              <Text style={styles.link}>View</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={onStatus} style={styles.action}>
+              <Text style={styles.link}>Next stage</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -199,6 +236,20 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.line,
+  },
+  column: { gap: 8 },
+  columnTitle: { color: colors.ink, fontSize: 18, fontWeight: '700' },
+  detail: { borderTopColor: colors.line, borderTopWidth: 1, gap: 8, padding: 12 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  action: {
+    alignItems: 'center',
+    borderColor: colors.line,
+    borderRadius: 10,
+    borderWidth: 1,
+    flexGrow: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 12,
   },
   cardBody: { padding: 12, minHeight: 44 },
   name: { color: colors.ink, fontSize: 16, fontWeight: '600' },

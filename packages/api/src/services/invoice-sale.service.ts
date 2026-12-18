@@ -4,6 +4,8 @@ import {
   isSameSaleDay,
   labJobNeedsLabDecision,
   moneyToCents,
+  NEGATIVE_STOCK_FLOOR,
+  outOfStockSaleMessage,
   prescriptionIssuePaths,
   type AuthSessionUser,
   type EditInvoiceSaleRequest,
@@ -607,11 +609,17 @@ export async function finalizeInvoiceLabEdit(
       if (!batch) {
         throw new AppError(422, 'VALIDATION_ERROR', 'A product in this sale is not in the shop');
       }
-      const deducted = Math.min(batch.stockQty, addition.quantity);
-      await tx.inventoryBatch.update({
-        where: { id: batch.id },
-        data: { stockQty: { decrement: deducted } },
+      const taken = await tx.inventoryBatch.updateMany({
+        where: {
+          id: batch.id,
+          orgId,
+          stockQty: { gte: addition.quantity + NEGATIVE_STOCK_FLOOR },
+        },
+        data: { stockQty: { decrement: addition.quantity } },
       });
+      if (taken.count !== 1) {
+        throw new AppError(422, 'VALIDATION_ERROR', outOfStockSaleMessage(batch.productName));
+      }
       const created = await tx.invoiceItem.create({
         data: {
           invoiceId: invoice.id,
@@ -621,7 +629,7 @@ export async function finalizeInvoiceLabEdit(
           quantity: addition.quantity,
           unitPrice: addition.unitPrice,
           salePrice: batch.salePrice,
-          stockShortfall: addition.quantity - deducted,
+          stockShortfall: 0,
           ...(addition.prescription ? { prescription: addition.prescription } : {}),
         },
         select: {
@@ -866,11 +874,15 @@ export async function editInvoiceSale(
         continue;
       }
       const taken = await tx.inventoryBatch.updateMany({
-        where: { id: batchId, orgId, stockQty: { gte: net } },
+        where: { id: batchId, orgId, stockQty: { gte: net + NEGATIVE_STOCK_FLOOR } },
         data: { stockQty: { decrement: net } },
       });
       if (taken.count !== 1) {
-        throw new AppError(422, 'VALIDATION_ERROR', 'There is not enough stock for this change.');
+        throw new AppError(
+          422,
+          'VALIDATION_ERROR',
+          'This item is out of stock. Update the stock before selling it.',
+        );
       }
     }
     for (const batchId of batchIds) {

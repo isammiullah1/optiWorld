@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 
 import {
   AppHeader,
+  AppIcon,
   EmptyState,
   SearchBar,
   SkeletonCard,
@@ -23,6 +25,7 @@ type DirectoryScreenProps = {
   emptyTitle: string;
   emptyDescription: string;
   onOpen?: (id: string) => void;
+  header?: React.ReactNode;
 };
 
 export function DirectoryScreen({
@@ -31,6 +34,7 @@ export function DirectoryScreen({
   emptyTitle,
   emptyDescription,
   onOpen,
+  header,
 }: DirectoryScreenProps): React.ReactElement {
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<DirectoryRow[] | null>(null);
@@ -46,9 +50,11 @@ export function DirectoryScreen({
     }
   }, [load]);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
 
   const visible = (rows ?? []).filter((row) => {
     const haystack = `${row.title} ${row.detail}`.toLowerCase();
@@ -59,6 +65,7 @@ export function DirectoryScreen({
     <View style={styles.screen}>
       {title ? <AppHeader title={title} /> : null}
       <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
+        {header}
         <SearchBar onChange={setQuery} placeholder="Search" value={query} />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {rows === null ? (
@@ -75,11 +82,23 @@ export function DirectoryScreen({
             key={row.id}
             accessibilityRole={onOpen ? 'button' : undefined}
             onPress={onOpen ? () => onOpen(row.id) : undefined}
-            style={styles.card}
+            style={[
+              styles.card,
+              {
+                borderLeftColor:
+                  row.status === 'OUT_OF_STOCK' || row.status === 'OVERDUE'
+                    ? colors.red
+                    : row.status === 'LOW_STOCK' || row.status === 'PENDING'
+                      ? colors.amber
+                      : colors.blue,
+                borderLeftWidth: 5,
+              },
+            ]}
           >
             <View style={styles.row}>
               <Text style={styles.title}>{row.title}</Text>
               {row.status ? <StatusBadge status={row.status} /> : null}
+              {onOpen ? <AppIcon color={colors.ink3} name="chevron" size={18} /> : null}
             </View>
             <Text style={styles.detail}>{row.detail}</Text>
           </Pressable>

@@ -217,7 +217,7 @@ export function addInventorySheets(workbook: ExcelJS.Workbook, report: Inventory
   addSheet(
     workbook,
     'Movement',
-    ['When', 'Product', 'Kind', 'Quantity', 'Balance', 'Reason', 'By'],
+    ['When', 'Product', 'Action', 'Quantity', 'Balance', 'Reason', 'By'],
     report.ledger.map((row) => [
       pdfWhen(row.at),
       row.productName,
@@ -271,7 +271,7 @@ export function inventoryPdfTables(report: InventoryReport): PdfTable[] {
     },
     {
       heading: 'Movement ledger',
-      columns: ['When', 'Product', 'Kind', 'Qty', 'Balance', 'Reason', 'By'],
+      columns: ['When', 'Product', 'Action', 'Qty', 'Balance', 'Reason', 'By'],
       widths: [1.3, 1.6, 0.9, 0.6, 0.7, 1.3, 1],
       empty: 'No stock movement in this range.',
       rows: report.ledger.map((row) => [

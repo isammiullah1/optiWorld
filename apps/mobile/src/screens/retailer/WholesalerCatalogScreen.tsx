@@ -7,6 +7,7 @@ import {
   loadWholesalerCatalog,
   submitRetailerOrder,
 } from '../../services/catalog-orders';
+import { AppHeader } from '../../components/shared';
 import { colors } from '../../theme/colors';
 
 type Draft = { id: string; name: string; listedPrice: string | null; quantity: string };
@@ -45,11 +46,11 @@ export function WholesalerCatalogScreen({
 
   if (hidden) {
     return (
-      <View style={styles.pad}>
-        <Pressable onPress={onBack} style={styles.back}>
-          <Text style={styles.link}>Back</Text>
-        </Pressable>
-        <Text style={styles.title}>Catalog not available — contact wholesaler directly</Text>
+      <View style={styles.screen}>
+        <AppHeader title="Catalog" onBack={onBack} />
+        <View style={styles.pad}>
+          <Text style={styles.title}>Catalog not available — contact wholesaler directly</Text>
+        </View>
       </View>
     );
   }
@@ -69,111 +70,110 @@ export function WholesalerCatalogScreen({
       : null;
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Pressable onPress={onBack} style={styles.back}>
-        <Text style={styles.link}>Back</Text>
-      </Pressable>
-      <Text style={styles.title}>{catalog?.wholesaler.name ?? 'Catalog'}</Text>
-      <Text style={styles.meta}>{catalog?.wholesaler.city ?? 'City not set'}</Text>
-      <Text style={styles.meta}>{catalog?.wholesaler.phone ?? 'No contact number'}</Text>
-      {catalog?.wholesaler.whatsappNumber ? (
-        <Text style={styles.meta}>WhatsApp {catalog.wholesaler.whatsappNumber}</Text>
-      ) : null}
-      <Text style={styles.meta}>About us</Text>
-      <Text style={styles.name}>{catalog?.wholesaler.listingProfileNotes?.trim() || '—'}</Text>
-      <ScrollView horizontal contentContainerStyle={styles.tabs}>
-        {categories.map((name) => (
-          <Pressable
-            key={name}
-            onPress={() => setCategory(name)}
-            style={[styles.chip, category === name && styles.chipOn]}
-          >
-            <Text style={category === name ? styles.chipOnText : styles.meta}>{name}</Text>
-          </Pressable>
+    <View style={styles.screen}>
+      <AppHeader title={catalog?.wholesaler.name ?? 'Catalog'} onBack={onBack} />
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <Text style={styles.meta}>{catalog?.wholesaler.city ?? 'City not set'}</Text>
+        <Text style={styles.meta}>{catalog?.wholesaler.phone ?? 'No contact number'}</Text>
+        {catalog?.wholesaler.whatsappNumber ? (
+          <Text style={styles.meta}>WhatsApp {catalog.wholesaler.whatsappNumber}</Text>
+        ) : null}
+        <Text style={styles.meta}>About us</Text>
+        <Text style={styles.name}>{catalog?.wholesaler.listingProfileNotes?.trim() || '—'}</Text>
+        <ScrollView horizontal contentContainerStyle={styles.tabs}>
+          {categories.map((name) => (
+            <Pressable
+              key={name}
+              onPress={() => setCategory(name)}
+              style={[styles.chip, category === name && styles.chipOn]}
+            >
+              <Text style={category === name ? styles.chipOnText : styles.meta}>{name}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+        {products.map((product) => (
+          <View key={product.id} style={styles.card}>
+            <Text style={styles.name}>{product.name}</Text>
+            <Text style={styles.meta}>
+              {product.listedPrice ? `₨ ${product.listedPrice}` : 'Price on request'}
+            </Text>
+            <Pressable
+              style={styles.back}
+              onPress={() =>
+                setLines((current) =>
+                  current.some((line) => line.id === product.id)
+                    ? current
+                    : [
+                        ...current,
+                        {
+                          id: product.id,
+                          name: product.name,
+                          listedPrice: product.listedPrice,
+                          quantity: '1',
+                        },
+                      ],
+                )
+              }
+            >
+              <Text style={styles.link}>Add to order</Text>
+            </Pressable>
+          </View>
         ))}
-      </ScrollView>
-      {products.map((product) => (
-        <View key={product.id} style={styles.card}>
-          <Text style={styles.name}>{product.name}</Text>
-          <Text style={styles.meta}>
-            {product.listedPrice ? `₨ ${product.listedPrice}` : 'Price on request'}
-          </Text>
-          <Pressable
-            style={styles.back}
-            onPress={() =>
-              setLines((current) =>
-                current.some((line) => line.id === product.id)
-                  ? current
-                  : [
-                      ...current,
-                      {
-                        id: product.id,
-                        name: product.name,
-                        listedPrice: product.listedPrice,
-                        quantity: '1',
-                      },
-                    ],
-              )
+        <Text style={styles.title}>Order</Text>
+        {lines.map((line) => (
+          <View key={line.id} style={styles.card}>
+            <Text style={styles.name}>{line.name}</Text>
+            <TextInput
+              value={line.quantity}
+              keyboardType="number-pad"
+              onChangeText={(value) =>
+                setLines((current) =>
+                  current.map((item) =>
+                    item.id === line.id ? { ...item, quantity: value.replace(/\D/g, '') } : item,
+                  ),
+                )
+              }
+              style={styles.input}
+            />
+          </View>
+        ))}
+        <Text style={styles.meta}>
+          {total ? `Total ₨ ${total}` : 'Prices are on request when hidden.'}
+        </Text>
+        <TextInput
+          value={notes}
+          onChangeText={setNotes}
+          placeholder="Notes"
+          placeholderTextColor={colors.ink3}
+          style={styles.input}
+        />
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <Pressable
+          style={styles.primary}
+          onPress={() => {
+            if (!catalog || lines.length === 0) {
+              return;
             }
-          >
-            <Text style={styles.link}>Add to order</Text>
-          </Pressable>
-        </View>
-      ))}
-      <Text style={styles.title}>Order</Text>
-      {lines.map((line) => (
-        <View key={line.id} style={styles.card}>
-          <Text style={styles.name}>{line.name}</Text>
-          <TextInput
-            value={line.quantity}
-            keyboardType="number-pad"
-            onChangeText={(value) =>
-              setLines((current) =>
-                current.map((item) =>
-                  item.id === line.id ? { ...item, quantity: value.replace(/\D/g, '') } : item,
+            void submitRetailerOrder({
+              wholesalerOrgId: catalog.wholesaler.id,
+              notes: notes.trim() || undefined,
+              items: lines.map((line) => ({
+                catalogProductId: line.id,
+                quantity: Math.max(1, Number(line.quantity) || 1),
+              })),
+            })
+              .then(onOrdered)
+              .catch((caught: unknown) =>
+                setError(
+                  caught instanceof Error ? caught.message : 'The order could not be submitted',
                 ),
-              )
-            }
-            style={styles.input}
-          />
-        </View>
-      ))}
-      <Text style={styles.meta}>
-        {total ? `Total ₨ ${total}` : 'Prices are on request when hidden.'}
-      </Text>
-      <TextInput
-        value={notes}
-        onChangeText={setNotes}
-        placeholder="Notes"
-        placeholderTextColor={colors.ink3}
-        style={styles.input}
-      />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Pressable
-        style={styles.primary}
-        onPress={() => {
-          if (!catalog || lines.length === 0) {
-            return;
-          }
-          void submitRetailerOrder({
-            wholesalerOrgId: catalog.wholesaler.id,
-            notes: notes.trim() || undefined,
-            items: lines.map((line) => ({
-              catalogProductId: line.id,
-              quantity: Math.max(1, Number(line.quantity) || 1),
-            })),
-          })
-            .then(onOrdered)
-            .catch((caught: unknown) =>
-              setError(
-                caught instanceof Error ? caught.message : 'The order could not be submitted',
-              ),
-            );
-        }}
-      >
-        <Text style={styles.primaryText}>Submit order</Text>
-      </Pressable>
-    </ScrollView>
+              );
+          }}
+        >
+          <Text style={styles.primaryText}>Submit order</Text>
+        </Pressable>
+      </ScrollView>
+    </View>
   );
 }
 

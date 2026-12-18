@@ -18,6 +18,7 @@ export const OfflineInvoiceItemSchema = z.object({
   quantity: z.number().int().positive().max(10_000),
   unitPrice: money,
   prescription: LinePrescriptionInputSchema.optional(),
+  prescriptions: z.array(LinePrescriptionInputSchema.nullable()).max(10_000).optional(),
 });
 
 export const OfflineInvoiceSchema = z.object({
@@ -32,6 +33,7 @@ export const OfflineInvoiceSchema = z.object({
   labJob: LabPrescriptionSchema.optional(),
   billLabOrgId: z.string().uuid().optional(),
   assignAllToLab: z.boolean().optional(),
+  sendPrescriptionToLab: z.boolean().optional(),
   deliveryAddress: z.string().trim().max(300).optional(),
   deliveryCharge: money.optional(),
   customerName: z.string().trim().min(1).max(120).optional(),
@@ -83,6 +85,7 @@ export const PosInvoiceItemSchema = z.object({
   salePrice: money,
   stockShortfall: z.number().int().nonnegative(),
   prescription: LinePrescriptionInputSchema.optional(),
+  prescriptions: z.array(LinePrescriptionInputSchema.nullable()).max(10_000).optional(),
 });
 
 export const PosInvoiceSchema = z.object({
@@ -103,6 +106,7 @@ export const PosInvoiceSchema = z.object({
   labJob: LabPrescriptionSchema.optional(),
   billLabOrgId: z.string().uuid().optional(),
   assignAllToLab: z.boolean().optional(),
+  sendPrescriptionToLab: z.boolean().optional(),
   deliveryAddress: z.string().trim().max(300).optional(),
   deliveryCharge: money.optional(),
 });
@@ -124,7 +128,7 @@ export const InventoryCacheSchema = z.object({
   category: z.string(),
   prescriptionRequired: z.boolean().nullable().optional(),
   salePrice: money,
-  stockQty: z.number().int().nonnegative(),
+  stockQty: z.number().int(),
   lowStockThreshold: z.number().int().nonnegative(),
   updatedAt: z.string().datetime(),
 });

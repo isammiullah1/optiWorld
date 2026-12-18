@@ -10,12 +10,17 @@ import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import { CustomerPhoneField } from '@/components/retailer/CustomerPhoneField';
+import { resolveBillLogoUrl } from '@/components/retailer/ShopMark';
+import { ShopLogoField } from '@/components/retailer/ShopLogoField';
 import { WhatsAppLabel } from '@/components/WhatsAppMark';
 
+import { WholesalerTeam } from './WholesalerTeam';
 import {
   WHOLESALER_ORDERS_CHANGED,
   loadListingProfile,
+  removeWholesalerShopLogo,
   saveListingProfile,
+  uploadWholesalerShopLogo,
 } from './wholesaler-api';
 
 const inputClass =
@@ -26,6 +31,9 @@ export function ListingProfile(): React.ReactElement {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoMessage, setLogoMessage] = useState<string | null>(null);
   const [share, setShare] = useState<{ id: string; username: string | null } | null>(null);
   const form = useForm<UpdateWholesalerListingProfileRequest>({
     resolver: zodResolver(UpdateWholesalerListingProfileSchema),
@@ -47,6 +55,7 @@ export function ListingProfile(): React.ReactElement {
     void loadListingProfile(token)
       .then((profile) => {
         setShare({ id: profile.id, username: profile.username });
+        setLogoUrl(profile.logoUrl);
         form.reset({
           businessName: profile.businessName,
           city: profile.city ?? '',
@@ -93,6 +102,8 @@ export function ListingProfile(): React.ReactElement {
     );
   }
 
+  const isAdmin = session?.user.role === 'ADMIN';
+
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       {share ? (
@@ -123,6 +134,53 @@ export function ListingProfile(): React.ReactElement {
             What retailers see when they visit this wholesaler&apos;s page.
           </p>
         </div>
+        <ShopLogoField
+          shopName={preview.businessName || 'Shop'}
+          logoUrl={resolveBillLogoUrl(logoUrl)}
+          disabled={!isAdmin}
+          busy={logoBusy}
+          onUpload={async (image, useForBillPad) => {
+            const accessToken = session?.accessToken;
+            if (!accessToken) {
+              return;
+            }
+            setLogoBusy(true);
+            setLogoMessage(null);
+            setError(null);
+            try {
+              const result = await uploadWholesalerShopLogo(accessToken, image, useForBillPad);
+              setLogoUrl(result.logoUrl);
+              setLogoMessage(
+                useForBillPad ? 'Shop logo saved and copied to the bill pad.' : 'Shop logo saved.',
+              );
+              window.dispatchEvent(new Event(WHOLESALER_ORDERS_CHANGED));
+            } catch (caught: unknown) {
+              setError(caught instanceof Error ? caught.message : 'The logo could not be saved');
+              throw caught;
+            } finally {
+              setLogoBusy(false);
+            }
+          }}
+          onRemove={async () => {
+            const accessToken = session?.accessToken;
+            if (!accessToken) {
+              return;
+            }
+            setLogoBusy(true);
+            setLogoMessage(null);
+            setError(null);
+            try {
+              const result = await removeWholesalerShopLogo(accessToken);
+              setLogoUrl(result.logoUrl);
+              setLogoMessage('Shop logo removed.');
+              window.dispatchEvent(new Event(WHOLESALER_ORDERS_CHANGED));
+            } finally {
+              setLogoBusy(false);
+            }
+          }}
+        />
+        {logoMessage ? <p className="text-sm text-teal">{logoMessage}</p> : null}
+        {isAdmin ? null : <p className="text-sm text-ink3">Only an admin can change the logo.</p>}
         <Field label="Business name" error={form.formState.errors.businessName?.message}>
           <input className={inputClass} {...form.register('businessName')} />
         </Field>
@@ -202,6 +260,7 @@ export function ListingProfile(): React.ReactElement {
           </p>
         </article>
       </section>
+      {isAdmin ? <WholesalerTeam /> : null}
     </div>
   );
 }

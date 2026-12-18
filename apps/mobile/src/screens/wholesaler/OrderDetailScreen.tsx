@@ -6,6 +6,7 @@ import {
   loadWholesalerOrderDetail,
   updateWholesalerOrderStatus,
 } from '../../services/wholesaler-orders';
+import { AppHeader } from '../../components/shared';
 import { colors } from '../../theme/colors';
 import { OrderChatScreen } from './OrderChatScreen';
 
@@ -57,21 +58,17 @@ export function OrderDetailScreen({
 
   return (
     <View style={styles.screen}>
-      <View style={styles.bar}>
-        <Pressable onPress={onBack} style={styles.back}>
-          <Text style={styles.link}>Back</Text>
+      <AppHeader title={order ? `Order #${order.reference}` : 'Order'} onBack={onBack} />
+      {order?.status === 'CONFIRMED' ? (
+        <Pressable onPress={() => ask('DISPATCHED')} style={styles.action}>
+          <Text style={styles.link}>Mark dispatched</Text>
         </Pressable>
-        {order?.status === 'CONFIRMED' ? (
-          <Pressable onPress={() => ask('DISPATCHED')}>
-            <Text style={styles.link}>Mark dispatched</Text>
-          </Pressable>
-        ) : null}
-        {order?.status === 'DISPATCHED' ? (
-          <Pressable onPress={() => ask('DELIVERED')}>
-            <Text style={styles.link}>Mark delivered</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      ) : null}
+      {order?.status === 'DISPATCHED' ? (
+        <Pressable onPress={() => ask('DELIVERED')} style={styles.action}>
+          <Text style={styles.link}>Mark delivered</Text>
+        </Pressable>
+      ) : null}
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
       {order ? (
         <OrderChatScreen
@@ -83,7 +80,14 @@ export function OrderDetailScreen({
           initiallyLocked={Boolean(order.lockedAt) || order.status !== 'PENDING'}
           initialStatus={order.status}
           initialTotal={order.totalValue}
-          initialItems={order.items}
+          initialItems={order.items.map((item) => ({
+            id: item.id,
+            productName: item.productName,
+            quantity: item.quantity,
+            agreedPrice: item.agreedPrice,
+            ...(item.catalogProductId ? { catalogProductId: item.catalogProductId } : {}),
+          }))}
+          canConfirm={!order.openedByWholesaler && order.status === 'PENDING' && !order.lockedAt}
           onOrderChanged={refresh}
         />
       ) : (
@@ -95,6 +99,7 @@ export function OrderDetailScreen({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.canvas },
+  action: { justifyContent: 'center', minHeight: 44, paddingHorizontal: 16 },
   bar: {
     minHeight: 44,
     paddingHorizontal: 16,

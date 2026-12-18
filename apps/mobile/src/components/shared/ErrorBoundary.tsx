@@ -9,17 +9,18 @@ type ErrorBoundaryProps = {
 
 type ErrorBoundaryState = {
   failed: boolean;
+  message: string;
 };
 
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  override state: ErrorBoundaryState = { failed: false };
+  override state: ErrorBoundaryState = { failed: false, message: '' };
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { failed: true };
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { failed: true, message: error.message };
   }
 
   private retry = (): void => {
-    this.setState({ failed: false });
+    this.setState({ failed: false, message: '' });
   };
 
   override render(): React.ReactNode {
@@ -29,7 +30,9 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     return (
       <View style={styles.screen}>
         <Text style={styles.title}>Something went wrong</Text>
-        <Text style={styles.body}>The screen stopped. You can try it again.</Text>
+        <Text style={styles.body}>
+          {this.state.message || 'The screen stopped. You can try it again.'}
+        </Text>
         <Pressable accessibilityRole="button" onPress={this.retry} style={styles.button}>
           <Text style={styles.buttonText}>Try again</Text>
         </Pressable>

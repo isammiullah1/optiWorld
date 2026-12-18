@@ -16,7 +16,7 @@ import { SignOutButton } from '@/components/auth/SignOutButton';
 
 import { ALERTS_CHANGED_EVENT } from './alerts-api';
 import { BackNav } from './BackNav';
-import { loadRetailerProfile } from './retailer-account-api';
+import { loadRetailerProfile, SHOP_PROFILE_CHANGED_EVENT } from './retailer-account-api';
 import { OfflineBanner } from './offline-banner';
 import { RetailerSidebar } from './RetailerSidebar';
 import { RetailerTopbar } from './RetailerTopbar';
@@ -50,6 +50,7 @@ export function RetailerShell({
   const pathname = usePathname();
   const { data: session } = useSession();
   const [orgName, setOrgName] = useState('');
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [unreadAlertCount, setUnreadAlertCount] = useState(0);
   const [activeJobCount, setActiveJobCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
@@ -83,7 +84,11 @@ export function RetailerShell({
   useEffect(() => {
     const refresh = (): void => setAlertTick((current) => current + 1);
     window.addEventListener(ALERTS_CHANGED_EVENT, refresh);
-    return () => window.removeEventListener(ALERTS_CHANGED_EVENT, refresh);
+    window.addEventListener(SHOP_PROFILE_CHANGED_EVENT, refresh);
+    return () => {
+      window.removeEventListener(ALERTS_CHANGED_EVENT, refresh);
+      window.removeEventListener(SHOP_PROFILE_CHANGED_EVENT, refresh);
+    };
   }, []);
 
   useEffect(() => {
@@ -102,6 +107,7 @@ export function RetailerShell({
           return;
         }
         setOrgName(parsed.data.data.orgName);
+        setLogoUrl(parsed.data.data.logoUrl);
         setUnreadAlertCount(parsed.data.data.unreadAlertCount);
         setActiveJobCount(parsed.data.data.activeJobCount);
         setPendingLabRequestCount(parsed.data.data.pendingLabRequestCount);
@@ -184,6 +190,7 @@ export function RetailerShell({
       <RetailerSidebar
         pathname={pathname}
         orgName={orgName}
+        logoUrl={logoUrl}
         userName={userName}
         role={role}
         pendingCount={pendingCount}

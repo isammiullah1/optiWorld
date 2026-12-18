@@ -2,6 +2,7 @@
 
 import {
   ConnectedLabSchema,
+  ShopLabServiceSchema,
   CreatePosInvoiceSchema,
   InvoiceNoticeSchema,
   CustomerSearchHitSchema,
@@ -9,6 +10,8 @@ import {
   PosReceiptSchema,
   SendReceiptResultSchema,
   type ConnectedLab,
+  type SaveLabServiceRequest,
+  type ShopLabService,
   type CreatePosInvoiceRequest,
   type InvoiceNotice,
   type ReceiptPrescription,
@@ -34,6 +37,10 @@ const CustomerResponseSchema = z.object({
 const LabResponseSchema = z.object({
   success: z.literal(true),
   data: z.array(ConnectedLabSchema),
+});
+const ShopServiceResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.array(ShopLabServiceSchema),
 });
 const ReceiptResponseSchema = z.object({ success: z.literal(true), data: PosReceiptSchema });
 const NoticeResponseSchema = z.object({ success: z.literal(true), data: InvoiceNoticeSchema });
@@ -68,6 +75,32 @@ export async function searchPosCustomers(
 
 export async function loadConnectedLabs(accessToken: string): Promise<ConnectedLab[]> {
   const response = await getJson('/api/v1/retailer/laboratories', accessToken, LabResponseSchema);
+  return response.data;
+}
+
+export async function loadShopExpenseServices(accessToken: string): Promise<ShopLabService[]> {
+  const response = await getJson(
+    '/api/v1/retailer/shop-lab-services',
+    accessToken,
+    ShopServiceResponseSchema,
+  );
+  return response.data;
+}
+
+export async function saveShopExpenseService(
+  accessToken: string,
+  serviceId: string | null,
+  input: SaveLabServiceRequest,
+): Promise<ShopLabService> {
+  const response = await sendJson(
+    serviceId
+      ? `/api/v1/retailer/shop-lab-services/${serviceId}`
+      : '/api/v1/retailer/shop-lab-services',
+    accessToken,
+    input,
+    z.object({ success: z.literal(true), data: ShopLabServiceSchema }),
+    serviceId ? 'PATCH' : 'POST',
+  );
   return response.data;
 }
 
@@ -231,9 +264,10 @@ async function sendJson<T>(
   accessToken: string,
   body: unknown,
   schema: z.ZodType<T>,
+  method: 'POST' | 'PATCH' = 'POST',
 ): Promise<T> {
   const response = await fetch(`${API_BASE}${shopApiPath(path)}`, {
-    method: 'POST',
+    method,
     headers: {
       authorization: `Bearer ${accessToken}`,
       'content-type': 'application/json',

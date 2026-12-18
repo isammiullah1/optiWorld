@@ -1,5 +1,6 @@
 'use client';
 
+import type { WholesalerFeature } from '@optiworld/shared';
 import { LayoutDashboard, Menu, Tags, Users, ClipboardList } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -10,9 +11,15 @@ import { useShopScope } from '@/lib/shop-scope';
 import { SignOutButton } from '@/components/auth/SignOutButton';
 
 import { BackNav } from '@/components/retailer/BackNav';
+import { loadWholesalerAccess } from './wholesaler-account-api';
 import { WHOLESALER_ORDERS_CHANGED, loadWholesalerShell } from './wholesaler-api';
 import { WholesalerSidebar } from './WholesalerSidebar';
-import { isWholesalerNavActive, wholesalerPageTitle } from './wholesaler-nav';
+import {
+  WHOLESALER_NAV,
+  canSeeWholesalerNav,
+  isWholesalerNavActive,
+  wholesalerPageTitle,
+} from './wholesaler-nav';
 
 type WholesalerShellProps = {
   userName: string;
@@ -29,7 +36,9 @@ export function WholesalerShell({
   const pathname = usePathname();
   const { data: session } = useSession();
   const [orgName, setOrgName] = useState('');
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [pendingOrderCount, setPendingOrderCount] = useState(0);
+  const [features, setFeatures] = useState<readonly WholesalerFeature[] | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
@@ -41,6 +50,7 @@ export function WholesalerShell({
       void loadWholesalerShell(token)
         .then((shell) => {
           setOrgName(shell.orgName);
+          setLogoUrl(shell.logoUrl);
           setPendingOrderCount(shell.pendingOrderCount);
         })
         .catch(() => undefined);
@@ -50,13 +60,28 @@ export function WholesalerShell({
     return () => window.removeEventListener(WHOLESALER_ORDERS_CHANGED, refresh);
   }, [pathname, session?.accessToken]);
 
+  useEffect(() => {
+    const token = session?.accessToken;
+    if (!token) {
+      return;
+    }
+    void loadWholesalerAccess(token)
+      .then((access) => setFeatures(access.features))
+      .catch(() => setFeatures(null));
+  }, [session?.accessToken]);
+
+  const allowed = (feature: WholesalerFeature | null): boolean =>
+    canSeeWholesalerNav(feature, role, features);
+
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <WholesalerSidebar
         userName={userName}
         role={role}
         orgName={orgName}
+        logoUrl={logoUrl}
         pendingOrderCount={pendingOrderCount}
+        features={features}
       />
       <div className="md:pl-16 lg:pl-[280px]">
         <header className="flex h-14 items-center border-b border-line bg-white px-3 md:px-5">
@@ -68,100 +93,83 @@ export function WholesalerShell({
         </div>
       </div>
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 border-t border-line bg-white md:hidden"
         aria-label="Wholesaler"
       >
-        <Tab href="/wholesaler/dashboard" label="Home" icon={LayoutDashboard} pathname={pathname} />
         <Tab
-          href="/wholesaler/orders"
-          label="Orders"
-          icon={ClipboardList}
+          href="/wholesaler/dashboard"
+          label="Home"
+          icon={LayoutDashboard}
           pathname={pathname}
-          count={pendingOrderCount}
+          tone="navy"
         />
-        <Tab href="/wholesaler/catalog" label="Catalog" icon={Tags} pathname={pathname} />
-        <Tab href="/wholesaler/retailers" label="Retailers" icon={Users} pathname={pathname} />
+        {allowed('orders') ? (
+          <Tab
+            href="/wholesaler/orders"
+            label="Orders"
+            icon={ClipboardList}
+            pathname={pathname}
+            count={pendingOrderCount}
+            tone="amber"
+          />
+        ) : null}
+        {allowed('catalog') ? (
+          <Tab
+            href="/wholesaler/catalog"
+            label="Catalog"
+            icon={Tags}
+            pathname={pathname}
+            tone="teal"
+          />
+        ) : null}
+        {allowed('retailers') ? (
+          <Tab
+            href="/wholesaler/retailers"
+            label="Retailers"
+            icon={Users}
+            pathname={pathname}
+            tone="action"
+          />
+        ) : null}
         <button
           type="button"
-          className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs text-ink2"
+          aria-expanded={moreOpen}
+          className="flex min-w-0 flex-col items-center justify-center gap-1 px-1"
           onClick={() => setMoreOpen((open) => !open)}
         >
-          <Menu size={18} aria-hidden="true" />
-          More
+          <span
+            className={`grid h-8 w-8 place-items-center rounded-lg ${moreOpen ? 'bg-canvas' : ''}`}
+          >
+            <Menu size={20} className="text-navy-light" aria-hidden="true" />
+          </span>
+          <span
+            className={`w-full truncate text-center text-[12px] leading-none ${
+              moreOpen ? 'font-semibold text-ink' : 'font-medium text-ink2'
+            }`}
+          >
+            More
+          </span>
         </button>
       </nav>
       {moreOpen ? (
-        <div className="fixed inset-x-0 bottom-14 z-20 border-t border-line bg-white p-3 md:hidden">
-          <Link
-            href="/wholesaler/billing/new"
-            className="block min-h-11 py-2 text-sm"
-            onClick={() => setMoreOpen(false)}
-          >
-            POS
-          </Link>
-          <Link
-            href="/wholesaler/ledger"
-            className="block min-h-11 py-2 text-sm"
-            onClick={() => setMoreOpen(false)}
-          >
-            Ledger
-          </Link>
-          <Link
-            href="/wholesaler/sales"
-            className="block min-h-11 py-2 text-sm"
-            onClick={() => setMoreOpen(false)}
-          >
-            Sales
-          </Link>
-          <Link
-            href="/wholesaler/inventory"
-            className="block min-h-11 py-2 text-sm"
-            onClick={() => setMoreOpen(false)}
-          >
-            Inventory
-          </Link>
-          <Link
-            href="/wholesaler/customers"
-            className="block min-h-11 py-2 text-sm"
-            onClick={() => setMoreOpen(false)}
-          >
-            Customers
-          </Link>
-          <Link
-            href="/wholesaler/bill-pad"
-            className="block min-h-11 py-2 text-sm"
-            onClick={() => setMoreOpen(false)}
-          >
-            Bill pad
-          </Link>
-          <Link
-            href="/wholesaler/notifications"
-            className="block min-h-11 py-2 text-sm"
-            onClick={() => setMoreOpen(false)}
-          >
-            Notifications
-          </Link>
-          <Link
-            href="/wholesaler/price-control"
-            className="block min-h-11 py-2 text-sm"
-            onClick={() => setMoreOpen(false)}
-          >
-            Price Control
-          </Link>
-          <Link
-            href="/wholesaler/reports"
-            className="block min-h-11 py-2 text-sm"
-            onClick={() => setMoreOpen(false)}
-          >
-            Reports
-          </Link>
-          <Link
-            href="/wholesaler/profile"
-            className="block min-h-11 py-2 text-sm"
-            onClick={() => setMoreOpen(false)}
-          >
-            Profile
-          </Link>
+        <div className="fixed inset-x-0 bottom-16 z-20 border-t border-line bg-white p-3 md:hidden">
+          {WHOLESALER_NAV.filter(
+            (item) =>
+              item.href !== '/wholesaler/dashboard' &&
+              item.href !== '/wholesaler/orders' &&
+              item.href !== '/wholesaler/catalog' &&
+              item.href !== '/wholesaler/retailers' &&
+              allowed(item.feature),
+          ).map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="block min-h-11 py-2 text-sm"
+              onClick={() => setMoreOpen(false)}
+            >
+              {item.label}
+            </Link>
+          ))}
           <SignOutButton variant="menu" />
         </div>
       ) : null}
@@ -169,34 +177,59 @@ export function WholesalerShell({
   );
 }
 
+const TAB_ICON = {
+  navy: 'text-navy',
+  amber: 'text-amber',
+  teal: 'text-teal',
+  action: 'text-action',
+} as const;
+
+const TAB_SOFT = {
+  navy: 'bg-action-soft',
+  amber: 'bg-amber-soft',
+  teal: 'bg-teal-soft',
+  action: 'bg-action-soft',
+} as const;
+
 function Tab({
   href,
   label,
   icon: Icon,
   pathname,
   count = 0,
+  tone,
 }: {
   href: string;
   label: string;
   icon: typeof LayoutDashboard;
   pathname: string;
   count?: number;
+  tone: keyof typeof TAB_ICON;
 }): React.ReactElement {
   const active = isWholesalerNavActive(pathname, href);
   return (
     <Link
       href={href}
-      className={`relative flex min-h-11 flex-col items-center justify-center gap-0.5 text-xs ${
-        active ? 'text-action' : 'text-ink2'
-      }`}
+      aria-current={active ? 'page' : undefined}
+      className="flex min-w-0 flex-col items-center justify-center gap-1 px-1"
     >
-      <Icon size={18} aria-hidden="true" />
-      {label}
-      {count > 0 ? (
-        <span className="absolute right-3 top-1 rounded-full bg-action px-1 text-xs text-white">
-          {count > 99 ? '99+' : count}
-        </span>
-      ) : null}
+      <span
+        className={`relative grid h-8 w-8 place-items-center rounded-lg ${active ? TAB_SOFT[tone] : ''}`}
+      >
+        <Icon size={20} className={TAB_ICON[tone]} aria-hidden="true" />
+        {count > 0 ? (
+          <span className="absolute -right-1.5 -top-1 min-w-[16px] rounded-full bg-amber px-1 text-center text-[11px] font-semibold leading-none text-white">
+            {count > 99 ? '99+' : count}
+          </span>
+        ) : null}
+      </span>
+      <span
+        className={`w-full truncate text-center text-[12px] leading-none ${
+          active ? 'font-semibold text-ink' : 'font-medium text-ink2'
+        }`}
+      >
+        {label}
+      </span>
     </Link>
   );
 }

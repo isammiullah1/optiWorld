@@ -12,6 +12,7 @@ import {
   WholesalerOrderDetailSchema,
   WholesalerOrderRowSchema,
   WholesalerRetailerConnectionSchema,
+  ShopLogoResultSchema,
   WholesalerShellSchema,
   RetailerSearchHitSchema,
   type RetailerSearchHit,
@@ -29,6 +30,7 @@ import {
   type OrderStatus,
   type WholesalerOrderDetail,
   type WholesalerOrderRow,
+  type ShopLogoResult,
   type WholesalerShell,
 } from '@optiworld/shared';
 import { z } from 'zod';
@@ -38,6 +40,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 export const WHOLESALER_ORDERS_CHANGED = 'optiworld:wholesaler-orders-changed';
 
 const ShellResponseSchema = z.object({ success: z.literal(true), data: WholesalerShellSchema });
+const ShopLogoResponseSchema = z.object({ success: z.literal(true), data: ShopLogoResultSchema });
 const DashboardResponseSchema = z.object({
   success: z.literal(true),
   data: WholesalerDashboardSchema,
@@ -195,10 +198,46 @@ export async function loadWholesalerLedger(accessToken: string): Promise<Wholesa
 
 export async function receiveRetailerCredit(
   accessToken: string,
-  input: { retailerOrgId: string; amount: string; notes?: string },
+  input: { retailerOrgId?: string; accountId?: string; amount: string; notes?: string },
 ): Promise<WholesalerLedger> {
   const response = await sendJson(
     '/api/v1/wholesaler/ledger/payments',
+    accessToken,
+    'POST',
+    input,
+    LedgerResponseSchema,
+  );
+  return response.data;
+}
+
+export async function createWholesalerBookAccount(
+  accessToken: string,
+  input: {
+    name: string;
+    phone?: string;
+    city?: string;
+    paymentDays: number;
+    openingBalance: string;
+    notes?: string;
+  },
+): Promise<WholesalerLedger> {
+  const response = await sendJson(
+    '/api/v1/wholesaler/ledger/accounts',
+    accessToken,
+    'POST',
+    input,
+    LedgerResponseSchema,
+  );
+  return response.data;
+}
+
+export async function addWholesalerBookCharge(
+  accessToken: string,
+  accountId: string,
+  input: { amount: string; note?: string },
+): Promise<WholesalerLedger> {
+  const response = await sendJson(
+    `/api/v1/wholesaler/ledger/accounts/${accountId}/charges`,
     accessToken,
     'POST',
     input,
@@ -290,6 +329,7 @@ export async function loadWholesalerOrders(
   if (filters.q) {
     params.set('q', filters.q);
   }
+  params.set('limit', '100');
   const query = params.size > 0 ? `?${params.toString()}` : '';
   const response = await getJson(
     `/api/v1/wholesaler/orders${query}`,
@@ -329,6 +369,34 @@ export async function updateWholesalerOrderStatus(
 export async function loadListingProfile(accessToken: string): Promise<WholesalerListingProfile> {
   const response = await getJson('/api/v1/wholesaler/profile', accessToken, ProfileResponseSchema);
   return response.data;
+}
+
+export async function uploadWholesalerShopLogo(
+  accessToken: string,
+  image: string,
+  useForBillPad: boolean,
+): Promise<ShopLogoResult> {
+  const response = await sendJson(
+    '/api/v1/wholesaler/shop-logo',
+    accessToken,
+    'POST',
+    { image, useForBillPad },
+    ShopLogoResponseSchema,
+  );
+  return response.data;
+}
+
+export async function removeWholesalerShopLogo(accessToken: string): Promise<ShopLogoResult> {
+  const response = await fetch(`${API_BASE}/api/v1/wholesaler/shop-logo`, {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  const payload: unknown = await response.json().catch(() => null);
+  const parsed = ShopLogoResponseSchema.safeParse(payload);
+  if (!response.ok || !parsed.success) {
+    throw new Error(messageFrom(payload));
+  }
+  return parsed.data.data;
 }
 
 export async function saveListingProfile(

@@ -63,10 +63,13 @@ export type CustomerListItem = z.infer<typeof CustomerListItemSchema>;
 export {
   composeShopPhone,
   DEFAULT_PHONE_COUNTRY,
+  isDialedPhoneQuery,
   isShopPhone,
   limitNationalDigits,
+  nationalPhoneDigits,
   PHONE_COUNTRIES,
   phoneCountry,
+  phoneNumberMatches,
   shopPhoneError,
   shopPhoneMessage,
 } from '../phone/shop-phone.js';
@@ -250,6 +253,10 @@ export const LinePrescriptionInputSchema = withPrescriptionRules(
     remember: z.boolean(),
     labOrgId: uuid.optional(),
     labServiceIds: z.array(uuid).max(20).optional(),
+    labServicePrices: z
+      .array(z.object({ serviceId: uuid, price: money }))
+      .max(20)
+      .optional(),
   }),
 );
 

@@ -1,6 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useConnectivityStore } from '../../store/connectivity.store';
 import { colors } from '../../theme/colors';
 
 type AppHeaderProps = {
@@ -10,54 +12,80 @@ type AppHeaderProps = {
 };
 
 export function AppHeader({ title, onBack, right }: AppHeaderProps): React.ReactElement {
+  const online = useConnectivityStore((state) => state.isOnline);
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.bar}>
-      {onBack ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={onBack}
-          style={styles.side}
-        >
-          <Text style={styles.back}>Back</Text>
-        </Pressable>
-      ) : (
-        <View style={styles.side} />
-      )}
-      <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
+    <View style={[styles.bar, { paddingTop: online ? Math.max(insets.top, 8) : 8 }]}>
+      <View style={styles.row}>
+        {onBack ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            onPress={onBack}
+            style={styles.back}
+          >
+            <Text style={styles.chevron}>‹</Text>
+            <Text style={styles.backText}>Back</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.backSpacer} />
+        )}
+        {right ? <View style={styles.right}>{right}</View> : null}
+      </View>
+      <Text accessibilityRole="header" numberOfLines={2} style={styles.title}>
         {title}
       </Text>
-      <View style={styles.side}>{right}</View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   bar: {
-    alignItems: 'center',
-    backgroundColor: colors.white,
+    backgroundColor: colors.blueSoft,
     borderBottomColor: colors.line,
     borderBottomWidth: 1,
-    flexDirection: 'row',
-    minHeight: 52,
-    paddingHorizontal: 8,
+    gap: 6,
+    paddingBottom: 12,
+    paddingHorizontal: 12,
+    paddingTop: 8,
   },
-  side: {
-    alignItems: 'flex-start',
-    justifyContent: 'center',
+  row: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     minHeight: 44,
-    minWidth: 72,
   },
   back: {
-    color: colors.blue,
-    fontSize: 16,
-    fontWeight: '600',
+    alignItems: 'center',
+    backgroundColor: colors.navy,
+    borderRadius: 8,
+    flexDirection: 'row',
+    gap: 2,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  backSpacer: { minWidth: 44 },
+  chevron: {
+    color: colors.white,
+    fontSize: 22,
+    fontWeight: '700',
+    lineHeight: 24,
+    marginTop: -2,
+  },
+  backText: {
+    color: colors.white,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  right: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    minHeight: 44,
   },
   title: {
-    color: colors.ink,
-    flex: 1,
-    fontSize: 18,
-    fontWeight: '600',
-    textAlign: 'center',
+    color: colors.navy,
+    fontSize: 20,
+    fontWeight: '700',
   },
 });

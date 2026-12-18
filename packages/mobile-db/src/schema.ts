@@ -25,8 +25,8 @@ export const posSchema = appSchema({
         { name: 'review_reason', type: 'string', isOptional: true },
         { name: 'lab_job', type: 'string', isOptional: true },
         { name: 'issued_at', type: 'number' },
-        { name: 'created_at', type: 'number', isOptional: true },
-        { name: 'updated_at', type: 'number', isOptional: true },
+        { name: 'created_at', type: 'number' },
+        { name: 'updated_at', type: 'number' },
       ],
     }),
     tableSchema({

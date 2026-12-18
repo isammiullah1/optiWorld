@@ -13,6 +13,7 @@ import { LinePrescriptionInputSchema } from './customers.js';
 import { LabServiceIdsSchema } from './lab-bills.js';
 
 const money = z.string().regex(/^\d{1,10}(\.\d{1,2})?$/);
+const signedMoney = z.string().regex(/^-?\d{1,10}(\.\d{1,2})?$/);
 const uuid = z.string().uuid();
 
 export const EyePowerSchema = z.object({
@@ -88,6 +89,7 @@ export const CreatePosInvoiceSchema = z
           quantity: z.number().int().positive().max(10_000),
           unitPrice: money,
           prescription: LinePrescriptionInputSchema.optional(),
+          prescriptions: z.array(LinePrescriptionInputSchema.nullable()).max(10_000).optional(),
         }),
       )
       .min(1)
@@ -95,6 +97,7 @@ export const CreatePosInvoiceSchema = z
     labPrescription: LabPrescriptionSchema.optional(),
     billLabOrgId: z.string().uuid().optional(),
     assignAllToLab: z.boolean().optional(),
+    sendPrescriptionToLab: z.boolean().optional(),
     deliveryAddress: z.string().trim().max(300).optional(),
     deliveryCharge: money.optional(),
   })
@@ -119,7 +122,7 @@ export const InventorySearchHitSchema = z.object({
   category: z.string(),
   prescriptionRequired: z.boolean().nullable(),
   salePrice: money,
-  stockQty: z.number().int().nonnegative(),
+  stockQty: z.number().int(),
   lowStock: z.boolean(),
 });
 
@@ -177,6 +180,7 @@ export const PosReceiptItemSchema = z.object({
   unitPrice: money,
   lineTotal: money,
   prescriptionSummary: z.string().nullable(),
+  prescriptionSummaries: z.array(z.string()).default([]),
   prescription: ReceiptPrescriptionSchema.nullable(),
 });
 
@@ -204,7 +208,7 @@ export const PosReceiptSchema = z.object({
     }),
   ),
   status: z.enum(INVOICE_STATUSES),
-  subtotal: money,
+  subtotal: signedMoney,
   discount: money,
   deliveryCharge: money,
   deliveryAddress: z.string().nullable(),
@@ -232,7 +236,7 @@ export const PosReceiptSchema = z.object({
     .object({
       inventoryCost: money,
       labCost: money,
-      profit: money,
+      profit: signedMoney,
       inventoryCostMissing: z.boolean(),
       lines: z
         .array(

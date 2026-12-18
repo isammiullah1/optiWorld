@@ -789,6 +789,15 @@ export async function labExpenseByInvoice(
     }
     totals.set(row.retailerInvoiceId, current);
   }
+  const shopRows = await prisma.shopLabExpense.findMany({
+    where: { invoiceId: { in: [...invoiceIds] } },
+    select: { invoiceId: true, amount: true },
+  });
+  for (const row of shopRows) {
+    const current = totals.get(row.invoiceId) ?? { issued: 0, pending: 0 };
+    current.issued += moneyToCents(row.amount.toFixed(2));
+    totals.set(row.invoiceId, current);
+  }
   return totals;
 }
 
