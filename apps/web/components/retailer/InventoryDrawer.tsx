@@ -156,7 +156,7 @@ function InventoryDrawerForm({
         role="dialog"
         aria-modal="true"
         aria-labelledby="inventory-batch-title"
-        className="relative grid max-h-[calc(100dvh-1.5rem)] w-full min-w-0 max-w-md grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-xl border-2 border-navy bg-white"
+        className="relative flex max-h-[calc(100dvh-1.5rem)] w-full min-w-0 max-w-md flex-col overflow-hidden rounded-xl border-2 border-navy bg-white"
         onSubmit={form.handleSubmit(async (values) => {
           const chosen = values.category.trim();
           const known = findInventoryCategory(chosen);
@@ -200,7 +200,7 @@ function InventoryDrawerForm({
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="grid min-h-0 content-start gap-3 overflow-y-auto overscroll-y-contain p-4">
+        <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-y-contain p-4">
           {locked ? (
             <p className="text-sm text-ink2">
               Only the sale price and the low stock threshold can change. The change is recorded in
@@ -298,22 +298,22 @@ function InventoryDrawerForm({
               {error}
             </p>
           ) : null}
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className="min-h-[44px] flex-1 rounded-lg bg-danger px-4 text-sm font-medium text-white"
-              onClick={onClose}
-            >
-              Close
-            </button>
-            <button
-              type="submit"
-              disabled={form.formState.isSubmitting || saving}
-              className="min-h-[44px] flex-1 rounded-lg bg-action px-4 text-sm font-medium text-white disabled:opacity-60"
-            >
-              {batch ? 'Save price' : 'Add batch'}
-            </button>
-          </div>
+        </div>
+        <div className="flex shrink-0 gap-2 border-t border-line bg-white p-4">
+          <button
+            type="button"
+            className="min-h-[44px] flex-1 rounded-lg bg-danger px-4 text-sm font-medium text-white"
+            onClick={onClose}
+          >
+            Close
+          </button>
+          <button
+            type="submit"
+            disabled={form.formState.isSubmitting || saving}
+            className="min-h-[44px] flex-1 rounded-lg bg-action px-4 text-sm font-medium text-white disabled:opacity-60"
+          >
+            {batch ? 'Save price' : 'Add batch'}
+          </button>
         </div>
       </form>
     </div>
