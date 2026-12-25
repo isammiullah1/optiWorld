@@ -162,6 +162,7 @@ describe('retailer alerts and reports', () => {
     assert.equal(sales.body.data.invoiceCount, 1);
     assert.equal(sales.body.data.cashTotal, '100.00');
     assert.equal(sales.body.data.creditTotal, '0.00');
+    assert.match(sales.body.data.toReceive, /^\d+\.\d{2}$/);
     assert.equal(sales.body.data.topProducts[0].productName, 'Report Lens');
     assert.equal(JSON.stringify(sales.body).includes('costPrice'), false);
 

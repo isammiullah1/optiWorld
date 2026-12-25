@@ -6,6 +6,8 @@ import type { LabStaffMember } from '@optiworld/shared';
 import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
+import { Wallet } from 'lucide-react';
+import { PageHeading } from '@/components/PageHeading';
 import { formatRupee, formatShortDate } from '@/components/retailer/dashboard-format';
 import { jobStatusLabel } from '@/components/retailer/LabJobStatus';
 import {
@@ -112,14 +114,11 @@ export function LabIncome(): React.ReactElement {
 
   return (
     <div className="grid gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Income</h1>
-        <p className="text-sm text-ink2">
-          Issued and paid bills are sales. A finished job uses the day it was finished. A job still
-          in progress uses the day the bill was issued or paid. Collected is the money already
-          received.
-        </p>
-      </div>
+      <PageHeading
+        icon={Wallet}
+        title="Income"
+        subtitle="Issued and paid bills are sales. A finished job uses the day it was finished. A job still in progress uses the day the bill was issued or paid. Collected is the money already received."
+      />
       <div className="flex flex-wrap items-end gap-3">
         <DateField
           label="From"

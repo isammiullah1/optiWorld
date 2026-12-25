@@ -1,8 +1,10 @@
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { centsToMoney, moneyToCents, type ShopLabService } from '@optiworld/shared';
 
 import { colors } from '../../theme/colors';
+import { billFieldBorder, glass } from '../../theme/glass';
+import { RevealSection } from '../../utils/reveal-section';
 
 const PRICE = /^\d{1,10}(\.\d{1,2})?$/;
 
@@ -21,6 +23,7 @@ export function ShopLabJobs({
   onToggle: (serviceId: string) => void;
   onPrice: (serviceId: string, price: string) => void;
 }): ReactElement {
+  const [open, setOpen] = useState(true);
   if (services.length === 0) {
     return <Text style={styles.empty}>Lab jobs are still loading.</Text>;
   }
@@ -31,45 +34,73 @@ export function ShopLabJobs({
     const raw = (prices[service.id] ?? '').trim();
     return PRICE.test(raw) ? sum + moneyToCents(raw) : sum;
   }, 0);
+  const chosenNames = services
+    .filter((service) => selected.includes(service.id))
+    .map((service) => service.name);
+  const summary =
+    chosenNames.length === 0
+      ? 'No lab jobs selected'
+      : `${chosenNames.join(', ')} · Lab expense ${rupee(centsToMoney(charge))}`;
+
   return (
-    <View style={styles.box}>
-      <Text style={styles.title}>{title}</Text>
-      {services.map((service) => {
-        const on = selected.includes(service.id);
-        return (
-          <View key={service.id} style={styles.row}>
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              onPress={() => onToggle(service.id)}
-              style={styles.hit}
-            >
-              <View style={[styles.check, on ? styles.checkOn : null]}>
-                {on ? <Text style={styles.tick}>✓</Text> : null}
-              </View>
-              <Text style={styles.name}>{service.name}</Text>
-            </Pressable>
-            <TextInput
-              accessibilityLabel={`${service.name} price`}
-              keyboardType="decimal-pad"
-              onChangeText={(value) => onPrice(service.id, value)}
-              style={styles.price}
-              value={prices[service.id] ?? ''}
-            />
-          </View>
-        );
-      })}
-      {selected.length === 0 ? (
-        <Text style={styles.warn}>Choose at least one service.</Text>
-      ) : charge <= 0 ? (
-        <Text style={styles.warn}>Enter a price above zero for each service.</Text>
-      ) : (
-        <>
-          <Text style={styles.charge}>Lab expense {rupee(centsToMoney(charge))}</Text>
-          <Text style={styles.note}>Recorded as lab expense. Not added to this bill.</Text>
-        </>
+    <>
+      {open ? null : (
+        <Pressable
+          accessibilityLabel="Open lab jobs"
+          accessibilityRole="button"
+          onPress={() => setOpen(true)}
+          style={styles.closedBar}
+        >
+          <Text style={styles.closedSummary}>{summary}</Text>
+          <Text style={styles.openText}>Open</Text>
+        </Pressable>
       )}
-    </View>
+      <RevealSection open={open}>
+        <View style={styles.box}>
+          <Text style={styles.title}>{title}</Text>
+          {services.map((service) => {
+            const on = selected.includes(service.id);
+            return (
+              <View key={service.id} style={styles.row}>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  onPress={() => onToggle(service.id)}
+                  style={styles.hit}
+                >
+                  <View style={[styles.check, on ? styles.checkOn : null]}>
+                    {on ? <Text style={styles.tick}>✓</Text> : null}
+                  </View>
+                  <Text style={styles.name}>{service.name}</Text>
+                </Pressable>
+                <TextInput
+                  accessibilityLabel={`${service.name} price`}
+                  keyboardType="decimal-pad"
+                  onChangeText={(value) => onPrice(service.id, value)}
+                  placeholder="0.00"
+                  placeholderTextColor={colors.ink3}
+                  style={styles.price}
+                  value={prices[service.id] ?? ''}
+                />
+              </View>
+            );
+          })}
+          {selected.length === 0 ? (
+            <Text style={styles.warn}>Choose at least one service.</Text>
+          ) : charge <= 0 ? (
+            <Text style={styles.warn}>Enter a price above zero for each service.</Text>
+          ) : (
+            <>
+              <Text style={styles.charge}>Lab expense {rupee(centsToMoney(charge))}</Text>
+              <Text style={styles.note}>Recorded as lab expense. Not added to this bill.</Text>
+            </>
+          )}
+          <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={styles.done}>
+            <Text style={styles.doneText}>Done</Text>
+          </Pressable>
+        </View>
+      </RevealSection>
+    </>
   );
 }
 
@@ -96,25 +127,37 @@ function rupee(value: string): string {
 
 const styles = StyleSheet.create({
   box: {
-    borderColor: colors.line,
-    borderRadius: 8,
+    backgroundColor: glass.cardStrong,
+    borderColor: glass.edge,
+    borderRadius: 16,
     borderWidth: 1,
-    gap: 6,
+    gap: 4,
     marginTop: 8,
-    padding: 10,
+    maxWidth: '100%',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   title: {
     color: colors.ink3,
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '600',
     letterSpacing: 0.4,
+    marginBottom: 4,
     textTransform: 'uppercase',
   },
-  row: { alignItems: 'center', flexDirection: 'row', gap: 8, minHeight: 44 },
-  hit: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 8, minHeight: 44 },
+  row: {
+    alignItems: 'center',
+    borderTopColor: glass.edgeSoft,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    gap: 8,
+    minHeight: 48,
+    paddingVertical: 4,
+  },
+  hit: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 10, minHeight: 44, minWidth: 0 },
   check: {
     alignItems: 'center',
-    borderColor: colors.line,
+    borderColor: glass.edge,
     borderRadius: 4,
     borderWidth: 1,
     height: 22,
@@ -123,19 +166,46 @@ const styles = StyleSheet.create({
   },
   checkOn: { backgroundColor: colors.blue, borderColor: colors.blue },
   tick: { color: colors.white, fontSize: 14, fontWeight: '700' },
-  name: { color: colors.ink, flex: 1, fontSize: 14 },
+  name: { color: colors.ink, flex: 1, flexShrink: 1, fontSize: 14 },
   price: {
-    borderColor: colors.line,
-    borderRadius: 8,
-    borderWidth: 1,
+    backgroundColor: glass.cardStrong,
+    ...billFieldBorder,
+    borderRadius: 12,
     color: colors.ink,
     fontSize: 14,
     height: 44,
+    paddingHorizontal: 8,
     textAlign: 'right',
-    width: 96,
+    width: 88,
   },
   warn: { color: colors.red, fontSize: 12 },
   charge: { color: colors.navy, fontSize: 12, fontWeight: '600' },
   note: { color: colors.ink3, fontSize: 12 },
   empty: { color: colors.amber, fontSize: 12, marginTop: 6 },
+  done: {
+    alignItems: 'center',
+    backgroundColor: colors.blue,
+    borderRadius: 16,
+    justifyContent: 'center',
+    marginTop: 6,
+    minHeight: 44,
+    width: '100%',
+  },
+  doneText: { color: colors.white, fontSize: 15, fontWeight: '600' },
+  closedBar: {
+    alignItems: 'center',
+    backgroundColor: glass.chip,
+    borderColor: glass.edge,
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+    minHeight: 44,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    width: '100%',
+  },
+  closedSummary: { color: colors.ink, flex: 1, flexShrink: 1, fontSize: 13 },
+  openText: { color: colors.blue, flexShrink: 0, fontSize: 13, fontWeight: '600' },
 });

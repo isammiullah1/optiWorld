@@ -1,31 +1,58 @@
 'use client';
 
 import {
+  SHOP_LAB_ORDER_NEXT_STATUS,
+  SHOP_LAB_ORDER_PREV_STATUS,
   ShopLabOrderDetailSchema,
   ShopLabOrderListSchema,
   type ShopLabOrderDetail,
   type ShopLabOrderList,
   type ShopLabOrderStatus,
 } from '@optiworld/shared';
-import { ArrowRight, Inbox, Layers, Search, Send, Truck, type LucideIcon } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  ClipboardPlus,
+  Inbox,
+  Layers,
+  Search,
+  Send,
+  Clock,
+  Truck,
+  type LucideIcon,
+} from 'lucide-react';
 import { z } from 'zod';
-import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { useEffect, useMemo, useState } from 'react';
 
-import { isShopOwnerRole, shopApiPath, shopPagePath } from '@/lib/shop-scope';
+import { shopApiPath } from '@/lib/shop-scope';
+import { PageHeading } from '@/components/PageHeading';
+import { useCloseOnEscape } from '../laboratory/use-close-on-escape';
 import { labServiceLook } from '../laboratory/service-look';
 import { formatRupee, formatShortDate } from './dashboard-format';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 const STATUS_LABEL: Record<ShopLabOrderStatus, string> = {
+  NEW: 'New Order',
   IN_LAB: 'In Lab',
   RECEIVED: 'Received',
+  COMPLETED: 'Completed',
   DELIVERED: 'Delivered',
 };
 
-const STAGES = ['IN_LAB', 'RECEIVED', 'DELIVERED'] as const;
+const STAGES = ['NEW', 'IN_LAB', 'RECEIVED', 'DONE'] as const;
+type StageId = (typeof STAGES)[number];
+
+const STAGE_LABEL: Record<StageId, string> = {
+  NEW: 'New Order',
+  IN_LAB: 'In Lab',
+  RECEIVED: 'Received',
+  DONE: 'Delivered/Completed',
+};
+
+const FILTERS = ['NEW', 'IN_LAB', 'RECEIVED', 'COMPLETED', 'DELIVERED'] as const;
 
 const LOOK: Record<
   ShopLabOrderStatus,
@@ -34,30 +61,45 @@ const LOOK: Record<
     active: string;
     column: string;
     icon: LucideIcon;
-    next: 'RECEIVED' | 'DELIVERED' | null;
   }
 > = {
-  IN_LAB: {
+  NEW: {
     idle: 'border border-amber bg-amber-soft text-amber',
     active: 'border border-amber bg-amber text-white',
     column: 'border-amber bg-amber-soft text-amber',
+    icon: ClipboardPlus,
+  },
+  IN_LAB: {
+    idle: 'border border-action bg-action-soft text-action',
+    active: 'border border-action bg-action text-white',
+    column: 'border-action bg-action-soft text-action',
     icon: Send,
-    next: 'RECEIVED',
   },
   RECEIVED: {
     idle: 'border border-action bg-action-soft text-action',
     active: 'border border-action bg-action text-white',
     column: 'border-action bg-action-soft text-action',
     icon: Inbox,
-    next: 'DELIVERED',
+  },
+  COMPLETED: {
+    idle: 'border border-teal bg-teal-soft text-teal',
+    active: 'border border-teal bg-teal text-white',
+    column: 'border-teal bg-teal-soft text-teal',
+    icon: CheckCircle2,
   },
   DELIVERED: {
     idle: 'border border-teal bg-teal-soft text-teal',
     active: 'border border-teal bg-teal text-white',
     column: 'border-teal bg-teal-soft text-teal',
     icon: Truck,
-    next: null,
   },
+};
+
+const STAGE_LOOK: Record<StageId, (typeof LOOK)[ShopLabOrderStatus]> = {
+  NEW: LOOK.NEW,
+  IN_LAB: LOOK.IN_LAB,
+  RECEIVED: LOOK.RECEIVED,
+  DONE: LOOK.DELIVERED,
 };
 
 const ALL_LOOK = {
@@ -72,8 +114,9 @@ const SORTS = [
 ] as const;
 
 type SortId = (typeof SORTS)[number]['id'];
-type StatusFilter = ShopLabOrderStatus | 'ALL';
+type StatusFilter = (typeof FILTERS)[number] | 'ALL';
 type OrderRow = ShopLabOrderList['orders'][number];
+type NotePrompt = { orderId: string; invoiceNumber: number; note: string };
 
 const inputClass =
   'h-9 w-full rounded-lg border border-line bg-white px-2 text-sm text-ink outline-none focus:border-action';
@@ -81,7 +124,7 @@ const inputClass =
 export function ShopLabOrders(): React.ReactElement {
   const { data: session } = useSession();
   const token = session?.accessToken;
-  const canEdit = isShopOwnerRole(session?.user.role);
+  const canMove = Boolean(token);
   const [list, setList] = useState<ShopLabOrderList | null>(null);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<StatusFilter>('ALL');
@@ -95,12 +138,16 @@ export function ShopLabOrders(): React.ReactElement {
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ShopLabOrderDetail | null>(null);
   const [deliverId, setDeliverId] = useState<string | null>(null);
+  const [undoOrder, setUndoOrder] = useState<OrderRow | null>(null);
   const [amount, setAmount] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [notePrompt, setNotePrompt] = useState<NotePrompt | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) {
+      setLoading(false);
       return;
     }
     setLoading(true);
@@ -147,7 +194,7 @@ export function ShopLabOrders(): React.ReactElement {
   }
 
   async function move(order: OrderRow): Promise<void> {
-    const next = LOOK[order.status].next;
+    const next = SHOP_LAB_ORDER_NEXT_STATUS[order.status];
     if (!token || !next || next === 'DELIVERED') {
       return;
     }
@@ -159,6 +206,25 @@ export function ShopLabOrders(): React.ReactElement {
       await reload(order.id);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The order could not be moved.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function moveBack(order: OrderRow): Promise<void> {
+    const previous = SHOP_LAB_ORDER_PREV_STATUS[order.status];
+    if (!token || !previous) {
+      return;
+    }
+    setBusyId(order.id);
+    setError(null);
+    try {
+      await postStatus(token, order.id, { status: previous });
+      setUndoOrder(null);
+      setOpenId(order.id);
+      await reload(order.id);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The order could not be moved back.');
     } finally {
       setBusyId(null);
     }
@@ -186,15 +252,35 @@ export function ShopLabOrders(): React.ReactElement {
     }
   }
 
+  async function saveNote(): Promise<void> {
+    if (!token || !notePrompt) {
+      return;
+    }
+    setNoteBusy(true);
+    setError(null);
+    try {
+      await patchNotes(token, notePrompt.orderId, notePrompt.note);
+      setNotePrompt(null);
+      await reload(notePrompt.orderId);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The note could not be saved.');
+    } finally {
+      setNoteBusy(false);
+    }
+  }
+
   return (
     <div className="grid gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Orders in Lab</h1>
-        <p className="text-sm text-ink2">
-          Bills this shop sent on. Move each order one step at a time. Credit to receive{' '}
-          {list ? formatRupee(list.summary.creditDue) : '—'}.
-        </p>
-      </div>
+      <PageHeading
+        icon={Clock}
+        title="Orders in Lab"
+        subtitle={
+          <>
+            Bills this shop sent on. Move each order one step at a time. Credit to receive{' '}
+            {list ? formatRupee(list.summary.creditDue) : '—'}.
+          </>
+        }
+      />
       <div className="flex flex-wrap gap-2" role="group" aria-label="Order status">
         <FilterChip
           active={status === 'ALL'}
@@ -203,7 +289,7 @@ export function ShopLabOrders(): React.ReactElement {
           tone={status === 'ALL' ? ALL_LOOK.active : ALL_LOOK.idle}
           onClick={() => setStatus('ALL')}
         />
-        {STAGES.map((value) => (
+        {FILTERS.map((value) => (
           <FilterChip
             key={value}
             active={status === value}
@@ -290,7 +376,7 @@ export function ShopLabOrders(): React.ReactElement {
         </p>
       ) : null}
       {loading ? (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
           {STAGES.map((stage) => (
             <div
               key={stage}
@@ -299,24 +385,19 @@ export function ShopLabOrders(): React.ReactElement {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
           {STAGES.map((stage) => {
-            const orders = visible.filter((order) => order.status === stage);
-            const Icon = LOOK[stage].icon;
-            const countNote =
-              stage === 'DELIVERED' && list
-                ? `${list.summary.deliveredToday} today`
-                : stage === 'IN_LAB'
-                  ? 'Sent, waiting'
-                  : 'Back at the shop';
+            const orders = visible.filter((order) => orderInStage(order.status, stage));
+            const Icon = STAGE_LOOK[stage].icon;
+            const countNote = stageNote(stage, list);
             return (
               <section
                 key={stage}
-                className={`min-w-0 overflow-hidden rounded-xl border-2 ${LOOK[stage].column}`}
+                className={`min-w-0 overflow-hidden rounded-xl border-2 ${STAGE_LOOK[stage].column}`}
               >
                 <header className="flex items-center gap-2 px-3 py-2">
                   <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                  <h2 className="text-sm font-medium">{STATUS_LABEL[stage]}</h2>
+                  <h2 className="text-sm font-medium">{STAGE_LABEL[stage]}</h2>
                   <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-ink">
                     {orders.length}
                   </span>
@@ -335,7 +416,7 @@ export function ShopLabOrders(): React.ReactElement {
                         delivering={deliverId === order.id}
                         amount={amount}
                         busy={busyId === order.id}
-                        canEdit={canEdit}
+                        canMove={canMove}
                         onToggle={() => {
                           setDeliverId(null);
                           setOpenId((current) => (current === order.id ? null : order.id));
@@ -346,9 +427,17 @@ export function ShopLabOrders(): React.ReactElement {
                           setAmount(order.outstanding === '0.00' ? '' : order.outstanding);
                           setDeliverId(order.id);
                         }}
+                        onAskMoveBack={() => setUndoOrder(order)}
                         onMove={() => void move(order)}
                         onDeliver={() => void deliver(order)}
                         onCancelDeliver={() => setDeliverId(null)}
+                        onNote={() =>
+                          setNotePrompt({
+                            orderId: order.id,
+                            invoiceNumber: order.invoiceNumber,
+                            note: order.notes ?? '',
+                          })
+                        }
                       />
                     ))
                   )}
@@ -358,6 +447,29 @@ export function ShopLabOrders(): React.ReactElement {
           })}
         </div>
       )}
+      {undoOrder ? (
+        <MoveBackDialog
+          order={undoOrder}
+          busy={busyId === undoOrder.id}
+          onCancel={() => setUndoOrder(null)}
+          onConfirm={() => void moveBack(undoOrder)}
+        />
+      ) : null}
+      {notePrompt ? (
+        <NoteDialog
+          prompt={notePrompt}
+          busy={noteBusy}
+          onChange={(note) => setNotePrompt({ ...notePrompt, note })}
+          onClose={() => {
+            if (!noteBusy) {
+              setNotePrompt(null);
+            }
+          }}
+          onConfirm={() => {
+            void saveNote();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -382,13 +494,15 @@ function OrderCard({
   delivering,
   amount,
   busy,
-  canEdit,
+  canMove,
   onToggle,
   onAmount,
   onAskDeliver,
+  onAskMoveBack,
   onMove,
   onDeliver,
   onCancelDeliver,
+  onNote,
 }: {
   order: OrderRow;
   open: boolean;
@@ -396,16 +510,29 @@ function OrderCard({
   delivering: boolean;
   amount: string;
   busy: boolean;
-  canEdit: boolean;
+  canMove: boolean;
   onToggle: () => void;
   onAmount: (value: string) => void;
   onAskDeliver: () => void;
+  onAskMoveBack: () => void;
   onMove: () => void;
   onDeliver: () => void;
   onCancelDeliver: () => void;
+  onNote: () => void;
 }): React.ReactElement {
-  const next = LOOK[order.status].next;
-  const moveLabel = next === 'RECEIVED' ? 'Move to Received' : 'Move to Delivered';
+  const next = SHOP_LAB_ORDER_NEXT_STATUS[order.status];
+  const previous = SHOP_LAB_ORDER_PREV_STATUS[order.status];
+  const moveLabel =
+    next === 'IN_LAB'
+      ? 'Send to lab'
+      : next === 'RECEIVED'
+        ? 'Move to Received'
+        : next === 'COMPLETED'
+          ? 'Mark completed'
+          : 'Move to Delivered';
+  const backLabel = previous ? `Move back to ${statusBoardLabel(previous)}` : 'Move back';
+  const showForward = canMove && next && !(next === 'DELIVERED' && delivering);
+  const showBack = canMove && previous;
   return (
     <article className="overflow-hidden rounded-xl border border-line bg-white">
       <div className="flex items-stretch">
@@ -423,6 +550,9 @@ function OrderCard({
               #{order.invoiceNumber}
             </span>
             <span className="block truncate text-sm text-ink">{order.customerName}</span>
+            {order.notes ? (
+              <span className="block truncate text-xs text-ink2">Note: {order.notes}</span>
+            ) : null}
             {order.services.length > 0 ? (
               <span className="mt-0.5 flex flex-wrap gap-0.5">
                 {order.services.map((service) => (
@@ -432,27 +562,43 @@ function OrderCard({
             ) : null}
           </span>
         </button>
-        {next && !(next === 'DELIVERED' && delivering) ? (
-          <div className="flex shrink-0 items-center pr-2">
-            <button
-              type="button"
-              disabled={busy}
-              aria-label={busy ? 'Saving' : moveLabel}
-              title={moveLabel}
-              onClick={next === 'RECEIVED' ? onMove : onAskDeliver}
-              className={`inline-flex h-11 w-11 items-center justify-center rounded-lg text-white disabled:opacity-60 ${
-                next === 'RECEIVED' ? 'bg-action' : 'bg-teal'
-              }`}
-            >
-              <ArrowRight size={16} aria-hidden="true" />
-            </button>
+        {showBack || showForward ? (
+          <div className="flex shrink-0 items-center gap-1 pr-2">
+            {showBack ? (
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={backLabel}
+                title={backLabel}
+                onClick={onAskMoveBack}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-amber bg-amber-soft text-amber disabled:opacity-60"
+              >
+                <ArrowLeft size={16} aria-hidden="true" />
+              </button>
+            ) : null}
+            {showForward ? (
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={busy ? 'Saving' : moveLabel}
+                title={moveLabel}
+                onClick={next === 'DELIVERED' ? onAskDeliver : onMove}
+                className={`inline-flex h-11 w-11 items-center justify-center rounded-lg text-white disabled:opacity-60 ${
+                  next === 'DELIVERED' || next === 'COMPLETED' ? 'bg-teal' : 'bg-action'
+                }`}
+              >
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>
       {open ? (
         <div className="grid gap-3 border-t border-line px-3 py-3">
           <div>
-            <p className="truncate text-xs text-ink3">Sent {formatShortDate(order.sentAt)}</p>
+            <p className="truncate text-xs text-ink3">
+              {order.status === 'NEW' ? 'Created' : 'Sent'} {formatShortDate(order.sentAt)}
+            </p>
             {order.outstanding !== '0.00' ? (
               <p className="truncate text-xs font-medium text-ink2">
                 Due {formatRupee(order.outstanding)}
@@ -468,7 +614,7 @@ function OrderCard({
           {delivering ? (
             <div className="grid gap-2 rounded-lg border border-amber-soft bg-amber-soft p-3">
               <p className="text-sm text-ink">
-                #{order.invoiceNumber} is received. Adjust the credit, then mark it delivered.
+                #{order.invoiceNumber} is completed. Adjust the credit, then mark it delivered.
               </p>
               {order.outstanding === '0.00' ? (
                 <p className="text-sm text-ink2">This bill has no credit due.</p>
@@ -507,6 +653,12 @@ function OrderCard({
           ) : null}
           {detail && detail.id === order.id ? (
             <>
+              {detail.notes ? (
+                <div className="rounded-lg border-2 border-amber bg-amber-soft px-2 py-2">
+                  <p className="text-xs font-medium uppercase tracking-wide text-amber">Note</p>
+                  <p className="whitespace-pre-wrap text-sm text-ink">{detail.notes}</p>
+                </div>
+              ) : null}
               {order.services.length > 0 ? (
                 <div className="grid gap-1">
                   <p className="text-xs font-medium uppercase tracking-wide text-ink3">Services</p>
@@ -568,14 +720,13 @@ function OrderCard({
           ) : (
             <div className="h-16 animate-pulse rounded-lg bg-canvas" />
           )}
-          {canEdit ? (
-            <Link
-              href={shopPagePath(`/retailer/billing/${order.invoiceId}`)}
-              className="inline-flex min-h-11 w-fit items-center rounded-lg px-2 text-xs font-medium text-action"
-            >
-              Edit bill
-            </Link>
-          ) : null}
+          <button
+            type="button"
+            className="inline-flex min-h-11 w-fit items-center rounded-lg border border-line bg-white px-3 text-xs font-semibold text-ink2"
+            onClick={onNote}
+          >
+            {order.notes ? 'Edit note' : 'Add note'}
+          </button>
         </div>
       ) : null}
     </article>
@@ -583,14 +734,14 @@ function OrderCard({
 }
 
 function OrderProgress({ status }: { status: ShopLabOrderStatus }): React.ReactElement {
-  const current = STAGES.indexOf(status);
+  const current = progressIndex(status);
   return (
-    <ol className="grid grid-cols-3 gap-1">
+    <ol className="grid grid-cols-4 gap-1">
       {STAGES.map((stage, index) => (
         <li key={stage} className="grid gap-1">
           <span className={`h-1.5 rounded-full ${index <= current ? 'bg-action' : 'bg-line'}`} />
           <span className={`text-xs ${index === current ? 'font-medium text-ink' : 'text-ink3'}`}>
-            {STATUS_LABEL[stage]}
+            {STAGE_LABEL[stage]}
           </span>
         </li>
       ))}
@@ -632,7 +783,7 @@ function filterOrders(
 ): OrderRow[] {
   const needle = query.trim().toLowerCase();
   const next = orders.filter((order) => {
-    if (status !== 'ALL' && order.status !== status) {
+    if (status !== 'ALL' && !orderMatchesFilter(order.status, status)) {
       return false;
     }
     if (needle.length > 0) {
@@ -679,10 +830,32 @@ async function loadDetail(token: string, orderId: string): Promise<ShopLabOrderD
   return read(token, `/api/v1/retailer/lab-orders/${orderId}`, ShopLabOrderDetailSchema);
 }
 
+async function patchNotes(token: string, orderId: string, notes: string): Promise<string | null> {
+  const response = await fetch(
+    `${API_BASE}${shopApiPath(`/api/v1/retailer/lab-orders/${orderId}/notes`)}`,
+    {
+      method: 'PATCH',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ notes }),
+    },
+  );
+  const payload: unknown = await response.json().catch(() => null);
+  const parsed = z
+    .object({
+      success: z.literal(true),
+      data: z.object({ notes: z.string().nullable() }),
+    })
+    .safeParse(payload);
+  if (!response.ok || !parsed.success) {
+    throw new Error(readMessage(payload));
+  }
+  return parsed.data.data.notes;
+}
+
 async function postStatus(
   token: string,
   orderId: string,
-  body: { status: 'RECEIVED' | 'DELIVERED'; amountReceived?: string },
+  body: { status: ShopLabOrderStatus; amountReceived?: string },
 ): Promise<ShopLabOrderDetail> {
   const response = await fetch(
     `${API_BASE}${shopApiPath(`/api/v1/retailer/lab-orders/${orderId}/status`)}`,
@@ -716,6 +889,188 @@ async function read<Schema extends z.ZodTypeAny>(
     throw new Error(readMessage(payload));
   }
   return parsed.data.data;
+}
+
+function stageNote(stage: StageId, list: ShopLabOrderList | null): string {
+  if (stage === 'NEW') {
+    return 'Waiting to send';
+  }
+  if (stage === 'IN_LAB') {
+    return 'Sent, waiting';
+  }
+  if (stage === 'RECEIVED') {
+    return 'Back at the shop';
+  }
+  return list ? `${list.summary.deliveredToday} today` : 'Handed to customer';
+}
+
+function statusBoardLabel(status: ShopLabOrderStatus): string {
+  if (status === 'COMPLETED' || status === 'DELIVERED') {
+    return 'Delivered/Completed';
+  }
+  return STATUS_LABEL[status];
+}
+
+function MoveBackDialog({
+  order,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  order: OrderRow;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}): React.ReactElement {
+  const previous = SHOP_LAB_ORDER_PREV_STATUS[order.status];
+  const fromLabel = statusBoardLabel(order.status);
+  const toLabel = previous ? statusBoardLabel(previous) : 'the previous step';
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-3 sm:items-center"
+      role="presentation"
+      onClick={onCancel}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="move-back-title"
+        aria-describedby="move-back-copy"
+        className="grid w-full max-w-md gap-3 rounded-xl border-2 border-amber bg-white p-4"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h2 id="move-back-title" className="text-lg font-semibold text-ink">
+          Move this order back?
+        </h2>
+        <p id="move-back-copy" className="text-sm text-ink2">
+          #{order.invoiceNumber} is marked {fromLabel}. Move it back to {toLabel}?
+        </p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onCancel}
+            className="min-h-11 flex-1 rounded-lg border border-line bg-white px-4 text-sm text-ink2"
+          >
+            Keep {fromLabel}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onConfirm}
+            className="min-h-11 flex-1 rounded-lg bg-amber px-4 text-sm font-medium text-white disabled:opacity-60"
+          >
+            {busy ? 'Saving…' : 'Move back'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function orderInStage(status: ShopLabOrderStatus, stage: StageId): boolean {
+  if (stage === 'DONE') {
+    return status === 'COMPLETED' || status === 'DELIVERED';
+  }
+  return status === stage;
+}
+
+function orderMatchesFilter(status: ShopLabOrderStatus, filter: StatusFilter): boolean {
+  if (filter === 'ALL') {
+    return true;
+  }
+  if (filter === 'COMPLETED') {
+    return status === 'COMPLETED' || status === 'DELIVERED';
+  }
+  return status === filter;
+}
+
+function progressIndex(status: ShopLabOrderStatus): number {
+  if (status === 'NEW') {
+    return 0;
+  }
+  if (status === 'IN_LAB') {
+    return 1;
+  }
+  if (status === 'RECEIVED') {
+    return 2;
+  }
+  return 3;
+}
+
+function NoteDialog({
+  prompt,
+  busy,
+  onChange,
+  onClose,
+  onConfirm,
+}: {
+  prompt: NotePrompt;
+  busy: boolean;
+  onChange: (note: string) => void;
+  onClose: () => void;
+  onConfirm: () => void;
+}): React.ReactElement {
+  useCloseOnEscape(onClose, !busy);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 px-4 py-6 sm:items-center"
+      role="presentation"
+    >
+      <button
+        type="button"
+        className="absolute inset-0"
+        aria-label="Close note"
+        onClick={onClose}
+      />
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="shop-lab-note-title"
+        className="relative grid w-full max-w-md gap-3 overflow-hidden rounded-xl border-2 border-navy bg-white"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onConfirm();
+        }}
+      >
+        <div className="bg-navy px-4 py-3 text-white">
+          <h2 id="shop-lab-note-title" className="text-lg font-semibold">
+            Stage note
+          </h2>
+          <p className="mt-1 text-sm text-white/80">
+            This note stays with #{prompt.invoiceNumber}.
+          </p>
+        </div>
+        <label className="grid gap-1 px-4 text-xs text-ink2">
+          Note for this step
+          <textarea
+            value={prompt.note}
+            onChange={(event) => onChange(event.target.value)}
+            rows={3}
+            maxLength={500}
+            className="rounded-lg border-2 border-navy bg-white px-3 py-2 text-sm text-ink outline-none focus:border-action"
+          />
+        </label>
+        <div className="grid gap-2 px-4 pb-4 sm:grid-cols-2">
+          <button
+            type="button"
+            disabled={busy}
+            className="min-h-12 rounded-xl border-2 border-navy bg-white px-4 text-sm font-semibold text-navy"
+            onClick={onClose}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="min-h-12 rounded-xl bg-action px-4 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {busy ? 'Saving…' : 'Save note'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
 }
 
 function readMessage(payload: unknown): string {

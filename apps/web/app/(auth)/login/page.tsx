@@ -79,8 +79,8 @@ export default function LoginPage(): React.ReactElement {
   const passwordError = form.formState.errors.password?.message;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-8">
-      <section className="w-full max-w-md rounded-xl border border-line bg-white p-6">
+    <main className="ow-pastel-wash flex min-h-screen items-center justify-center px-4 py-8">
+      <section className="ow-glass-card-strong w-full max-w-md p-6">
         <header>
           <div className="flex items-center gap-3">
             <LogoMark />

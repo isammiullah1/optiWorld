@@ -1,10 +1,11 @@
 'use client';
 
 import { centsToMoney, JOB_STATUS_LABEL, moneyToCents, type LabBill } from '@optiworld/shared';
-import { Check } from 'lucide-react';
+import { Check, Receipt } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { Fragment, useEffect, useState } from 'react';
 
+import { PageHeading } from '@/components/PageHeading';
 import { formatRupee, formatShortDate } from './dashboard-format';
 import { downloadRetailerLabBills, loadRetailerLabBills } from './lab-api';
 
@@ -69,13 +70,11 @@ export function LabBills({ labOrgId }: { labOrgId?: string }): React.ReactElemen
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Lab bills</h1>
-          <p className="text-sm text-ink2">
-            Charges from laboratories. An issued bill is an expense. Paid means the laboratory
-            marked it clear.
-          </p>
-        </div>
+        <PageHeading
+          icon={Receipt}
+          title="Lab bills"
+          subtitle="Charges from laboratories. An issued bill is an expense. Paid means the laboratory marked it clear."
+        />
         {owner ? (
           <div className="flex gap-2">
             <button

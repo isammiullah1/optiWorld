@@ -5,6 +5,8 @@ import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
 import { isShopOwnerRole } from '@/lib/shop-scope';
+import { Scissors } from 'lucide-react';
+import { PageHeading } from '@/components/PageHeading';
 import { labServiceLook } from '../laboratory/service-look';
 import { loadShopExpenseServices, saveShopExpenseService } from './pos-api';
 
@@ -37,13 +39,11 @@ export function ShopLabServices(): React.ReactElement {
 
   return (
     <section className="grid gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Lab services</h1>
-        <p className="text-sm text-ink2">
-          Jobs such as cutting, edging, and fitting. The price is filled in on the bill and can
-          still be changed there. It is kept as lab expense and is not added to the customer total.
-        </p>
-      </div>
+      <PageHeading
+        icon={Scissors}
+        title="Lab services"
+        subtitle="Jobs such as cutting, edging, and fitting. The price is filled in on the bill and can still be changed there. It is kept as lab expense and is not added to the customer total."
+      />
       {error ? (
         <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
           {error}

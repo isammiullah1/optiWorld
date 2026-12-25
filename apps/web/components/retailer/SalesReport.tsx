@@ -1,11 +1,20 @@
 'use client';
 
 import { centsToMoney, moneyToCents, type SalesReport as SalesReportData } from '@optiworld/shared';
-import { Banknote, Calculator, CreditCard, Receipt, type LucideIcon } from 'lucide-react';
+import {
+  Banknote,
+  BarChart3,
+  Calculator,
+  CreditCard,
+  Receipt,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
 import { isShopOwnerRole } from '@/lib/shop-scope';
+import { PageHeading } from '@/components/PageHeading';
 import { formatRupee, formatShortDate } from './dashboard-format';
 import { ReportRange } from './ReportRange';
 import { SalesCharts } from './SalesCharts';
@@ -45,17 +54,29 @@ export function SalesReport({
   }, [from, to, token]);
 
   return (
-    <div className="grid gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">
-          {view === 'reports' ? 'Reports' : 'Sales'}
-        </h1>
-        <p className="text-sm text-ink2">
-          {view === 'reports'
+    <div className="grid min-w-0 max-w-full gap-4">
+      <PageHeading
+        icon={view === 'reports' ? BarChart3 : Banknote}
+        title={view === 'reports' ? 'Reports' : 'Sales'}
+        subtitle={
+          view === 'reports'
             ? 'Daily summary, products, categories, and payment mix for this shop.'
-            : 'Invoices for this shop.'}
-        </p>
-      </div>
+            : 'Invoices for this shop.'
+        }
+      />
+      {view === 'sales' && report ? (
+        <SalesSummaryStrip
+          report={report}
+          onOpenSale={() => setSaleOpen(true)}
+          onOpenRevenue={() => setRevenueOpen(true)}
+        />
+      ) : null}
+      {view === 'sales' && report && saleOpen ? (
+        <ProfitDetail report={report} onClose={() => setSaleOpen(false)} />
+      ) : null}
+      {view === 'sales' && report && revenueOpen ? (
+        <RevenueDetail report={report} onClose={() => setRevenueOpen(false)} />
+      ) : null}
       {view === 'sales' && report ? (
         <SalesInvoiceList
           invoices={report.invoices}
@@ -116,68 +137,11 @@ export function SalesReport({
       ) : null}
       {view === 'reports' && report ? (
         <>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <SummaryCard
-              label="Total sale"
-              value={formatRupee(report.revenue)}
-              icon={Banknote}
-              card={TEAL_CARD}
-              mark="bg-teal-soft text-teal"
-              onClick={() => setSaleOpen(true)}
-              detail={
-                report.profit !== null ? (
-                  <>
-                    <span
-                      className={`block text-sm font-semibold leading-tight ${
-                        moneyToCents(report.profit) < 0 ? 'text-danger' : 'text-teal'
-                      }`}
-                    >
-                      Profit {formatRupee(report.profit)}
-                    </span>
-                    {report.labExpense !== null ? (
-                      <span className="block text-xs font-medium leading-tight text-amber">
-                        Lab expense {formatRupee(report.labExpense)}
-                      </span>
-                    ) : null}
-                  </>
-                ) : null
-              }
-            />
-            <SummaryCard
-              label="Invoices"
-              value={String(report.invoiceCount)}
-              icon={Receipt}
-              card={BLUE_CARD}
-              mark="bg-action-soft text-action"
-            />
-            <SummaryCard
-              label="Average bill"
-              value={formatRupee(report.averageValue)}
-              icon={Calculator}
-              card={NAVY_CARD}
-              mark="bg-white text-navy"
-            />
-            <button
-              type="button"
-              onClick={() => setRevenueOpen(true)}
-              className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left ${AMBER_CARD} hover:ring-2 hover:ring-amber-soft`}
-            >
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-soft text-amber">
-                <CreditCard size={15} aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-xs font-medium uppercase tracking-wide text-ink3">
-                  Cash vs credit
-                </span>
-                <span className="block text-sm font-semibold leading-tight text-teal">
-                  Cash {formatRupee(report.cashTotal)}
-                </span>
-                <span className="block text-sm font-semibold leading-tight text-amber">
-                  Credit {formatRupee(report.creditTotal)}
-                </span>
-              </span>
-            </button>
-          </div>
+          <SalesSummaryStrip
+            report={report}
+            onOpenSale={() => setSaleOpen(true)}
+            onOpenRevenue={() => setRevenueOpen(true)}
+          />
           {saleOpen ? <ProfitDetail report={report} onClose={() => setSaleOpen(false)} /> : null}
           {revenueOpen ? (
             <RevenueDetail report={report} onClose={() => setRevenueOpen(false)} />
@@ -190,14 +154,101 @@ export function SalesReport({
   );
 }
 
+function SalesSummaryStrip({
+  report,
+  onOpenSale,
+  onOpenRevenue,
+}: {
+  report: SalesReportData;
+  onOpenSale: () => void;
+  onOpenRevenue: () => void;
+}): React.ReactElement {
+  return (
+    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+      <SummaryCard
+        label="Total sale"
+        value={formatRupee(report.revenue)}
+        icon={Banknote}
+        card={TEAL_CARD}
+        mark="bg-teal-soft text-teal"
+        onClick={onOpenSale}
+        detail={
+          report.profit !== null ? (
+            <>
+              <span
+                className={`block text-sm font-semibold leading-tight ${
+                  moneyToCents(report.profit) < 0 ? 'text-danger' : 'text-teal'
+                }`}
+              >
+                Profit {formatRupee(report.profit)}
+              </span>
+              {report.labExpense !== null ? (
+                <span className="block text-xs font-medium leading-tight text-amber">
+                  Lab expense {formatRupee(report.labExpense)}
+                </span>
+              ) : null}
+            </>
+          ) : null
+        }
+      />
+      <SummaryCard
+        label="Invoices"
+        value={String(report.invoiceCount)}
+        icon={Receipt}
+        card={BLUE_CARD}
+        mark="bg-action-soft text-action"
+      />
+      <SummaryCard
+        label="Average bill"
+        value={formatRupee(report.averageValue)}
+        icon={Calculator}
+        card={NAVY_CARD}
+        mark="bg-white text-navy"
+      />
+      <button
+        type="button"
+        onClick={onOpenRevenue}
+        className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left ${AMBER_CARD} hover:ring-2 hover:ring-amber-soft`}
+      >
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-soft text-amber">
+          <CreditCard size={15} aria-hidden="true" />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-xs font-medium uppercase tracking-wide text-ink3">
+            Cash vs credit
+          </span>
+          <span className="block text-sm font-semibold leading-tight text-teal">
+            Cash {formatRupee(report.cashTotal)}
+          </span>
+          <span className="block text-sm font-semibold leading-tight text-amber">
+            Credit {formatRupee(report.creditTotal)}
+          </span>
+        </span>
+      </button>
+      <SummaryCard
+        label="To receive"
+        value={formatRupee(report.toReceive)}
+        icon={Wallet}
+        card={AMBER_CARD}
+        mark="bg-amber-soft text-amber"
+        detail={
+          <span className="block text-xs font-medium leading-tight text-ink2">
+            Credit still unpaid
+          </span>
+        }
+      />
+    </div>
+  );
+}
+
 const TEAL_CARD =
-  'border-teal bg-[linear-gradient(165deg,color-mix(in_srgb,var(--ow-teal)_18%,white)_0%,white_52%,var(--ow-teal-soft)_100%)]';
+  'rounded-[22px] border-teal bg-[linear-gradient(165deg,color-mix(in_srgb,var(--ow-teal)_22%,transparent)_0%,rgba(255,255,255,0.72)_52%,color-mix(in_srgb,var(--ow-teal-soft)_80%,transparent)_100%)] backdrop-blur-[18px]';
 const NAVY_CARD =
-  'border-navy bg-[linear-gradient(165deg,color-mix(in_srgb,var(--ow-navy)_10%,white)_0%,white_55%,var(--ow-bg)_100%)]';
+  'rounded-[22px] border-navy bg-[linear-gradient(165deg,color-mix(in_srgb,var(--ow-navy)_14%,transparent)_0%,rgba(255,255,255,0.72)_55%,color-mix(in_srgb,var(--ow-navy-soft)_78%,transparent)_100%)] backdrop-blur-[18px]';
 const BLUE_CARD =
-  'border-action bg-[linear-gradient(165deg,color-mix(in_srgb,var(--ow-blue)_22%,white)_0%,white_50%,var(--ow-blue-soft)_100%)]';
+  'rounded-[22px] border-action bg-[linear-gradient(165deg,color-mix(in_srgb,var(--ow-blue)_24%,transparent)_0%,rgba(255,255,255,0.72)_50%,color-mix(in_srgb,var(--ow-blue-soft)_82%,transparent)_100%)] backdrop-blur-[18px]';
 const AMBER_CARD =
-  'border-amber bg-[linear-gradient(165deg,color-mix(in_srgb,var(--ow-amber)_22%,white)_0%,white_50%,var(--ow-amber-soft)_100%)]';
+  'rounded-[22px] border-amber bg-[linear-gradient(165deg,color-mix(in_srgb,var(--ow-amber)_24%,transparent)_0%,rgba(255,255,255,0.72)_50%,color-mix(in_srgb,var(--ow-amber-soft)_82%,transparent)_100%)] backdrop-blur-[18px]';
 
 function ProfitDetail({
   report,
@@ -496,7 +547,7 @@ function SummaryCard({
   detail?: React.ReactNode;
   onClick?: () => void;
 }): React.ReactElement {
-  const className = `flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left ${card}${
+  const className = `flex min-h-[44px] w-full items-center gap-2.5 rounded-[22px] border px-3 py-2 text-left ${card}${
     onClick ? ' hover:ring-2 hover:ring-teal' : ''
   }`;
   const body = (

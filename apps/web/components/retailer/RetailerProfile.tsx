@@ -5,6 +5,7 @@ import { Store, UserRound, Users } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
+import { PageHeading } from '@/components/PageHeading';
 import { CustomerPhoneField } from './CustomerPhoneField';
 import { RetailerTeam } from './RetailerTeam';
 import { SettingsPanel } from './SettingsPanel';
@@ -53,11 +54,13 @@ export function RetailerProfile(): React.ReactElement {
   const isOwner = profile?.account.role === 'OWNER';
 
   return (
-    <section className="mx-auto grid w-full min-w-0 max-w-6xl gap-4">
-      <div>
-        <h2 className="text-xl font-semibold text-ink">Profile</h2>
-        <p className="text-sm text-ink2">Shop details, your account, and the team.</p>
-      </div>
+    <section className="grid w-full min-w-0 max-w-full gap-4">
+      <PageHeading
+        icon={UserRound}
+        title="Profile"
+        subtitle="Shop details, your account, and the team."
+        as="h2"
+      />
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}

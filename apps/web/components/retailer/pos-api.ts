@@ -2,6 +2,7 @@
 
 import {
   ConnectedLabSchema,
+  ShopLabOrderListSchema,
   ShopLabServiceSchema,
   CreatePosInvoiceSchema,
   InvoiceNoticeSchema,
@@ -11,6 +12,7 @@ import {
   SendReceiptResultSchema,
   type ConnectedLab,
   type SaveLabServiceRequest,
+  type ShopLabOrderList,
   type ShopLabService,
   type CreatePosInvoiceRequest,
   type InvoiceNotice,
@@ -41,6 +43,10 @@ const LabResponseSchema = z.object({
 const ShopServiceResponseSchema = z.object({
   success: z.literal(true),
   data: z.array(ShopLabServiceSchema),
+});
+const ShopLabOrderListResponseSchema = z.object({
+  success: z.literal(true),
+  data: ShopLabOrderListSchema,
 });
 const ReceiptResponseSchema = z.object({ success: z.literal(true), data: PosReceiptSchema });
 const NoticeResponseSchema = z.object({ success: z.literal(true), data: InvoiceNoticeSchema });
@@ -83,6 +89,15 @@ export async function loadShopExpenseServices(accessToken: string): Promise<Shop
     '/api/v1/retailer/shop-lab-services',
     accessToken,
     ShopServiceResponseSchema,
+  );
+  return response.data;
+}
+
+export async function loadShopLabOrders(accessToken: string): Promise<ShopLabOrderList> {
+  const response = await getJson(
+    '/api/v1/retailer/lab-orders',
+    accessToken,
+    ShopLabOrderListResponseSchema,
   );
   return response.data;
 }

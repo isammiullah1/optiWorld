@@ -18,6 +18,7 @@ import {
   connectOrderChat,
 } from '@/lib/order-chat';
 
+import { ClipboardList } from 'lucide-react';
 import { RecordTrail } from '@/components/RecordTrail';
 
 import {
@@ -172,7 +173,10 @@ export function RetailerOrderDetailView({ orderId }: { orderId: string }): React
         {order ? (
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-xl font-semibold text-ink">Order #{order.reference}</h1>
+              <div className="flex min-w-0 items-center gap-2">
+                <ClipboardList size={22} className="shrink-0 text-navy" aria-hidden="true" />
+                <h1 className="text-xl font-semibold text-ink">Order #{order.reference}</h1>
+              </div>
               <p className="text-sm text-ink2">
                 {order.wholesaler.name}
                 {order.wholesaler.phone ? ` · ${order.wholesaler.phone}` : ''}

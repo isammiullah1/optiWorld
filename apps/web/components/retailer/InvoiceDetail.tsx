@@ -1,6 +1,6 @@
 'use client';
 
-import type { PosReceipt } from '@optiworld/shared';
+import { moneyToCents, type PosReceipt } from '@optiworld/shared';
 import { Mars, UserRound, Venus } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { Fragment, useEffect, useState } from 'react';
@@ -44,6 +44,7 @@ export function InvoiceDetail({
   const [receipt, setReceipt] = useState<PosReceipt | null>(null);
   const [amount, setAmount] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -59,6 +60,7 @@ export function InvoiceDetail({
         }
         setReceipt(next);
         setAmount('');
+        setPayError(null);
         setError(null);
       })
       .catch((reason: unknown) => {
@@ -75,17 +77,33 @@ export function InvoiceDetail({
     if (!token || !receipt) {
       return;
     }
+    const value = amount.trim();
+    if (!value || !/^\d{1,10}(\.\d{1,2})?$/.test(value) || moneyToCents(value) <= 0) {
+      setPayError('Enter the amount received.');
+      return;
+    }
+    if (moneyToCents(value) > moneyToCents(receipt.outstanding)) {
+      setPayError(`Enter amount within ${formatRupee(receipt.outstanding)}.`);
+      return;
+    }
     setBusy(true);
     setError(null);
+    setPayError(null);
     setNotice(null);
     try {
-      await clearInvoiceCredit(token, receipt.id, amount);
+      await clearInvoiceCredit(token, receipt.id, value);
       const next = await loadPosReceipt(token, receipt.id);
       setReceipt(next);
       setAmount('');
+      setPayError(null);
       setNotice('Amount received was saved.');
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : 'The credit could not be cleared');
+      const message = caught instanceof Error ? caught.message : 'The credit could not be cleared';
+      setPayError(
+        message === 'Enter an amount up to the balance'
+          ? `Enter amount within ${formatRupee(receipt.outstanding)}.`
+          : message,
+      );
     } finally {
       setBusy(false);
     }
@@ -111,6 +129,154 @@ export function InvoiceDetail({
     (part) => part && part.length > 0,
   );
   const owed = Number(receipt.outstanding) > 0;
+  const showPrescriptions =
+    Boolean(token) && (editLab || receipt.items.some((item) => item.prescription));
+  const billMain = (
+    <div className="grid min-w-0 content-start gap-4">
+      <div className="grid self-start content-start items-start gap-3 rounded-lg border border-line bg-canvas p-3 sm:grid-cols-2">
+        <Detail label="Name" value={receipt.customerName} />
+        <Detail
+          label="WhatsApp"
+          value={
+            receipt.customerWhatsapp ? (
+              <WhatsAppLabel>{receipt.customerWhatsapp}</WhatsAppLabel>
+            ) : (
+              '—'
+            )
+          }
+        />
+        <Detail label="Contact" value={receipt.customerPhone ?? '—'} />
+        <Detail label="Gender" value={<GenderText gender={receipt.customerGender} />} />
+        <Detail
+          label="Date of birth"
+          value={receipt.customerDateOfBirth ? formatShortDate(receipt.customerDateOfBirth) : '—'}
+        />
+      </div>
+      <div className="min-w-0 overflow-x-auto rounded-lg border border-action-soft">
+        <table className="w-full border-collapse">
+          <thead>
+            <tr className="border-b border-action-soft bg-action-soft text-left">
+              {['No.', 'Item', 'Qty', 'Rate', 'Amount'].map((cell) => (
+                <th
+                  key={cell}
+                  className="px-3 py-2 text-xs font-medium uppercase tracking-wide text-ink3"
+                >
+                  {cell}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <SaleBillLines
+              fallback={receipt.items.map((item, index) => (
+                <Fragment key={item.id}>
+                  <tr className="border-b border-action-soft align-top">
+                    <td className="px-3 py-2 text-sm text-ink2">{index + 1}</td>
+                    <td className="px-3 py-2">
+                      <p className="text-sm text-ink">
+                        {item.productName} {item.priceCode}
+                      </p>
+                    </td>
+                    <td className="px-3 py-2 text-sm text-ink">{item.quantity}</td>
+                    <td className="px-3 py-2 text-sm text-ink">{formatRupee(item.unitPrice)}</td>
+                    <td className="px-3 py-2 text-sm text-ink">{formatRupee(item.lineTotal)}</td>
+                  </tr>
+                  {item.prescriptionSummary ? (
+                    <tr className="border-b border-action-soft">
+                      <td colSpan={5} className="whitespace-pre-line px-3 pb-3 text-xs text-ink3">
+                        {item.prescriptionSummaries.length > 1
+                          ? item.prescriptionSummaries
+                              .map(
+                                (summary, summaryIndex) =>
+                                  `Prescription ${summaryIndex + 1}: ${summary}`,
+                              )
+                              .join('\n')
+                          : item.prescriptionSummary}
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
+              ))}
+            />
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+  const billSide = (
+    <SaleEditColumn>
+      <SaleEditSummary receipt={receipt} />
+      <RecordTrail activity={receipt.activity} />
+      {receipt.costing ? <CostingSummary costing={receipt.costing} /> : null}
+      <SaleEditPanel />
+      <SaleEditWhenClosed>
+        <BillSettlement
+          paymentType={receipt.paymentType}
+          amountPaid={receipt.amountPaid}
+          outstanding={receipt.outstanding}
+          payments={receipt.payments}
+        />
+      </SaleEditWhenClosed>
+      {receipt.labReference ? (
+        <p className="text-xs text-ink3">Lab {receipt.labReference}</p>
+      ) : null}
+      {editCredit && owed && canClear && !receipt.cancelledAt ? (
+        <SaleEditWhenClosed>
+          <label className="grid gap-1 text-xs text-ink2">
+            Amount received
+            <span className="font-normal text-ink3">
+              Record a payment up to the balance. It stays in the history below.
+            </span>
+            <input
+              aria-label="Amount received"
+              inputMode="decimal"
+              value={amount}
+              onChange={(event) => {
+                const value = event.target.value;
+                setAmount(value);
+                const trimmed = value.trim();
+                if (
+                  trimmed.length > 0 &&
+                  /^\d{1,10}(\.\d{1,2})?$/.test(trimmed) &&
+                  moneyToCents(trimmed) > moneyToCents(receipt.outstanding)
+                ) {
+                  setPayError(`Enter amount within ${formatRupee(receipt.outstanding)}.`);
+                  return;
+                }
+                setPayError(null);
+              }}
+              className="h-11 rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none focus:border-action"
+            />
+            {payError ? (
+              <span role="alert" className="text-xs text-danger">
+                {payError}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                void clearCredit();
+              }}
+              className="mt-1 h-11 rounded-lg bg-amber text-sm font-medium text-white disabled:opacity-60"
+            >
+              {busy ? 'Saving…' : 'Record payment'}
+            </button>
+          </label>
+        </SaleEditWhenClosed>
+      ) : null}
+      {editCredit && !owed && !receipt.cancelledAt ? (
+        <p className="text-xs text-teal">This bill has no pending balance.</p>
+      ) : null}
+      <section className="rounded-lg border border-action-soft bg-white px-3 py-3">
+        <h3 className="text-sm italic text-ink">Terms & Conditions</h3>
+        <p className="mt-1 whitespace-pre-wrap text-xs text-ink2">
+          {receipt.billTerms.trim() || 'No terms have been set for this shop.'}
+        </p>
+      </section>
+      <SaleEditDock />
+    </SaleEditColumn>
+  );
 
   return (
     <div className="grid gap-3">
@@ -156,143 +322,38 @@ export function InvoiceDetail({
               onNotice={setNotice}
               onError={(message) => setError(message || null)}
             >
-              <SaleEditFrame>
+              {showPrescriptions && token ? (
+                <PrescriptionBillPanel
+                  receipt={receipt}
+                  token={token}
+                  canEdit={canClear}
+                  editLab={editLab}
+                  onChanged={async () => {
+                    const next = await loadPosReceipt(token, receipt.id);
+                    setReceipt(next);
+                  }}
+                  onNotice={setNotice}
+                  onError={(message) => setError(message || null)}
+                >
+                  {({ prescriptions, laboratory }) => (
+                    <SaleEditFrame>
+                      <div className="grid min-w-0 content-start gap-4">
+                        {billMain}
+                        {prescriptions}
+                      </div>
+                      <div className="grid min-w-0 content-start gap-4">
+                        {billSide}
+                        {laboratory}
+                      </div>
+                    </SaleEditFrame>
+                  )}
+                </PrescriptionBillPanel>
+              ) : (
                 <div className="grid min-w-0 gap-4">
-                  <div className="grid gap-3 rounded-lg border border-line bg-canvas p-3 sm:grid-cols-2">
-                    <Detail label="Name" value={receipt.customerName} />
-                    <Detail
-                      label="WhatsApp"
-                      value={
-                        receipt.customerWhatsapp ? (
-                          <WhatsAppLabel>{receipt.customerWhatsapp}</WhatsAppLabel>
-                        ) : (
-                          '—'
-                        )
-                      }
-                    />
-                    <Detail label="Contact" value={receipt.customerPhone ?? '—'} />
-                    <Detail label="Gender" value={<GenderText gender={receipt.customerGender} />} />
-                    <Detail
-                      label="Date of birth"
-                      value={
-                        receipt.customerDateOfBirth
-                          ? formatShortDate(receipt.customerDateOfBirth)
-                          : '—'
-                      }
-                    />
-                  </div>
-                  <div className="min-w-0 overflow-x-auto rounded-lg border border-action-soft">
-                    <table className="w-full border-collapse">
-                      <thead>
-                        <tr className="border-b border-action-soft bg-action-soft text-left">
-                          {['No.', 'Item', 'Qty', 'Rate', 'Amount'].map((cell) => (
-                            <th
-                              key={cell}
-                              className="px-3 py-2 text-xs font-medium uppercase tracking-wide text-ink3"
-                            >
-                              {cell}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <SaleBillLines
-                          fallback={receipt.items.map((item, index) => (
-                            <Fragment key={item.id}>
-                              <tr className="border-b border-action-soft align-top">
-                                <td className="px-3 py-2 text-sm text-ink2">{index + 1}</td>
-                                <td className="px-3 py-2">
-                                  <p className="text-sm text-ink">
-                                    {item.productName} {item.priceCode}
-                                  </p>
-                                </td>
-                                <td className="px-3 py-2 text-sm text-ink">{item.quantity}</td>
-                                <td className="px-3 py-2 text-sm text-ink">
-                                  {formatRupee(item.unitPrice)}
-                                </td>
-                                <td className="px-3 py-2 text-sm text-ink">
-                                  {formatRupee(item.lineTotal)}
-                                </td>
-                              </tr>
-                              {item.prescriptionSummary ? (
-                                <tr className="border-b border-action-soft">
-                                  <td
-                                    colSpan={5}
-                                    className="whitespace-pre-line px-3 pb-3 text-xs text-ink3"
-                                  >
-                                    {item.prescriptionSummaries.length > 1
-                                      ? item.prescriptionSummaries
-                                          .map(
-                                            (summary, index) =>
-                                              `Prescription ${index + 1}: ${summary}`,
-                                          )
-                                          .join('\n')
-                                      : item.prescriptionSummary}
-                                  </td>
-                                </tr>
-                              ) : null}
-                            </Fragment>
-                          ))}
-                        />
-                      </tbody>
-                    </table>
-                  </div>
+                  {billMain}
+                  {billSide}
                 </div>
-                <SaleEditColumn>
-                  <SaleEditSummary receipt={receipt} />
-                  <RecordTrail activity={receipt.activity} />
-                  {receipt.costing ? <CostingSummary costing={receipt.costing} /> : null}
-                  <SaleEditPanel />
-                  <SaleEditWhenClosed>
-                    <BillSettlement
-                      paymentType={receipt.paymentType}
-                      amountPaid={receipt.amountPaid}
-                      outstanding={receipt.outstanding}
-                      payments={receipt.payments}
-                    />
-                  </SaleEditWhenClosed>
-                  {receipt.labReference ? (
-                    <p className="text-xs text-ink3">Lab {receipt.labReference}</p>
-                  ) : null}
-                  {editCredit && owed && canClear && !receipt.cancelledAt ? (
-                    <SaleEditWhenClosed>
-                      <label className="grid gap-1 text-xs text-ink2">
-                        Amount received
-                        <span className="font-normal text-ink3">
-                          Record a payment up to the balance. It stays in the history below.
-                        </span>
-                        <input
-                          aria-label="Amount received"
-                          inputMode="decimal"
-                          value={amount}
-                          onChange={(event) => setAmount(event.target.value)}
-                          className="h-11 rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none focus:border-action"
-                        />
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => {
-                            void clearCredit();
-                          }}
-                          className="mt-1 h-11 rounded-lg bg-amber text-sm font-medium text-white disabled:opacity-60"
-                        >
-                          {busy ? 'Saving…' : 'Record payment'}
-                        </button>
-                      </label>
-                    </SaleEditWhenClosed>
-                  ) : null}
-                  {editCredit && !owed && !receipt.cancelledAt ? (
-                    <p className="text-xs text-teal">This bill has no pending balance.</p>
-                  ) : null}
-                  <section className="rounded-lg border border-action-soft bg-white px-3 py-3">
-                    <h3 className="text-sm italic text-ink">Terms & Conditions</h3>
-                    <p className="mt-1 whitespace-pre-wrap text-xs text-ink2">
-                      {receipt.billTerms.trim() || 'No terms have been set for this shop.'}
-                    </p>
-                  </section>
-                  <SaleEditDock />
-                </SaleEditColumn>
-              </SaleEditFrame>
+              )}
             </SaleEdit>
             {error ? (
               <p role="alert" className="text-sm text-danger">
@@ -303,20 +364,6 @@ export function InvoiceDetail({
               <p role="status" className="text-sm text-teal">
                 {notice}
               </p>
-            ) : null}
-            {token && (editLab || receipt.items.some((item) => item.prescription)) ? (
-              <PrescriptionBillPanel
-                receipt={receipt}
-                token={token}
-                canEdit={canClear}
-                editLab={editLab}
-                onChanged={async () => {
-                  const next = await loadPosReceipt(token, receipt.id);
-                  setReceipt(next);
-                }}
-                onNotice={setNotice}
-                onError={(message) => setError(message || null)}
-              />
             ) : null}
           </div>
         </div>

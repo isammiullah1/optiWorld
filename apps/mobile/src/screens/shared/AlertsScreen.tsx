@@ -210,11 +210,11 @@ function emptyCopy(tab: AlertTab): string {
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.canvas, flex: 1 },
+  screen: { backgroundColor: 'transparent', flex: 1 },
   mark: { alignItems: 'flex-end', justifyContent: 'center', minHeight: 44 },
   markText: { color: colors.blue, fontSize: 14, fontWeight: '600' },
   markOff: { color: colors.ink3 },
-  tabBar: { flexGrow: 0, backgroundColor: colors.canvas },
+  tabBar: { flexGrow: 0, backgroundColor: 'transparent' },
   tabs: { gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   tab: {
     borderColor: colors.line,
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   read: { opacity: 0.7 },
   row: { flexDirection: 'row', gap: 10 },
   icon: {
-    backgroundColor: colors.canvas,
+    backgroundColor: 'transparent',
     borderRadius: 14,
     color: colors.ink2,
     fontSize: 14,

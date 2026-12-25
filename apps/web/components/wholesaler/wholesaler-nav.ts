@@ -12,6 +12,7 @@ import {
   Package,
   Receipt,
   ScrollText,
+  Settings,
   SlidersHorizontal,
   Store,
   Tags,
@@ -188,6 +189,29 @@ export function wholesalerPageTitle(pathname: string): string {
   }
   const match = WHOLESALER_NAV.find((item) => isWholesalerNavActive(pathname, item.href));
   return match?.label ?? 'Wholesaler';
+}
+
+export function wholesalerPageIcon(pathname: string): LucideIcon {
+  if (pathname.startsWith('/wholesaler/orders')) {
+    return ClipboardList;
+  }
+  if (pathname.startsWith('/wholesaler/billing') || pathname.includes('/receipt')) {
+    return Receipt;
+  }
+  if (pathname.startsWith('/wholesaler/inventory')) {
+    return Package;
+  }
+  if (pathname.startsWith('/wholesaler/customers')) {
+    return Users;
+  }
+  const match = WHOLESALER_NAV.find((item) => isWholesalerNavActive(pathname, item.href));
+  if (match) {
+    return match.icon;
+  }
+  if (pathname.startsWith('/wholesaler/settings')) {
+    return Settings;
+  }
+  return LayoutDashboard;
 }
 
 export function roleLabel(role: string): string {

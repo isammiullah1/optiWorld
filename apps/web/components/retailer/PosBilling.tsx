@@ -1,9 +1,12 @@
 'use client';
 
 import {
+  billPrescriptionSlotCount,
   cartFitsStockFloor,
   centsToMoney,
   fitPrescriptionSlots,
+  labQuantityIssue,
+  maxLineQuantityForStock,
   moneyToCents,
   outOfStockPrompt,
   resolveDiscountCents,
@@ -21,6 +24,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { readPosSnapshot, writePosMeta } from '@/lib/offline/pos-db';
 import { shopPagePath, shopScope } from '@/lib/shop-scope';
+import { markCheckoutReceipt } from './BackNav';
 import { recordCartSale, registerInvoiceSync, syncPos } from '@/lib/offline/sync-client';
 
 import {
@@ -465,10 +469,10 @@ export function PosBilling({
     );
   }
 
-  function toggleLabService(lineId: string, serviceId: string): void {
+  function toggleLabService(lineId: string, slot: number, serviceId: string): void {
     setLines((current) =>
       current.map((line) => {
-        const reading = line.prescriptions[0];
+        const reading = line.prescriptions[slot];
         if (line.lineId !== lineId || !reading) {
           return line;
         }
@@ -477,7 +481,7 @@ export function PosBilling({
           ? selected.filter((id) => id !== serviceId)
           : [...selected, serviceId];
         const prescriptions = [...line.prescriptions];
-        prescriptions[0] = { ...reading, labServiceIds };
+        prescriptions[slot] = { ...reading, labServiceIds };
         return { ...line, prescriptions };
       }),
     );
@@ -489,12 +493,39 @@ export function PosBilling({
         if (line.lineId !== id) {
           return line;
         }
-        const prescriptions = fitPrescriptionSlots(line.prescriptions, line.quantity);
+        const prescriptions = fitPrescriptionSlots(line.prescriptions, lineSlotCount(line));
         prescriptions[slot] = prescription;
         return { ...line, prescriptions };
       }),
     );
     setRxTarget(null);
+  }
+
+  function setRepeatPrescription(id: string, repeat: boolean): void {
+    setLines((current) =>
+      current.map((line) => {
+        if (line.lineId !== id) {
+          return line;
+        }
+        if (repeat && line.quantity > 1) {
+          const first =
+            line.prescriptions.find((slot) => slot !== null && hasFilledPrescription(slot)) ??
+            line.prescriptions[0] ??
+            null;
+          return {
+            ...line,
+            repeatPrescriptionAndLab: true,
+            prescriptions: [first],
+          };
+        }
+        return {
+          ...line,
+          repeatPrescriptionAndLab: false,
+          prescriptions: fitPrescriptionSlots(line.prescriptions, line.quantity),
+        };
+      }),
+    );
+    setRxTarget((current) => (current?.lineId === id ? null : current));
   }
 
   function attachLinePrescription(
@@ -523,10 +554,21 @@ export function PosBilling({
       });
   }
 
+  const saleBlock =
+    lines
+      .map((line) =>
+        lineCompleteIssue(line, {
+          sendOwnLab: labsReady && labs.length === 0 && sendOwnLab,
+          assignAllToLab,
+        }),
+      )
+      .find((issue) => issue !== null) ??
+    shopServiceProblem(lines, shopServices, labsReady && labs.length === 0 && sendOwnLab);
+
   const rxLine = lines.find((line) => line.lineId === rxTarget?.lineId) ?? null;
   const rxSlot = rxTarget?.slot ?? 0;
   const rxReading = rxLine
-    ? (fitPrescriptionSlots(rxLine.prescriptions, rxLine.quantity)[rxSlot] ?? null)
+    ? (fitPrescriptionSlots(rxLine.prescriptions, lineSlotCount(rxLine))[rxSlot] ?? null)
     : null;
 
   async function resolveCustomerId(): Promise<string> {
@@ -606,6 +648,23 @@ export function PosBilling({
       line.prescriptions.some((slot) => slot !== null && hasFilledPrescription(slot)),
     );
     const sendOwn = ownLab && sendOwnLab && ownReady;
+    const blocked = lines
+      .map((line) =>
+        lineCompleteIssue(line, {
+          sendOwnLab: ownLab && sendOwnLab,
+          assignAllToLab,
+        }),
+      )
+      .find((issue) => issue !== null);
+    if (blocked) {
+      const missing = labLines.find((line) => missingPrescription(line) !== null);
+      const slot = missing ? missingPrescription(missing) : null;
+      if (missing && slot !== null) {
+        setRxTarget({ lineId: missing.lineId, slot });
+      }
+      setError(blocked);
+      return;
+    }
     if (ownLab && sendOwnLab && !ownReady) {
       setError('Add a prescription before sending this bill to a lab.');
       return;
@@ -632,7 +691,9 @@ export function PosBilling({
       if (missing && slot !== null) {
         setRxTarget({ lineId: missing.lineId, slot });
         setError(
-          `Add a prescription for ${missing.productName} before sending this bill to a lab.`,
+          missing.quantity > 1 && missing.repeatPrescriptionAndLab !== true
+            ? `Add a prescription for each quantity of ${missing.productName} before sending this bill to a lab.`
+            : `Add a prescription for ${missing.productName} before sending this bill to a lab.`,
         );
       } else {
         setError('Choose a laboratory for this bill, or leave the lab tick unmarked.');
@@ -688,7 +749,7 @@ export function PosBilling({
         ...(paymentType === 'CREDIT' ? { amountReceived: centsToMoney(settledCents) } : {}),
         discount: totals.discount,
         items: lines.map((line) => {
-          const slots = fitPrescriptionSlots(line.prescriptions, line.quantity).map((slot) =>
+          const slots = fitPrescriptionSlots(line.prescriptions, lineSlotCount(line)).map((slot) =>
             slot && hasFilledPrescription(slot) ? slot : null,
           );
           const first = slots.find((slot) => slot !== null);
@@ -698,6 +759,9 @@ export function PosBilling({
             unitPrice: normalizePrice(line.unitPrice),
             ...(first ? { prescription: first } : {}),
             ...(slots.some((slot) => slot !== null) ? { prescriptions: slots } : {}),
+            ...(line.repeatPrescriptionAndLab === true && line.quantity > 1
+              ? { repeatPrescriptionAndLab: true }
+              : {}),
           };
         }),
         ...(sendOwn ? { sendPrescriptionToLab: true } : {}),
@@ -706,7 +770,8 @@ export function PosBilling({
       };
       if (!offline && token) {
         const receipt = await createPosInvoice(token, payload);
-        router.push(shopPagePath(`/retailer/billing/${receipt.id}/receipt`));
+        markCheckoutReceipt();
+        router.replace(shopPagePath(`/retailer/billing/${receipt.id}/receipt`));
         return;
       }
       await recordCartSale({
@@ -722,7 +787,8 @@ export function PosBilling({
         ...deliveryFields,
       });
       await registerInvoiceSync();
-      router.push(shopPagePath(`/retailer/billing/local/${localId}/receipt`));
+      markCheckoutReceipt();
+      router.replace(shopPagePath(`/retailer/billing/local/${localId}/receipt`));
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : 'The sale could not be completed.';
       if (message === 'Enter the customer name and WhatsApp number.') {
@@ -743,9 +809,9 @@ export function PosBilling({
 
   return (
     <div className="grid gap-3">
-      {error ? (
+      {error || (lines.length > 0 && saleBlock) ? (
         <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
-          {error}
+          {error ?? saleBlock}
         </p>
       ) : null}
       {customerPrompt && !menuOpen ? (
@@ -769,16 +835,7 @@ export function PosBilling({
           (!deliverNow ||
             (deliveryAddress.trim().length > 0 &&
               /^\d{1,10}(\.\d{1,2})?$/.test(deliveryCharge.trim()))) &&
-          lines.every((line) => {
-            const reading = line.prescriptions[0];
-            const labId = assignAllToLab ? billLabId : reading?.labOrgId;
-            if (!labId || !reading) {
-              return true;
-            }
-            return (reading.labServiceIds?.length ?? 0) > 0;
-          }) &&
-          shopServiceProblem(lines, shopServices, labsReady && labs.length === 0 && sendOwnLab) ===
-            null
+          saleBlock === null
         }
         servicesByLab={servicesByLab}
         onToggleLabService={toggleLabService}
@@ -895,34 +952,36 @@ export function PosBilling({
             <LinePrescriptionDialog
               key={`${rxLine.lineId}:${rxSlot}`}
               productName={
-                rxLine.quantity > 1
+                lineSlotCount(rxLine) > 1
                   ? `${rxLine.productName} · Prescription ${rxSlot + 1}`
                   : rxLine.productName
               }
               customerName={draft.name.trim() || null}
               saved={savedPrescriptions}
               billLines={lines.flatMap((line) =>
-                fitPrescriptionSlots(line.prescriptions, line.quantity).flatMap((reading, slot) => {
-                  if (
-                    (line.lineId === rxLine.lineId && slot === rxSlot) ||
-                    !reading ||
-                    !hasFilledPrescription(reading)
-                  ) {
-                    return [];
-                  }
-                  return [
-                    {
-                      lineId: `${line.lineId}:${slot}`,
-                      productName:
-                        line.quantity > 1
-                          ? `${line.productName} · Prescription ${slot + 1}`
-                          : line.productName,
-                      savedId: reading.savedId,
-                      labOrgId: reading.labOrgId ?? '',
-                      prescription: reading,
-                    },
-                  ];
-                }),
+                fitPrescriptionSlots(line.prescriptions, lineSlotCount(line)).flatMap(
+                  (reading, slot) => {
+                    if (
+                      (line.lineId === rxLine.lineId && slot === rxSlot) ||
+                      !reading ||
+                      !hasFilledPrescription(reading)
+                    ) {
+                      return [];
+                    }
+                    return [
+                      {
+                        lineId: `${line.lineId}:${slot}`,
+                        productName:
+                          lineSlotCount(line) > 1
+                            ? `${line.productName} · Prescription ${slot + 1}`
+                            : line.productName,
+                        savedId: reading.savedId,
+                        labOrgId: reading.labOrgId ?? '',
+                        prescription: reading,
+                      },
+                    ];
+                  },
+                ),
               )}
               labs={labs}
               initialLabId={rxReading?.labOrgId ?? ''}
@@ -952,30 +1011,65 @@ export function PosBilling({
         }
         onQuery={setQuery}
         onAdd={addProduct}
+        maxQuantityForLine={(line) => {
+          const others = lines.reduce(
+            (sum, entry) =>
+              entry.inventoryBatchId === line.inventoryBatchId && entry.lineId !== line.lineId
+                ? sum + entry.quantity
+                : sum,
+            0,
+          );
+          return maxLineQuantityForStock(stockRef.current.get(line.inventoryBatchId), others);
+        }}
+        onQuantityOverMax={(line) => {
+          const stock = stockRef.current.get(line.inventoryBatchId);
+          const others = lines.reduce(
+            (sum, entry) =>
+              entry.inventoryBatchId === line.inventoryBatchId && entry.lineId !== line.lineId
+                ? sum + entry.quantity
+                : sum,
+            0,
+          );
+          const available = (stock ?? 0) - others;
+          setStockPrompt({
+            mode: 'stop',
+            productName: line.productName,
+            stock: stock ?? 0,
+            allowance: unitsBeforeStockFloor(available),
+          });
+        }}
         onQuantity={(id, quantity) => {
-          const next = Math.max(1, Math.min(quantity, 10_000));
+          if (!Number.isInteger(quantity) || quantity < 1) {
+            return;
+          }
           const line = lines.find((entry) => entry.lineId === id);
-          if (line && next > line.quantity) {
+          if (!line) {
+            return;
+          }
+          const others = lines.reduce(
+            (sum, entry) =>
+              entry.inventoryBatchId === line.inventoryBatchId && entry.lineId !== line.lineId
+                ? sum + entry.quantity
+                : sum,
+            0,
+          );
+          const ceiling = maxLineQuantityForStock(
+            stockRef.current.get(line.inventoryBatchId),
+            others,
+          );
+          const next = Math.min(quantity, ceiling, 9999);
+          if (next < 1) {
+            return;
+          }
+          if (quantity > ceiling) {
             const stock = stockRef.current.get(line.inventoryBatchId);
-            if (stock !== undefined) {
-              const others = lines.reduce(
-                (sum, entry) =>
-                  entry.inventoryBatchId === line.inventoryBatchId && entry.lineId !== line.lineId
-                    ? sum + entry.quantity
-                    : sum,
-                0,
-              );
-              const available = stock - others;
-              if (outOfStockPrompt(available, next) === 'stop') {
-                setStockPrompt({
-                  mode: 'stop',
-                  productName: line.productName,
-                  stock,
-                  allowance: unitsBeforeStockFloor(available),
-                });
-                return;
-              }
-            }
+            const available = (stock ?? 0) - others;
+            setStockPrompt({
+              mode: 'stop',
+              productName: line.productName,
+              stock: stock ?? 0,
+              allowance: unitsBeforeStockFloor(available),
+            });
           }
           setLines((current) =>
             current.map((entry) =>
@@ -983,13 +1077,28 @@ export function PosBilling({
                 ? {
                     ...entry,
                     quantity: next,
-                    prescriptions: fitPrescriptionSlots(entry.prescriptions, next),
+                    prescriptions: fitPrescriptionSlots(
+                      entry.prescriptions,
+                      next === 1
+                        ? 1
+                        : billPrescriptionSlotCount(next, entry.repeatPrescriptionAndLab === true),
+                    ),
+                    repeatPrescriptionAndLab:
+                      next > 1 ? entry.repeatPrescriptionAndLab === true : false,
                   }
                 : entry,
             ),
           );
           setRxTarget((current) =>
-            current && current.lineId === id && current.slot >= next ? null : current,
+            current &&
+            current.lineId === id &&
+            current.slot >=
+              billPrescriptionSlotCount(
+                next,
+                lines.find((entry) => entry.lineId === id)?.repeatPrescriptionAndLab === true,
+              )
+              ? null
+              : current,
           );
         }}
         onPrice={(id, unitPrice) =>
@@ -1001,6 +1110,7 @@ export function PosBilling({
           setLines((current) => current.filter((line) => line.lineId !== id));
           setRxTarget((current) => (current?.lineId === id ? null : current));
         }}
+        onRepeatPrescription={setRepeatPrescription}
         onLinePrescription={(lineId, slot = 0) => {
           setRxTarget((current) =>
             current?.lineId === lineId && current.slot === slot
@@ -1033,10 +1143,12 @@ export function PosBilling({
           const missing = labLines.find((line) => missingPrescription(line) !== null);
           const slot = missing ? missingPrescription(missing) : null;
           if (missing && slot !== null) {
-            setAssignAllToLab(false);
+            setAssignAllToLab(true);
             setRxTarget({ lineId: missing.lineId, slot });
             setError(
-              `Add a prescription for ${missing.productName} before sending this bill to a lab.`,
+              missing.quantity > 1 && missing.repeatPrescriptionAndLab !== true
+                ? `Add a prescription for each quantity of ${missing.productName} before sending this bill to a lab.`
+                : `Add a prescription for ${missing.productName} before sending this bill to a lab.`,
             );
             return;
           }
@@ -1074,8 +1186,33 @@ type StockPrompt = {
   accept?: () => void;
 };
 
+function lineSlotCount(line: CartLine): number {
+  return billPrescriptionSlotCount(line.quantity, line.repeatPrescriptionAndLab === true);
+}
+
+function lineCompleteIssue(
+  line: CartLine,
+  flags: { sendOwnLab: boolean; assignAllToLab: boolean },
+): string | null {
+  return labQuantityIssue(
+    {
+      quantity: line.quantity,
+      prescriptions: fitPrescriptionSlots(line.prescriptions, lineSlotCount(line)).map((slot) =>
+        slot && hasFilledPrescription(slot) ? slot : null,
+      ),
+      repeatPrescriptionAndLab: line.repeatPrescriptionAndLab,
+    },
+    line.productName,
+    needsPrescription(line.category, line.productName, line.prescriptionRequired),
+    { sendPrescriptionToLab: flags.sendOwnLab, assignAllToLab: flags.assignAllToLab },
+    { requireJobs: true, requirePrescription: true },
+  );
+}
+
 function missingPrescription(line: CartLine): number | null {
-  return line.prescriptions.some((slot) => slot && hasFilledPrescription(slot)) ? null : 0;
+  const slots = fitPrescriptionSlots(line.prescriptions, lineSlotCount(line));
+  const empty = slots.findIndex((slot) => !slot || !hasFilledPrescription(slot));
+  return empty === -1 ? null : empty;
 }
 
 const SERVICE_PRICE = /^\d{1,10}(\.\d{1,2})?$/;

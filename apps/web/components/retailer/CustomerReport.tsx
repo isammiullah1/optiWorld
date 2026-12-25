@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
+import { Users } from 'lucide-react';
+import { PageHeading } from '@/components/PageHeading';
 import { formatDateTime, formatRupee } from './dashboard-format';
 import { ReportSection, ReportTable, toneFor, type ReportCell } from './ReportTable';
 import { defaultReportRange, downloadReport, loadCustomerReport } from './reports-api';
@@ -38,12 +40,11 @@ export function CustomerReport(): React.ReactElement {
 
   return (
     <div className="grid gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Customer report</h1>
-        <p className="text-sm text-ink2">
-          Who bought in this period, who is new, and who has gone quiet.
-        </p>
-      </div>
+      <PageHeading
+        icon={Users}
+        title="Customer report"
+        subtitle="Who bought in this period, who is new, and who has gone quiet."
+      />
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-xs text-ink3">
           From

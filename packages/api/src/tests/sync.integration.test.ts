@@ -262,6 +262,15 @@ function sale(localId: string, batchId: string, quantity: number): OfflineInvoic
         inventoryBatchId: batchId,
         quantity,
         unitPrice: '10.00',
+        prescription: {
+          right: { sphere: '-1.00', cylinder: '', axis: '' },
+          left: { sphere: '-1.00', cylinder: '', axis: '' },
+          add: '',
+          pd: '62',
+          notes: '',
+          remember: false,
+        },
+        ...(quantity > 1 ? { repeatPrescriptionAndLab: true } : {}),
       },
     ],
   };

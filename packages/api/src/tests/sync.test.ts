@@ -167,6 +167,15 @@ function sale(customerId: string, inventoryBatchId: string, quantity: number): O
         inventoryBatchId,
         quantity,
         unitPrice: '10.00',
+        prescription: {
+          right: { sphere: '-1.00', cylinder: '', axis: '' },
+          left: { sphere: '-1.00', cylinder: '', axis: '' },
+          add: '',
+          pd: '62',
+          notes: '',
+          remember: false,
+        },
+        ...(quantity > 1 ? { repeatPrescriptionAndLab: true } : {}),
       },
     ],
   };

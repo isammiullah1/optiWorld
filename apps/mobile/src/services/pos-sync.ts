@@ -160,6 +160,7 @@ export async function recordCartSale(input: {
     unitPrice: string;
     prescription?: PosInvoice['items'][number]['prescription'];
     prescriptions?: PosInvoice['items'][number]['prescriptions'];
+    repeatPrescriptionAndLab?: boolean;
   }>;
   discount: string;
   status: InvoiceStatus;

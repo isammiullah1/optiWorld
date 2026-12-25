@@ -19,6 +19,8 @@ import {
 } from '@optiworld/shared';
 
 import { colors } from '../../theme/colors';
+import { billFieldBorder, glass } from '../../theme/glass';
+import { RevealSection } from '../../utils/reveal-section';
 
 export type BillLinePrescription = {
   lineId: string;
@@ -237,7 +239,7 @@ export function LinePrescriptionPanel({
           <Text style={styles.closeText}>Close</Text>
         </Pressable>
       </View>
-      {chooserOpen ? (
+      <RevealSection open={chooserOpen}>
         <View style={styles.menu}>
           <Pressable
             accessibilityRole="button"
@@ -290,7 +292,7 @@ export function LinePrescriptionPanel({
             </Pressable>
           ))}
         </View>
-      ) : null}
+      </RevealSection>
       <Text style={styles.label}>Title</Text>
       <TextInput
         accessibilityLabel="Prescription title"
@@ -376,7 +378,7 @@ export function LinePrescriptionPanel({
           >
             <Text style={styles.inputText}>{labLabel}</Text>
           </Pressable>
-          {labOpen ? (
+          <RevealSection open={labOpen}>
             <View style={styles.menu}>
               <Pressable
                 accessibilityRole="button"
@@ -402,7 +404,7 @@ export function LinePrescriptionPanel({
                 </Pressable>
               ))}
             </View>
-          ) : null}
+          </RevealSection>
           <Text style={styles.quiet}>
             Optional. Leave this blank if the lens stays in the shop.
           </Text>
@@ -563,7 +565,7 @@ function ReadingField({
           <Text style={styles.chevronText}>▾</Text>
         </Pressable>
       </View>
-      {open ? (
+      <RevealSection open={open}>
         <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={styles.list}>
           {shown.map((option) => (
             <Pressable
@@ -583,7 +585,7 @@ function ReadingField({
             </Pressable>
           ))}
         </ScrollView>
-      ) : null}
+      </RevealSection>
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {error}
@@ -713,9 +715,9 @@ function formatShortDate(iso: string): string {
 
 const styles = {
   card: {
-    backgroundColor: colors.canvas,
-    borderColor: colors.line,
-    borderRadius: 12,
+    backgroundColor: glass.card,
+    borderColor: glass.edge,
+    borderRadius: 16,
     borderWidth: 1,
     gap: 8,
     marginTop: 8,
@@ -727,10 +729,9 @@ const styles = {
   quiet: { color: colors.ink3, fontSize: 12 },
   section: { color: colors.ink, fontSize: 15, fontWeight: '600' as const },
   input: {
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    borderRadius: 8,
-    borderWidth: 1,
+    backgroundColor: glass.cardStrong,
+    ...billFieldBorder,
+    borderRadius: 12,
     color: colors.ink,
     fontSize: 15,
     justifyContent: 'center' as const,
@@ -742,15 +743,35 @@ const styles = {
   close: { justifyContent: 'center' as const, minHeight: 44, paddingHorizontal: 8 },
   closeText: { color: colors.blue, fontSize: 13, fontWeight: '600' as const },
   menu: {
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    borderRadius: 8,
+    backgroundColor: glass.cardStrong,
+    borderColor: glass.edge,
+    borderRadius: 12,
     borderWidth: 1,
     maxHeight: 220,
   },
-  right: { backgroundColor: colors.blueSoft, borderRadius: 12, gap: 8, padding: 10 },
-  left: { backgroundColor: colors.redSoft, borderRadius: 12, gap: 8, padding: 10 },
-  pd: { backgroundColor: colors.tealSoft, borderRadius: 12, padding: 10 },
+  right: {
+    backgroundColor: 'rgba(229, 242, 247, 0.72)',
+    borderColor: glass.edgeSoft,
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 8,
+    padding: 10,
+  },
+  left: {
+    backgroundColor: 'rgba(253, 234, 234, 0.72)',
+    borderColor: glass.edgeSoft,
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 8,
+    padding: 10,
+  },
+  pd: {
+    backgroundColor: 'rgba(231, 243, 244, 0.72)',
+    borderColor: glass.edgeSoft,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 10,
+  },
   eyeHead: {
     alignItems: 'center' as const,
     flexDirection: 'row' as const,
@@ -758,7 +779,7 @@ const styles = {
   },
   eyeTitle: { color: colors.ink, fontSize: 15, fontWeight: '600' as const },
   mirror: { color: colors.ink2, fontSize: 13, minHeight: 44, textAlignVertical: 'center' as const },
-  pair: { flexDirection: 'row' as const, gap: 8 },
+  pair: { gap: 8 },
   field: { flex: 1, gap: 4 },
   combo: { justifyContent: 'center' as const },
   comboInput: { paddingRight: 36 },
@@ -773,13 +794,18 @@ const styles = {
   },
   chevronText: { color: colors.ink3, fontSize: 16 },
   list: {
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    borderRadius: 8,
+    backgroundColor: glass.cardStrong,
+    borderColor: glass.edge,
+    borderRadius: 12,
     borderWidth: 1,
     maxHeight: 192,
   },
-  option: { justifyContent: 'center' as const, minHeight: 44, paddingHorizontal: 10 },
+  option: {
+    justifyContent: 'center' as const,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
   optionOn: { backgroundColor: colors.blueSoft },
   optionText: { color: colors.ink, fontSize: 14 },
   optionOnText: { color: colors.blue, fontSize: 14, fontWeight: '600' as const },
@@ -787,16 +813,16 @@ const styles = {
   save: {
     alignItems: 'center' as const,
     backgroundColor: colors.blue,
-    borderRadius: 8,
+    borderRadius: 16,
     justifyContent: 'center' as const,
     minHeight: 44,
   },
   saveText: { color: colors.white, fontSize: 15, fontWeight: '600' as const },
   skip: {
     alignItems: 'center' as const,
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    borderRadius: 8,
+    backgroundColor: glass.chip,
+    borderColor: glass.edge,
+    borderRadius: 16,
     borderWidth: 1,
     justifyContent: 'center' as const,
     minHeight: 44,

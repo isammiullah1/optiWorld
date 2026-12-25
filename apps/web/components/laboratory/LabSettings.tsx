@@ -4,6 +4,8 @@ import type { LabSessionProfile } from '@optiworld/shared';
 import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
+import { Settings } from 'lucide-react';
+import { PageHeading } from '@/components/PageHeading';
 import { CustomerPhoneField } from '@/components/retailer/CustomerPhoneField';
 import { LabTeam } from './LabTeam';
 import { loadLabProfile, saveLabAccount, saveLabProfile } from './lab-account-api';
@@ -43,10 +45,12 @@ export function LabSettings(): React.ReactElement {
 
   return (
     <section className="grid gap-4">
-      <div>
-        <h2 className="text-xl font-semibold text-ink">Settings</h2>
-        <p className="text-sm text-ink2">Laboratory details, your profile, and staff accounts.</p>
-      </div>
+      <PageHeading
+        icon={Settings}
+        title="Settings"
+        subtitle="Laboratory details, your profile, and staff accounts."
+        as="h2"
+      />
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}

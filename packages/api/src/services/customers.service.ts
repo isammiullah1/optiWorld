@@ -957,13 +957,13 @@ export async function persistLinePrescription(
   orgId: string,
   customerId: string,
   input: LinePrescriptionInput,
-): Promise<ItemPrescription & { summary: string; labOrgId?: string }> {
+): Promise<ItemPrescription & { summary: string; labOrgId?: string; labServiceIds?: string[] }> {
   if (input.savedId) {
     const saved = await prisma.customerPrescription.findFirst({
       where: { id: input.savedId, orgId, customerId },
     });
     if (saved) {
-      return withLab(readingSummaryPayload(saved), input.labOrgId);
+      return withLab(readingSummaryPayload(saved), input.labOrgId, input.labServiceIds);
     }
     const job = await prisma.labJob.findFirst({
       where: { id: input.savedId, retailerOrgId: orgId, retailerInvoice: { customerId, orgId } },
@@ -975,6 +975,7 @@ export async function persistLinePrescription(
     return withLab(
       readingSummaryPayload(readingFromUnknown(job.prescription, job.id, job.createdAt)),
       input.labOrgId,
+      input.labServiceIds,
     );
   }
   const created = input.remember
@@ -1004,14 +1005,21 @@ export async function persistLinePrescription(
       ...(created ? { savedId: created.id } : {}),
     },
     input.labOrgId,
+    input.labServiceIds,
   );
 }
 
 function withLab<T extends object>(
   value: T,
   labOrgId: string | undefined,
-): T & { labOrgId?: string } {
-  return labOrgId ? { ...value, labOrgId } : value;
+  labServiceIds: readonly string[] | undefined,
+): T & { labOrgId?: string; labServiceIds?: string[] } {
+  const ids = [...new Set((labServiceIds ?? []).filter((id) => id.length > 0))];
+  return {
+    ...value,
+    ...(labOrgId ? { labOrgId } : {}),
+    ...(ids.length > 0 ? { labServiceIds: ids } : {}),
+  };
 }
 
 function savedChoice(

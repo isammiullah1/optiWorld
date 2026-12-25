@@ -167,7 +167,21 @@ async function sell(
       customerId,
       paymentType: 'CREDIT',
       discount: '0.00',
-      items: [{ inventoryBatchId: batchId, quantity: 1, unitPrice }],
+      items: [
+        {
+          inventoryBatchId: batchId,
+          quantity: 1,
+          unitPrice,
+          prescription: {
+            right: { sphere: '-1.00', cylinder: '', axis: '' },
+            left: { sphere: '-1.00', cylinder: '', axis: '' },
+            add: '',
+            pd: '62',
+            notes: '',
+            remember: false,
+          },
+        },
+      ],
     });
   assert.equal(sale.status, 201);
   const invoice = await prisma.invoice.findFirst({

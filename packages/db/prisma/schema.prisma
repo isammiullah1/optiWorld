@@ -175,8 +175,10 @@ enum DeliveryStatus {
 
 // Shop-side lab book for a retailer with no connected laboratory.
 enum ShopLabOrderStatus {
+  NEW
   IN_LAB
   RECEIVED
+  COMPLETED
   DELIVERED
 }
 
@@ -443,7 +445,8 @@ model ShopLabOrder {
   id          String             @id @default(uuid()) @db.Uuid
   orgId       String             @map("org_id") @db.Uuid
   invoiceId   String             @unique @map("invoice_id") @db.Uuid
-  status      ShopLabOrderStatus @default(IN_LAB)
+  status      ShopLabOrderStatus @default(NEW)
+  notes       String?            @db.Text
   sentAt      DateTime           @default(now()) @map("sent_at")
   receivedAt  DateTime?          @map("received_at")
   deliveredAt DateTime?          @map("delivered_at")

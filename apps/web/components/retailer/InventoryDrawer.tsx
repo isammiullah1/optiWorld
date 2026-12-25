@@ -12,6 +12,8 @@ import {
   type InventoryCategoryRule,
   type UpdateInventoryRequest,
 } from '@optiworld/shared';
+import { X } from 'lucide-react';
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -127,19 +129,34 @@ function InventoryDrawerForm({
   const locked = batch !== null;
   const fieldClass = locked ? `${inputClass} bg-canvas text-ink2` : inputClass;
   const lockProps = locked ? ({ readOnly: true, tabIndex: -1 } as const) : {};
+  const title = batch ? 'ADJUST PRICE' : 'ADD BATCH';
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent): void {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-end bg-ink/40 sm:items-stretch"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-ink/40 p-3"
       role="presentation"
-      onClick={onClose}
     >
+      <button
+        type="button"
+        className="absolute inset-0"
+        aria-label={batch ? 'Close adjust price prompt' : 'Close add batch prompt'}
+        onClick={onClose}
+      />
       <form
         role="dialog"
         aria-modal="true"
-        aria-labelledby="inventory-drawer-title"
-        className="grid max-h-[92vh] w-full min-w-0 max-w-full gap-3 overflow-x-hidden overflow-y-auto overscroll-y-contain border-l border-line bg-white p-4 sm:h-full sm:max-h-none sm:w-[28rem] sm:max-w-[28rem]"
-        onClick={(event) => event.stopPropagation()}
+        aria-labelledby="inventory-batch-title"
+        className="relative flex max-h-[calc(100dvh-1.5rem)] w-full min-w-0 max-w-md flex-col overflow-hidden rounded-xl border-2 border-navy bg-white"
         onSubmit={form.handleSubmit(async (values) => {
           const chosen = values.category.trim();
           const known = findInventoryCategory(chosen);
@@ -170,115 +187,134 @@ function InventoryDrawerForm({
           );
         })}
       >
-        <div className="sticky top-0 z-10 -mx-4 -mt-4 flex items-center justify-between border-b border-line bg-white px-4 py-3">
-          <h2 id="inventory-drawer-title" className="text-lg font-semibold text-navy">
-            {batch ? 'Adjust price' : 'Add batch'}
+        <div className="flex min-h-11 items-center justify-between gap-3 bg-navy px-4 py-3 text-white">
+          <h2 id="inventory-batch-title" className="text-lg font-semibold">
+            {title}
           </h2>
-          <button type="button" className="min-h-[44px] px-2 text-sm text-action" onClick={onClose}>
-            Close
+          <button
+            type="button"
+            aria-label="Close"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-white"
+            onClick={onClose}
+          >
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
-        {locked ? (
+        <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-y-contain p-4">
+          {locked ? (
+            <p className="text-sm text-ink2">
+              Only the sale price and the low stock threshold can change. The change is recorded in
+              stock movement.
+            </p>
+          ) : null}
+          <div className="grid min-w-0 grid-cols-2 gap-3">
+            <Field label="Prefix" error={form.formState.errors.prefix?.message}>
+              <input className={fieldClass} {...lockProps} {...form.register('prefix')} />
+            </Field>
+            <Field label="Suffix code" error={form.formState.errors.pricePart?.message}>
+              <input
+                className={fieldClass}
+                inputMode="numeric"
+                {...lockProps}
+                {...form.register('pricePart')}
+              />
+            </Field>
+          </div>
           <p className="text-sm text-ink2">
-            Only the sale price and the low stock threshold can change. The change is recorded in
-            stock movement.
+            Product code:{' '}
+            <span className="font-semibold text-action">
+              {manual ? form.watch('priceCode') || '—' : combined || '—'}
+            </span>
           </p>
-        ) : null}
-        <div className="grid min-w-0 grid-cols-2 gap-3">
-          <Field label="Prefix" error={form.formState.errors.prefix?.message}>
-            <input className={fieldClass} {...lockProps} {...form.register('prefix')} />
-          </Field>
-          <Field label="Suffix code" error={form.formState.errors.pricePart?.message}>
+          <label className="flex min-h-[44px] items-center gap-2 text-sm text-ink2">
             <input
-              className={fieldClass}
-              inputMode="numeric"
-              {...lockProps}
-              {...form.register('pricePart')}
+              type="checkbox"
+              className={locked ? 'pointer-events-none' : undefined}
+              {...form.register('manualPriceCode')}
             />
+            Set the product code manually
+          </label>
+          {manual ? (
+            <Field label="Product code" error={form.formState.errors.priceCode?.message}>
+              <input className={fieldClass} {...lockProps} {...form.register('priceCode')} />
+            </Field>
+          ) : null}
+          <Field label="Product name" error={form.formState.errors.productName?.message}>
+            <input className={fieldClass} {...lockProps} {...form.register('productName')} />
           </Field>
-        </div>
-        <p className="text-sm text-ink2">
-          Product code:{' '}
-          <span className="font-semibold text-action">
-            {manual ? form.watch('priceCode') || '—' : combined || '—'}
-          </span>
-        </p>
-        <label className="flex min-h-[44px] items-center gap-2 text-sm text-ink2">
-          <input
-            type="checkbox"
-            className={locked ? 'pointer-events-none' : undefined}
-            {...form.register('manualPriceCode')}
+          <Field label="Brand" error={form.formState.errors.brand?.message}>
+            <input className={fieldClass} {...lockProps} {...form.register('brand')} />
+          </Field>
+          <CategoryField
+            value={category}
+            prescriptionRequired={prescriptionRequired}
+            rules={categoryRules}
+            error={form.formState.errors.category?.message}
+            disabled={locked}
+            onChange={(name) => form.setValue('category', name, { shouldValidate: true })}
+            onPick={(name, required) => {
+              form.setValue('category', name, { shouldValidate: true });
+              form.setValue('prescriptionRequired', required);
+            }}
+            onPrescription={(required) => form.setValue('prescriptionRequired', required)}
           />
-          Set the product code manually
-        </label>
-        {manual ? (
-          <Field label="Product code" error={form.formState.errors.priceCode?.message}>
-            <input className={fieldClass} {...lockProps} {...form.register('priceCode')} />
+          {showCost ? (
+            <Field
+              label="Cost price (₨)"
+              error={locked ? undefined : form.formState.errors.costPrice?.message}
+            >
+              <input
+                className={fieldClass}
+                inputMode="decimal"
+                {...lockProps}
+                {...form.register('costPrice')}
+              />
+            </Field>
+          ) : null}
+          <Field label="Sale price (₨)" error={form.formState.errors.salePrice?.message}>
+            <input className={inputClass} inputMode="decimal" {...form.register('salePrice')} />
           </Field>
-        ) : null}
-        <Field label="Product name" error={form.formState.errors.productName?.message}>
-          <input className={fieldClass} {...lockProps} {...form.register('productName')} />
-        </Field>
-        <Field label="Brand" error={form.formState.errors.brand?.message}>
-          <input className={fieldClass} {...lockProps} {...form.register('brand')} />
-        </Field>
-        <CategoryField
-          value={category}
-          prescriptionRequired={prescriptionRequired}
-          rules={categoryRules}
-          error={form.formState.errors.category?.message}
-          disabled={locked}
-          onChange={(name) => form.setValue('category', name, { shouldValidate: true })}
-          onPick={(name, required) => {
-            form.setValue('category', name, { shouldValidate: true });
-            form.setValue('prescriptionRequired', required);
-          }}
-          onPrescription={(required) => form.setValue('prescriptionRequired', required)}
-        />
-        {showCost ? (
+          {batch ? (
+            <p className="text-sm text-ink2">
+              Stock on hand is {batch.stockQty}. Use Adjust stock on the batch to change it.
+            </p>
+          ) : (
+            <Field label="Initial stock qty" error={form.formState.errors.stockQty?.message}>
+              <input className={inputClass} inputMode="numeric" {...form.register('stockQty')} />
+            </Field>
+          )}
           <Field
-            label="Cost price (₨)"
-            error={locked ? undefined : form.formState.errors.costPrice?.message}
+            label="Low stock threshold"
+            error={form.formState.errors.lowStockThreshold?.message}
           >
             <input
-              className={fieldClass}
-              inputMode="decimal"
-              {...lockProps}
-              {...form.register('costPrice')}
+              className={inputClass}
+              inputMode="numeric"
+              {...form.register('lowStockThreshold')}
             />
           </Field>
-        ) : null}
-        <Field label="Sale price (₨)" error={form.formState.errors.salePrice?.message}>
-          <input className={inputClass} inputMode="decimal" {...form.register('salePrice')} />
-        </Field>
-        {batch ? (
-          <p className="text-sm text-ink2">
-            Stock on hand is {batch.stockQty}. Use Adjust stock on the batch to change it.
-          </p>
-        ) : (
-          <Field label="Initial stock qty" error={form.formState.errors.stockQty?.message}>
-            <input className={inputClass} inputMode="numeric" {...form.register('stockQty')} />
-          </Field>
-        )}
-        <Field label="Low stock threshold" error={form.formState.errors.lowStockThreshold?.message}>
-          <input
-            className={inputClass}
-            inputMode="numeric"
-            {...form.register('lowStockThreshold')}
-          />
-        </Field>
-        {error ? (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        ) : null}
-        <button
-          type="submit"
-          disabled={form.formState.isSubmitting || saving}
-          className="min-h-[44px] rounded-lg bg-action px-4 text-sm font-medium text-white disabled:opacity-60"
-        >
-          {batch ? 'Save price' : 'Add batch'}
-        </button>
+          {error ? (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 gap-2 border-t border-line bg-white p-4">
+          <button
+            type="button"
+            className="min-h-[44px] flex-1 rounded-lg bg-danger px-4 text-sm font-medium text-white"
+            onClick={onClose}
+          >
+            Close
+          </button>
+          <button
+            type="submit"
+            disabled={form.formState.isSubmitting || saving}
+            className="min-h-[44px] flex-1 rounded-lg bg-action px-4 text-sm font-medium text-white disabled:opacity-60"
+          >
+            {batch ? 'Save price' : 'Add batch'}
+          </button>
+        </div>
       </form>
     </div>
   );

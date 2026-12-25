@@ -14,6 +14,8 @@ import { syncPos } from '@/lib/offline/sync-client';
 import { useShopScope } from '@/lib/shop-scope';
 import { SignOutButton } from '@/components/auth/SignOutButton';
 
+import { isAppGlassPath } from '@/components/PastelGlass';
+
 import { ALERTS_CHANGED_EVENT } from './alerts-api';
 import { BackNav } from './BackNav';
 import { loadRetailerProfile, SHOP_PROFILE_CHANGED_EVENT } from './retailer-account-api';
@@ -25,6 +27,7 @@ import {
   canSeeRetailerNav,
   isMoreTabActive,
   isRetailerNavActive,
+  retailerPageIcon,
   retailerPageTitle,
 } from './retailer-nav';
 
@@ -62,6 +65,7 @@ export function RetailerShell({
   accessTokenRef.current = session?.accessToken;
   const [moreOpen, setMoreOpen] = useState(false);
   const [alertTick, setAlertTick] = useState(0);
+  const dashboardGlass = isAppGlassPath(pathname);
 
   useEffect(() => {
     const token = session?.accessToken;
@@ -186,7 +190,7 @@ export function RetailerShell({
   });
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className={dashboardGlass ? 'ow-pastel-wash min-h-screen' : 'min-h-screen bg-canvas'}>
       <RetailerSidebar
         pathname={pathname}
         orgName={orgName}
@@ -199,16 +203,23 @@ export function RetailerShell({
         pendingLabRequestCount={pendingLabRequestCount}
         features={features}
       />
-      <div className="flex min-h-screen flex-col print:pl-0 md:pl-16 lg:pl-[280px]">
-        <RetailerTopbar title={retailerPageTitle(pathname)} unreadAlertCount={unreadAlertCount} />
+      <div className="flex min-h-screen min-w-0 flex-col print:pl-0 md:pl-16 lg:pl-[280px]">
+        <RetailerTopbar
+          title={retailerPageTitle(pathname)}
+          icon={retailerPageIcon(pathname)}
+          unreadAlertCount={unreadAlertCount}
+          glass={dashboardGlass}
+        />
         <OfflineBanner online={online} pendingCount={pendingCount} syncingLabel={syncingLabel} />
-        <div className="flex-1 px-3 py-3 pb-24 md:px-5 md:py-4 md:pb-4">
+        <div className="min-w-0 flex-1 px-3 py-3 pb-24 md:px-5 md:py-4 md:pb-4">
           <BackNav />
           {children}
         </div>
       </div>
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white print:hidden md:hidden"
+        className={`fixed inset-x-0 bottom-0 z-30 print:hidden md:hidden ${
+          dashboardGlass ? 'ow-glass-header' : 'border-t border-line bg-white'
+        }`}
         aria-label="Primary"
       >
         {moreOpen ? (

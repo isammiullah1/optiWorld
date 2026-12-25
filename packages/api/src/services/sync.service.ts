@@ -1,8 +1,11 @@
 import { prisma } from '@optiworld/db';
 import {
+  categoryRequiresPrescription,
   centsToMoney,
+  labQuantityIssue,
   moneyToCents,
   outOfStockSaleMessage,
+  readingsForLabQuantity,
   saleWithinStockFloor,
   type AuthSessionUser,
   type OfflineInvoice,
@@ -333,6 +336,7 @@ async function syncOneInvoice(
         orgId,
         invoice.items.map((item) => item.inventoryBatchId),
       );
+      assertSyncedLabQuantities(invoice, locked);
       const prescriptions = await linePrescriptions(orgId, invoice.customerId, invoice.items);
       const applied = applySaleToStock(invoice, locked, prescriptions);
       const settled = openingReceipt(invoice, pricing.total);
@@ -408,12 +412,7 @@ async function syncOneInvoice(
         assignAllToLab: invoice.assignAllToLab === true,
         lines: invoice.items.flatMap((item) => {
           const batch = locked.get(item.inventoryBatchId);
-          const slots =
-            item.prescriptions && item.prescriptions.length > 0
-              ? item.prescriptions
-              : item.prescription
-                ? [item.prescription]
-                : [];
+          const slots = readingsForLabQuantity(item);
           return slots.flatMap((reading) =>
             reading
               ? [
@@ -451,13 +450,7 @@ async function syncOneInvoice(
               orgId,
               invoiceId: created.id,
               orderId,
-              readings: invoice.items.flatMap((item) =>
-                item.prescriptions && item.prescriptions.length > 0
-                  ? item.prescriptions
-                  : item.prescription
-                    ? [item.prescription]
-                    : [],
-              ),
+              readings: invoice.items.flatMap((item) => readingsForLabQuantity(item)),
             });
           } catch (error) {
             if (!(error instanceof AppError) || created.needsReview) {
@@ -588,6 +581,7 @@ async function replaceOfflineInvoice(
       batch.stockQty += Math.max(0, item.quantity - item.stockShortfall);
     }
 
+    assertSyncedLabQuantities(invoice, locked);
     const prescriptions = await linePrescriptions(orgId, invoice.customerId, invoice.items);
     const applied = applySaleToStock(invoice, locked, prescriptions);
     const settled = openingReceipt(invoice, pricing.total);
@@ -660,6 +654,36 @@ async function replaceOfflineInvoice(
   });
 }
 
+function assertSyncedLabQuantities(
+  invoice: OfflineInvoice,
+  locked: Map<string, LockedBatch>,
+): void {
+  for (const item of invoice.items) {
+    const batch = locked.get(item.inventoryBatchId);
+    if (!batch) {
+      continue;
+    }
+    const needs = categoryRequiresPrescription(
+      batch.category,
+      batch.productName,
+      batch.prescriptionRequired,
+    );
+    const sent =
+      invoice.sendPrescriptionToLab === true ||
+      invoice.assignAllToLab === true ||
+      readingsForLabQuantity({ ...item, repeatPrescriptionAndLab: false }).some((reading) =>
+        Boolean(reading?.labOrgId),
+      );
+    const issue = labQuantityIssue(item, batch.productName, needs, invoice, {
+      requireJobs: sent && needs,
+      requirePrescription: true,
+    });
+    if (issue) {
+      throw new SaleNotApplied(`${issue} The sale is still on this device.`);
+    }
+  }
+}
+
 async function linePrescriptions(
   orgId: string,
   customerId: string,
@@ -667,18 +691,21 @@ async function linePrescriptions(
 ): Promise<Map<string, object>> {
   const snapshots = new Map<string, object>();
   for (const item of items) {
-    const slots =
-      item.prescriptions && item.prescriptions.length > 0
-        ? item.prescriptions
-        : item.prescription
-          ? [item.prescription]
-          : [];
-    if (slots.length === 0) {
+    const slots = readingsForLabQuantity(item);
+    if (slots.length === 0 || slots.every((slot) => slot == null)) {
       continue;
     }
     const stored: Array<object | null> = [];
-    for (const slot of slots) {
-      stored.push(slot ? await persistLinePrescription(orgId, customerId, slot) : null);
+    if (item.repeatPrescriptionAndLab === true && item.quantity > 1) {
+      const first = slots.find((slot) => slot != null) ?? null;
+      const persisted = first ? await persistLinePrescription(orgId, customerId, first) : null;
+      for (let index = 0; index < item.quantity; index += 1) {
+        stored.push(persisted);
+      }
+    } else {
+      for (const slot of slots) {
+        stored.push(slot ? await persistLinePrescription(orgId, customerId, slot) : null);
+      }
     }
     const packed = packLineReadings(stored);
     if (packed) {

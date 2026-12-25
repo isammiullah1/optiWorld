@@ -38,7 +38,7 @@ export function ClientsScreen(): ReactElement {
   }, []);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
       {error ? <Text style={{ color: colors.red, padding: 16 }}>{error}</Text> : null}
       {requests?.pending.map((row) => (
         <View

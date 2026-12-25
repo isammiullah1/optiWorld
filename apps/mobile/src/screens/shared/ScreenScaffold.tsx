@@ -1,24 +1,41 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { AppHeader } from '../../components/shared';
+import type { AppIconName } from '../../components/shared/AppIcon';
+import { PastelWash } from '../../components/shared/PastelGlass';
 import { colors } from '../../theme/colors';
+import { glass } from '../../theme/glass';
+import { RevealScrollView } from '../../utils/reveal-section';
 
 export function ScreenScaffold({
   title,
   onBack,
+  icon,
+  glassLook = true,
   children,
 }: {
   title: string;
   onBack?: () => void;
+  icon?: AppIconName | null;
+  glassLook?: boolean;
   children: React.ReactNode;
 }): React.ReactElement {
-  return (
-    <View style={styles.screen}>
-      <AppHeader title={title} onBack={onBack} />
-      <ScrollView contentContainerStyle={styles.content}>{children}</ScrollView>
-    </View>
+  const body = (
+    <>
+      <AppHeader title={title} onBack={onBack} icon={icon} glassLook={glassLook} />
+      <RevealScrollView
+        contentContainerStyle={styles.content}
+        style={glassLook ? styles.scrollGlass : null}
+      >
+        {children}
+      </RevealScrollView>
+    </>
   );
+  if (glassLook) {
+    return <PastelWash>{body}</PastelWash>;
+  }
+  return <View style={styles.screen}>{body}</View>;
 }
 
 export function StatTile({
@@ -52,12 +69,13 @@ export function InfoCard({ title, lines }: { title: string; lines: string[] }): 
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.canvas, flex: 1 },
+  screen: { backgroundColor: 'transparent', flex: 1 },
+  scrollGlass: { backgroundColor: 'transparent' },
   content: { gap: 10, padding: 12, paddingBottom: 32 },
   tile: {
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    borderRadius: 12,
+    backgroundColor: glass.cardStrong,
+    borderColor: glass.edge,
+    borderRadius: glass.radiusInner,
     borderWidth: 1,
     flexGrow: 1,
     flexBasis: '46%',
@@ -67,9 +85,9 @@ const styles = StyleSheet.create({
   value: { color: colors.navy, fontSize: 20, fontWeight: '700' },
   label: { color: colors.ink2, fontSize: 13, marginTop: 4 },
   card: {
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    borderRadius: 12,
+    backgroundColor: glass.cardStrong,
+    borderColor: glass.edge,
+    borderRadius: glass.radius,
     borderWidth: 1,
     gap: 4,
     padding: 12,

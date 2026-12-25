@@ -1,5 +1,16 @@
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { InventoryBatchRecord } from '@optiworld/shared';
 
@@ -7,6 +18,9 @@ import { AppHeader, RecordCard, ShopIdentity, SkeletonCard } from '../../compone
 import { createShopBatch, loadInventoryPage } from '../../services/feature-api';
 import { readLocalCatalog } from '../../services/pos-sync';
 import { colors } from '../../theme/colors';
+import { glass } from '../../theme/glass';
+import { MONEY, WHOLE } from '../../utils/field-issues';
+import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
 
 const QUICK = [
   'Frames',
@@ -19,6 +33,46 @@ const QUICK = [
 
 type Sort = 'NAME' | 'STOCK' | 'PRICE';
 
+type PromptFilters = {
+  category: string;
+  lowStock: boolean;
+  bestSelling: boolean;
+  mostProfitable: boolean;
+  archived: boolean;
+  minPrice: string;
+  maxPrice: string;
+  minStock: string;
+  maxStock: string;
+  sort: Sort;
+};
+
+const EMPTY_PROMPT: PromptFilters = {
+  category: '',
+  lowStock: false,
+  bestSelling: false,
+  mostProfitable: false,
+  archived: false,
+  minPrice: '',
+  maxPrice: '',
+  minStock: '',
+  maxStock: '',
+  sort: 'NAME',
+};
+
+const SORTS: ReadonlyArray<{ id: Sort; label: string }> = [
+  { id: 'NAME', label: 'Name' },
+  { id: 'STOCK', label: 'Stock' },
+  { id: 'PRICE', label: 'Price' },
+];
+
+const VISIBLE_TAGS = [
+  { id: 'all', label: 'All' },
+  { id: 'low', label: 'Low stock' },
+  { id: 'best', label: 'Best selling' },
+] as const;
+
+const MORE_CATEGORY_LIMIT = 4;
+
 export function InventoryScreen({
   onOpen,
   canEdit,
@@ -27,12 +81,8 @@ export function InventoryScreen({
   canEdit: boolean;
 }): React.ReactElement {
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('');
-  const [sort, setSort] = useState<Sort>('NAME');
-  const [lowStock, setLowStock] = useState(false);
-  const [bestSelling, setBestSelling] = useState(false);
-  const [mostProfitable, setMostProfitable] = useState(false);
-  const [archived, setArchived] = useState(false);
+  const [applied, setApplied] = useState<PromptFilters>(EMPTY_PROMPT);
+  const [draft, setDraft] = useState<PromptFilters>(EMPTY_PROMPT);
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<InventoryBatchRecord[] | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
@@ -43,28 +93,94 @@ export function InventoryScreen({
   const [prefix, setPrefix] = useState('');
   const [suffix, setSuffix] = useState('');
   const [newCategory, setNewCategory] = useState<string>('Frames');
+  const [brand, setBrand] = useState('');
+  const [manualCode, setManualCode] = useState(false);
+  const [priceCode, setPriceCode] = useState('');
   const [price, setPrice] = useState('');
-  const [qty, setQty] = useState('1');
+  const [qty, setQty] = useState('0');
   const [threshold, setThreshold] = useState('5');
   const [cost, setCost] = useState('');
+  const [issues, setIssues] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const screen = useWindowDimensions();
+  const promptMaxHeight = Math.max(320, screen.height - 48);
+
+  function inventoryIssues(): Record<string, string> {
+    const next: Record<string, string> = {};
+    if (prefix.trim().length === 0) {
+      next.prefix = 'Enter a prefix';
+    } else if (prefix.trim().length > 12) {
+      next.prefix = 'Prefix must be 12 characters or fewer.';
+    }
+    if (manualCode) {
+      if (priceCode.trim().length === 0) {
+        next.priceCode = 'Enter a product code';
+      } else if (priceCode.trim().length > 40) {
+        next.priceCode = 'Product code must be 40 characters or fewer.';
+      }
+    } else if (suffix.trim().length === 0) {
+      next.pricePart = 'Enter the price part of the code';
+    } else if (suffix.trim().length > 24) {
+      next.pricePart = 'Suffix code must be 24 characters or fewer.';
+    }
+    if (name.trim().length === 0) {
+      next.productName = 'Enter a product name';
+    } else if (name.trim().length > 160) {
+      next.productName = 'Product name must be 160 characters or fewer.';
+    }
+    if (brand.trim().length > 80) {
+      next.brand = 'Brand must be 80 characters or fewer.';
+    }
+    if (newCategory.trim().length === 0) {
+      next.category = 'Enter a category';
+    } else if (newCategory.trim().length > 40) {
+      next.category = 'Category must be 40 characters or fewer.';
+    }
+    if (!MONEY.test(price.trim())) {
+      next.salePrice = 'Enter a sale price';
+    }
+    if (cost.trim().length > 0 && !MONEY.test(cost.trim())) {
+      next.costPrice = 'Enter a cost price';
+    }
+    if (!WHOLE.test(qty.trim())) {
+      next.stockQty = 'Enter the opening quantity';
+    } else if (Number(qty) > 1_000_000) {
+      next.stockQty = 'Enter the opening quantity';
+    }
+    if (!WHOLE.test(threshold.trim())) {
+      next.lowStockThreshold = 'Enter a threshold';
+    } else if (Number(threshold) > 1_000_000) {
+      next.lowStockThreshold = 'Enter a threshold';
+    }
+    return next;
+  }
 
   const refresh = useCallback(async (): Promise<void> => {
+    const minPrice = moneyOrUndefined(applied.minPrice);
+    const maxPrice = moneyOrUndefined(applied.maxPrice);
+    const minStock = numberOrUndefined(applied.minStock);
+    const maxStock = numberOrUndefined(applied.maxStock);
     const result = await loadInventoryPage({
       q: query.trim(),
-      category,
-      lowStock,
-      bestSelling,
-      mostProfitable,
-      archived,
-      sort,
+      category: applied.category,
+      lowStock: applied.lowStock,
+      bestSelling: applied.bestSelling,
+      mostProfitable: applied.mostProfitable,
+      archived: applied.archived,
+      sort: applied.sort,
       page,
+      ...(minPrice ? { minPrice } : {}),
+      ...(maxPrice ? { maxPrice } : {}),
+      ...(minStock !== undefined ? { minStock } : {}),
+      ...(maxStock !== undefined ? { maxStock } : {}),
     });
     setRows(result.rows);
     setCategories(result.categories);
     setTotal(result.total);
     setError(null);
-  }, [archived, bestSelling, category, lowStock, mostProfitable, page, query, sort]);
+  }, [applied, page, query]);
 
   useFocusEffect(
     useCallback(() => {
@@ -110,210 +226,119 @@ export function InventoryScreen({
   );
 
   const pageCount = Math.max(1, Math.ceil(total / 20));
+  const visibleCategories = moreOpen ? categories : categories.slice(0, MORE_CATEGORY_LIMIT);
+  const hiddenCategories = categories.slice(MORE_CATEGORY_LIMIT);
+  const selectedHidden = hiddenCategories.includes(draft.category);
+  const shownCategories =
+    selectedHidden && !moreOpen ? [...visibleCategories, draft.category] : visibleCategories;
+
+  function openFilters(): void {
+    setDraft(applied);
+    setMoreOpen(false);
+    setFiltersOpen(true);
+  }
+
+  function closeFilters(): void {
+    setDraft(applied);
+    setMoreOpen(false);
+    setFiltersOpen(false);
+  }
+
+  function applyDraft(): void {
+    setPage(1);
+    setApplied(draft);
+    setFiltersOpen(false);
+  }
+
+  function applyVisibleTag(id: (typeof VISIBLE_TAGS)[number]['id']): void {
+    const next: PromptFilters = {
+      ...applied,
+      category: '',
+      lowStock: id === 'low',
+      bestSelling: id === 'best',
+      mostProfitable: false,
+      archived: false,
+    };
+    setApplied(next);
+    setDraft(next);
+    setPage(1);
+  }
+
+  function selectPromptTag(next: Partial<PromptFilters>): void {
+    setDraft((current) => ({
+      ...current,
+      category: '',
+      lowStock: false,
+      bestSelling: false,
+      mostProfitable: false,
+      archived: false,
+      ...next,
+    }));
+  }
+
+  const allOn =
+    !applied.lowStock &&
+    !applied.bestSelling &&
+    !applied.mostProfitable &&
+    !applied.archived &&
+    applied.category === '';
 
   return (
     <View style={styles.screen}>
       <AppHeader title="Inventory" />
-      <ScrollView contentContainerStyle={styles.content}>
+      <RevealScrollView contentContainerStyle={styles.content}>
         <ShopIdentity />
         <TextInput
+          accessibilityLabel="Search inventory"
           onChangeText={(value) => {
             setQuery(value);
             setPage(1);
           }}
-          placeholder="Name or code"
+          placeholder="Name, product code, or brand"
           placeholderTextColor={colors.ink3}
           style={styles.input}
           value={query}
         />
-        <View style={styles.row}>
-          {filters(canEdit).map((item) => {
-            const id = item.id;
-            const label = item.label;
-            const on =
-              (id === '' && !lowStock && !bestSelling && !mostProfitable && !archived) ||
-              (id === 'low' && lowStock) ||
-              (id === 'best' && bestSelling) ||
-              (id === 'profit' && mostProfitable) ||
-              (id === 'archived' && archived);
-            return (
-              <Pressable
-                key={label}
-                accessibilityRole="button"
-                onPress={() => {
-                  setLowStock(id === 'low');
-                  setBestSelling(id === 'best');
-                  setMostProfitable(id === 'profit');
-                  setArchived(id === 'archived');
-                  setPage(1);
-                }}
-                style={[styles.chip, on ? styles.chipOn : null]}
-              >
-                <Text style={on ? styles.chipOnText : styles.chipText}>{label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <View style={styles.row}>
-          {(['NAME', 'STOCK', 'PRICE'] as const).map((id) => (
-            <Pressable
-              key={id}
-              accessibilityRole="button"
-              onPress={() => {
-                setSort(id);
-                setPage(1);
-              }}
-              style={[styles.chip, sort === id ? styles.chipOn : null]}
-            >
-              <Text style={sort === id ? styles.chipOnText : styles.chipText}>
-                {id === 'NAME' ? 'Name' : id === 'STOCK' ? 'Stock' : 'Price'}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        <View style={styles.row}>
+        <View style={styles.tagLine}>
+          <View style={styles.tagGroup}>
+            {VISIBLE_TAGS.map((item) => {
+              const on =
+                (item.id === 'all' && allOn) ||
+                (item.id === 'low' && applied.lowStock) ||
+                (item.id === 'best' && applied.bestSelling);
+              return (
+                <Pressable
+                  key={item.label}
+                  accessibilityRole="button"
+                  onPress={() => applyVisibleTag(item.id)}
+                  style={[styles.chip, on ? styles.chipOn : null]}
+                >
+                  <Text style={on ? styles.chipOnText : styles.chipText}>{item.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
           <Pressable
             accessibilityRole="button"
-            onPress={() => {
-              setCategory('');
-              setPage(1);
-            }}
-            style={[styles.chip, category === '' ? styles.chipOn : null]}
+            accessibilityLabel="Filters"
+            onPress={openFilters}
+            style={styles.filtersButton}
           >
-            <Text style={category === '' ? styles.chipOnText : styles.chipText}>
-              All categories
-            </Text>
+            <View style={styles.hamburger}>
+              <View style={styles.hamburgerLine} />
+              <View style={styles.hamburgerLine} />
+              <View style={styles.hamburgerLine} />
+            </View>
+            <Text style={styles.filtersButtonText}>Filters</Text>
           </Pressable>
-          {categories.map((name) => (
-            <Pressable
-              key={name}
-              accessibilityRole="button"
-              onPress={() => {
-                setCategory(name);
-                setPage(1);
-              }}
-              style={[styles.chip, category === name ? styles.chipOn : null]}
-            >
-              <Text style={category === name ? styles.chipOnText : styles.chipText}>{name}</Text>
-            </Pressable>
-          ))}
         </View>
         <Pressable
           accessibilityRole="button"
-          onPress={() => setAdding((current) => !current)}
+          onPress={() => setAdding(true)}
           style={styles.primary}
         >
-          <Text style={styles.primaryText}>{adding ? 'Close form' : 'Add product'}</Text>
+          <Text style={styles.primaryText}>Add product</Text>
         </Pressable>
-        {adding ? (
-          <View style={styles.panel}>
-            <TextInput
-              onChangeText={setName}
-              placeholder="Product name"
-              placeholderTextColor={colors.ink3}
-              style={styles.input}
-              value={name}
-            />
-            <View style={styles.row}>
-              <TextInput
-                onChangeText={setPrefix}
-                placeholder="Prefix"
-                placeholderTextColor={colors.ink3}
-                style={[styles.input, styles.grow]}
-                value={prefix}
-              />
-              <TextInput
-                onChangeText={setSuffix}
-                placeholder="Suffix code"
-                placeholderTextColor={colors.ink3}
-                style={[styles.input, styles.grow]}
-                value={suffix}
-              />
-            </View>
-            <View style={styles.row}>
-              {QUICK.map((item) => (
-                <Pressable
-                  key={item}
-                  accessibilityRole="button"
-                  onPress={() => setNewCategory(item)}
-                  style={[styles.chip, newCategory === item ? styles.chipOn : null]}
-                >
-                  <Text style={newCategory === item ? styles.chipOnText : styles.chipText}>
-                    {item}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <TextInput
-              keyboardType="decimal-pad"
-              onChangeText={setPrice}
-              placeholder="Sale price"
-              placeholderTextColor={colors.ink3}
-              style={styles.input}
-              value={price}
-            />
-            <TextInput
-              keyboardType="number-pad"
-              onChangeText={setQty}
-              placeholder="Opening quantity"
-              placeholderTextColor={colors.ink3}
-              style={styles.input}
-              value={qty}
-            />
-            <TextInput
-              keyboardType="number-pad"
-              onChangeText={setThreshold}
-              placeholder="Low stock threshold"
-              placeholderTextColor={colors.ink3}
-              style={styles.input}
-              value={threshold}
-            />
-            {canEdit ? (
-              <TextInput
-                keyboardType="decimal-pad"
-                onChangeText={setCost}
-                placeholder="Cost price"
-                placeholderTextColor={colors.ink3}
-                style={styles.input}
-                value={cost}
-              />
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              style={styles.teal}
-              onPress={() => {
-                void createShopBatch({
-                  prefix: prefix.trim(),
-                  pricePart: suffix.trim(),
-                  productName: name.trim(),
-                  category: newCategory,
-                  salePrice: price.trim(),
-                  stockQty: Number(qty) || 0,
-                  lowStockThreshold: Number(threshold) || 0,
-                  ...(canEdit && cost.trim() ? { costPrice: cost.trim() } : {}),
-                })
-                  .then(async () => {
-                    setName('');
-                    setPrefix('');
-                    setSuffix('');
-                    setPrice('');
-                    setQty('1');
-                    setCost('');
-                    setAdding(false);
-                    setNotice('Product added.');
-                    await refresh();
-                  })
-                  .catch((caught: unknown) =>
-                    setNotice(
-                      caught instanceof Error ? caught.message : 'The product could not be added',
-                    ),
-                  );
-              }}
-            >
-              <Text style={styles.primaryText}>Save product</Text>
-            </Pressable>
-          </View>
-        ) : null}
         {notice ? <Text style={styles.meta}>{notice}</Text> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {rows === null ? <SkeletonCard /> : null}
@@ -354,20 +379,395 @@ export function InventoryScreen({
             <Text style={styles.chipText}>Next</Text>
           </Pressable>
         </View>
-      </ScrollView>
+      </RevealScrollView>
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setAdding(false)}
+        transparent
+        visible={adding}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.promptFill}
+        >
+          <Pressable
+            accessibilityLabel="Close add batch prompt"
+            onPress={() => setAdding(false)}
+            style={styles.promptBackdrop}
+          />
+          <View
+            accessibilityViewIsModal
+            style={[styles.promptCard, { maxHeight: promptMaxHeight }]}
+          >
+            <View style={styles.promptHeader}>
+              <Text accessibilityRole="header" style={styles.promptHeaderTitle}>
+                ADD BATCH
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close add batch"
+                onPress={() => setAdding(false)}
+                style={styles.promptClose}
+              >
+                <Text style={styles.promptCloseMark}>×</Text>
+              </Pressable>
+            </View>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.promptBody}
+            >
+              <Field
+                label="Product name"
+                value={name}
+                error={issues.productName}
+                maxLength={160}
+                onChange={setName}
+              />
+              <View style={styles.row}>
+                <View style={styles.grow}>
+                  <Field
+                    label="Prefix"
+                    value={prefix}
+                    error={issues.prefix}
+                    maxLength={12}
+                    onChange={setPrefix}
+                  />
+                </View>
+                <View style={styles.grow}>
+                  <Field
+                    label="Suffix code"
+                    value={suffix}
+                    error={issues.pricePart}
+                    maxLength={24}
+                    onChange={setSuffix}
+                  />
+                </View>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setManualCode((current) => !current)}
+                style={styles.check}
+              >
+                <Text style={styles.meta}>
+                  {manualCode ? '☑' : '☐'} Set the product code manually
+                </Text>
+              </Pressable>
+              <RevealSection open={manualCode}>
+                <Field
+                  label="Product code"
+                  value={priceCode}
+                  error={issues.priceCode}
+                  maxLength={40}
+                  onChange={setPriceCode}
+                />
+              </RevealSection>
+              {manualCode ? null : (
+                <Text style={styles.meta}>
+                  Product code:{' '}
+                  {prefix.trim() || suffix.trim() ? `${prefix.trim()}${suffix.trim()}` : '—'}
+                </Text>
+              )}
+              <Field
+                label="Brand"
+                value={brand}
+                error={issues.brand}
+                maxLength={80}
+                onChange={setBrand}
+              />
+              <View style={styles.row}>
+                {QUICK.map((item) => (
+                  <Pressable
+                    key={item}
+                    accessibilityRole="button"
+                    onPress={() => setNewCategory(item)}
+                    style={[styles.chip, newCategory === item ? styles.chipOn : null]}
+                  >
+                    <Text style={newCategory === item ? styles.chipOnText : styles.chipText}>
+                      {item}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Field
+                label="Category"
+                value={newCategory}
+                error={issues.category}
+                maxLength={40}
+                onChange={setNewCategory}
+              />
+              <Field
+                label="Sale price"
+                value={price}
+                error={issues.salePrice}
+                keyboard="decimal-pad"
+                onChange={setPrice}
+              />
+              <Field
+                label="Initial stock qty"
+                value={qty}
+                error={issues.stockQty}
+                keyboard="number-pad"
+                onChange={setQty}
+              />
+              <Field
+                label="Low stock threshold"
+                value={threshold}
+                error={issues.lowStockThreshold}
+                keyboard="number-pad"
+                onChange={setThreshold}
+              />
+              {canEdit ? (
+                <Field
+                  label="Cost price"
+                  value={cost}
+                  error={issues.costPrice}
+                  keyboard="decimal-pad"
+                  onChange={setCost}
+                />
+              ) : null}
+              <View style={styles.promptActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setAdding(false)}
+                  style={styles.closePrompt}
+                >
+                  <Text style={styles.closePromptText}>Close</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.teal}
+                  onPress={() => {
+                    const next = inventoryIssues();
+                    setIssues(next);
+                    if (Object.keys(next).length > 0) {
+                      return;
+                    }
+                    void createShopBatch({
+                      prefix: prefix.trim(),
+                      pricePart: suffix.trim(),
+                      priceCode: manualCode ? priceCode.trim() : `${prefix.trim()}${suffix.trim()}`,
+                      manualPriceCode: manualCode,
+                      productName: name.trim(),
+                      brand: brand.trim(),
+                      category: newCategory.trim(),
+                      salePrice: price.trim(),
+                      stockQty: Number(qty),
+                      lowStockThreshold: Number(threshold),
+                      ...(canEdit && cost.trim() ? { costPrice: cost.trim() } : {}),
+                    })
+                      .then(async () => {
+                        setName('');
+                        setPrefix('');
+                        setSuffix('');
+                        setPriceCode('');
+                        setBrand('');
+                        setPrice('');
+                        setQty('0');
+                        setCost('');
+                        setIssues({});
+                        setAdding(false);
+                        setNotice('Product added.');
+                        await refresh();
+                      })
+                      .catch((caught: unknown) =>
+                        setNotice(
+                          caught instanceof Error
+                            ? caught.message
+                            : 'The product could not be added',
+                        ),
+                      );
+                  }}
+                >
+                  <Text style={styles.primaryText}>Add batch</Text>
+                </Pressable>
+              </View>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+      <Modal animationType="fade" onRequestClose={closeFilters} transparent visible={filtersOpen}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.promptFill}
+        >
+          <Pressable
+            accessibilityLabel="Close filters"
+            onPress={closeFilters}
+            style={styles.promptBackdrop}
+          />
+          <View
+            accessibilityViewIsModal
+            style={[styles.promptCard, { maxHeight: promptMaxHeight }]}
+          >
+            <Text style={styles.promptTitle}>Filters</Text>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.promptBody}
+            >
+              <View style={styles.pair}>
+                <View style={styles.grow}>
+                  <Field
+                    label="Price from"
+                    value={draft.minPrice}
+                    keyboard="decimal-pad"
+                    onChange={(minPrice) => setDraft((current) => ({ ...current, minPrice }))}
+                  />
+                </View>
+                <View style={styles.grow}>
+                  <Field
+                    label="Price up to"
+                    value={draft.maxPrice}
+                    keyboard="decimal-pad"
+                    onChange={(maxPrice) => setDraft((current) => ({ ...current, maxPrice }))}
+                  />
+                </View>
+              </View>
+              <View style={styles.pair}>
+                <View style={styles.grow}>
+                  <Field
+                    label="Stock from"
+                    value={draft.minStock}
+                    keyboard="number-pad"
+                    onChange={(minStock) =>
+                      setDraft((current) => ({
+                        ...current,
+                        minStock: minStock.replace(/\D/g, '').slice(0, 7),
+                      }))
+                    }
+                  />
+                </View>
+                <View style={styles.grow}>
+                  <Field
+                    label="Stock up to"
+                    value={draft.maxStock}
+                    keyboard="number-pad"
+                    onChange={(maxStock) =>
+                      setDraft((current) => ({
+                        ...current,
+                        maxStock: maxStock.replace(/\D/g, '').slice(0, 7),
+                      }))
+                    }
+                  />
+                </View>
+              </View>
+              <Text style={styles.label}>Sort</Text>
+              <View style={styles.row}>
+                {SORTS.map((option) => (
+                  <Pressable
+                    key={option.id}
+                    accessibilityRole="button"
+                    onPress={() => setDraft((current) => ({ ...current, sort: option.id }))}
+                    style={[styles.chip, draft.sort === option.id ? styles.chipOn : null]}
+                  >
+                    <Text style={draft.sort === option.id ? styles.chipOnText : styles.chipText}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.label}>Tags</Text>
+              <View style={styles.row}>
+                {canEdit ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => selectPromptTag({ mostProfitable: true })}
+                    style={[styles.chip, draft.mostProfitable ? styles.chipOn : null]}
+                  >
+                    <Text style={draft.mostProfitable ? styles.chipOnText : styles.chipText}>
+                      Most profitable
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {shownCategories.map((name) => (
+                  <Pressable
+                    key={name}
+                    accessibilityRole="button"
+                    onPress={() => selectPromptTag({ category: name })}
+                    style={[styles.chip, draft.category === name ? styles.chipOn : null]}
+                  >
+                    <Text style={draft.category === name ? styles.chipOnText : styles.chipText}>
+                      {name}
+                    </Text>
+                  </Pressable>
+                ))}
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => selectPromptTag({ archived: true })}
+                  style={[styles.chip, draft.archived ? styles.chipOn : null]}
+                >
+                  <Text style={draft.archived ? styles.chipOnText : styles.chipText}>Archived</Text>
+                </Pressable>
+                {hiddenCategories.length > 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setMoreOpen((current) => !current)}
+                    style={[styles.chip, selectedHidden || moreOpen ? styles.chipOn : null]}
+                  >
+                    <Text style={selectedHidden || moreOpen ? styles.chipOnText : styles.chipText}>
+                      More
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              <View style={styles.promptActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={closeFilters}
+                  style={styles.closeFilters}
+                >
+                  <Text style={styles.closeFiltersText}>Close</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={applyDraft}
+                  style={styles.applyFilters}
+                >
+                  <Text style={styles.applyFiltersText}>Apply filters</Text>
+                </Pressable>
+              </View>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
 
-function filters(canEdit: boolean): Array<{ id: string; label: string }> {
-  const items = [
-    { id: '', label: 'All' },
-    { id: 'low', label: 'Low stock' },
-    { id: 'best', label: 'Best selling' },
-    { id: 'profit', label: 'Most profitable' },
-    { id: 'archived', label: 'Archived' },
-  ];
-  return canEdit ? items : items.filter((item) => item.id !== 'profit');
+function Field({
+  label,
+  value,
+  error,
+  maxLength,
+  keyboard,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  error?: string;
+  maxLength?: number;
+  keyboard?: 'decimal-pad' | 'number-pad';
+  onChange: (value: string) => void;
+}): React.ReactElement {
+  return (
+    <View style={{ gap: 4 }}>
+      <Text style={styles.meta}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        keyboardType={keyboard}
+        maxLength={maxLength}
+        onChangeText={onChange}
+        placeholder={label}
+        placeholderTextColor={colors.ink3}
+        style={[styles.input, error ? styles.inputBad : null]}
+        value={value}
+      />
+      {error ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {error}
+        </Text>
+      ) : null}
+    </View>
+  );
 }
 
 function rupee(value: string): string {
@@ -378,21 +778,144 @@ function rupee(value: string): string {
   return `₨ ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function numberOrUndefined(value: string): number | undefined {
+  if (value.trim().length === 0) {
+    return undefined;
+  }
+  const parsed = Number(value);
+  return Number.isInteger(parsed) ? parsed : undefined;
+}
+
+function moneyOrUndefined(value: string): string | undefined {
+  const trimmed = value.trim();
+  return MONEY.test(trimmed) ? trimmed : undefined;
+}
+
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.canvas, flex: 1 },
+  screen: { backgroundColor: 'transparent', flex: 1 },
   content: { gap: 10, padding: 12, paddingBottom: 32 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   grow: { flex: 1, minWidth: 120 },
-  input: {
+  tagLine: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'nowrap',
+    gap: 8,
+    justifyContent: 'space-between',
+  },
+  tagGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  filtersButton: {
+    alignItems: 'center',
+    backgroundColor: glass.chip,
+    borderColor: glass.edge,
+    borderRadius: glass.radiusInner,
+    borderWidth: 1,
+    flexDirection: 'row',
+    flexShrink: 0,
+    gap: 10,
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  hamburger: { gap: 3, justifyContent: 'center', width: 18 },
+  hamburgerLine: { backgroundColor: colors.navy, borderRadius: 1, height: 2 },
+  filtersButtonText: { color: colors.navy, fontSize: 16, fontWeight: '600' },
+  label: { color: colors.ink2, fontSize: 12, fontWeight: '600' },
+  promptFill: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 16,
+  },
+  promptBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(26, 30, 46, 0.4)',
+  },
+  promptCard: {
+    backgroundColor: glass.cardStrong,
+    borderColor: glass.edge,
+    borderRadius: glass.radius,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  promptTitle: {
+    backgroundColor: colors.navy,
+    color: colors.white,
+    fontSize: 18,
+    fontWeight: '600',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  promptHeader: {
+    alignItems: 'center',
+    backgroundColor: colors.navy,
+    flexDirection: 'row',
+    minHeight: 44,
+    paddingLeft: 16,
+    paddingRight: 4,
+  },
+  promptHeaderTitle: {
+    color: colors.white,
+    flex: 1,
+    fontSize: 18,
+    fontWeight: '600',
+    paddingVertical: 12,
+  },
+  promptClose: {
+    alignItems: 'center',
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  promptCloseMark: {
+    color: colors.white,
+    fontSize: 26,
+    fontWeight: '600',
+    lineHeight: 28,
+  },
+  promptBody: { gap: 8, padding: 16, paddingBottom: 20 },
+  promptActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  closePrompt: {
+    alignItems: 'center',
+    backgroundColor: colors.red,
+    borderRadius: 8,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+  },
+  closePromptText: { color: colors.white, fontSize: 14, fontWeight: '600' },
+  closeFilters: {
+    alignItems: 'center',
     backgroundColor: colors.white,
     borderColor: colors.line,
-    borderRadius: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+  },
+  closeFiltersText: { color: colors.ink2, fontSize: 14, fontWeight: '600' },
+  applyFilters: {
+    alignItems: 'center',
+    backgroundColor: colors.blue,
+    borderRadius: 8,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 14,
+  },
+  applyFiltersText: { color: colors.white, fontSize: 14, fontWeight: '600' },
+  check: { minHeight: 44, justifyContent: 'center' },
+  input: {
+    backgroundColor: glass.cardStrong,
+    borderColor: glass.edge,
+    borderRadius: glass.radiusInner,
     borderWidth: 1,
     color: colors.ink,
     fontSize: 16,
     minHeight: 44,
     paddingHorizontal: 12,
   },
+  inputBad: { borderColor: colors.red },
   chip: {
     backgroundColor: colors.white,
     borderColor: colors.line,
@@ -416,18 +939,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.teal,
     borderRadius: 12,
+    flex: 1,
     justifyContent: 'center',
     minHeight: 44,
   },
   primaryText: { color: colors.white, fontSize: 15, fontWeight: '700' },
-  panel: {
-    backgroundColor: colors.white,
-    borderColor: colors.navy,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 8,
-    padding: 12,
-  },
   meta: { color: colors.ink2, fontSize: 14 },
   error: { color: colors.red, fontSize: 14 },
 });

@@ -1,23 +1,28 @@
 'use client';
 
 import type {
+  AlertCategory,
   AlertType,
   RetailerAlert,
   RetailerFeature,
   RetailerInvoiceRow,
 } from '@optiworld/shared';
 import {
+  Ban,
   Banknote,
   BarChart3,
   Bell,
   ClipboardList,
   Clock,
+  FileWarning,
   FlaskConical,
+  LayoutGrid,
   ListChecks,
   Package,
   Receipt,
   Store,
   Users,
+  type LucideIcon,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
@@ -36,43 +41,36 @@ import {
 import { loadRetailerProfile } from './retailer-account-api';
 import { canSeeRetailerNav, initials, type RetailerNavItem } from './retailer-nav';
 
-const SHORTCUTS: readonly (RetailerNavItem & {
-  tone: 'blue' | 'teal' | 'amber' | 'navy';
-})[] = [
+const SHORTCUTS: readonly RetailerNavItem[] = [
   {
     href: '/retailer/customers',
     label: 'Customers',
     icon: Users,
     feature: 'customers',
-    tone: 'blue',
   },
   {
     href: '/retailer/reports/sales',
     label: 'Sales',
     icon: Banknote,
     feature: 'reports',
-    tone: 'teal',
   },
   {
     href: '/retailer/reports/sales/reports',
     label: 'Reports',
     icon: BarChart3,
     feature: 'reports',
-    tone: 'navy',
   },
   {
     href: '/retailer/inventory',
     label: 'Inventory',
     icon: Package,
     feature: 'inventory',
-    tone: 'navy',
   },
   {
     href: '/retailer/orders',
     label: 'Orders',
     icon: ClipboardList,
     feature: 'orders',
-    tone: 'amber',
   },
   {
     href: '/retailer/alerts',
@@ -80,44 +78,72 @@ const SHORTCUTS: readonly (RetailerNavItem & {
     icon: Bell,
     feature: 'alerts',
     badge: 'alerts',
-    tone: 'amber',
   },
   {
     href: '/retailer/lab-jobs',
     label: 'Lab jobs',
     icon: ListChecks,
     feature: 'labJobs',
-    tone: 'blue',
   },
   {
     href: '/retailer/lab-orders',
     label: 'Orders in Lab',
     icon: Clock,
     feature: 'billing',
-    tone: 'teal',
   },
   {
     href: '/retailer/laboratories',
     label: 'Laboratories',
     icon: FlaskConical,
     feature: 'laboratories',
-    tone: 'teal',
   },
   {
     href: '/retailer/wholesalers',
     label: 'Wholesalers',
     icon: Store,
     feature: 'wholesalers',
-    tone: 'navy',
   },
 ];
 
-const TONE_CLASS = {
-  blue: 'border-action bg-action-soft text-action',
-  teal: 'border-teal bg-teal-soft text-teal',
-  amber: 'border-amber bg-amber-soft text-amber',
-  navy: 'border-navy bg-canvas text-navy',
-} as const;
+const TONE_CLASS = [
+  'bg-action-soft text-action',
+  'bg-amber-soft text-amber',
+  'bg-[var(--ow-work-soft)] text-[var(--ow-work)]',
+  'bg-[var(--ow-sent-soft)] text-[var(--ow-sent)]',
+  'bg-[var(--ow-navy-soft)] text-navy',
+  'bg-teal-soft text-teal',
+] as const;
+
+function shortcutToneIndexes(count: number, columnSets: readonly number[]): number[] {
+  const neighbors = Array.from({ length: count }, () => new Set<number>());
+  for (const columns of columnSets) {
+    for (let index = 0; index < count; index += 1) {
+      const column = index % columns;
+      if (column + 1 < columns && index + 1 < count) {
+        neighbors[index]?.add(index + 1);
+        neighbors[index + 1]?.add(index);
+      }
+      if (index + columns < count) {
+        neighbors[index]?.add(index + columns);
+        neighbors[index + columns]?.add(index);
+      }
+    }
+  }
+  const assigned = Array.from({ length: count }, () => -1);
+  for (let index = 0; index < count; index += 1) {
+    const used = new Set(
+      [...(neighbors[index] ?? [])]
+        .map((neighbor) => assigned[neighbor] ?? -1)
+        .filter((tone) => tone >= 0),
+    );
+    let tone = 0;
+    while (used.has(tone)) {
+      tone += 1;
+    }
+    assigned[index] = tone;
+  }
+  return assigned;
+}
 
 export function RetailerDashboard({ userName }: { userName: string }): React.ReactElement {
   const { data: session } = useSession();
@@ -132,6 +158,7 @@ export function RetailerDashboard({ userName }: { userName: string }): React.Rea
   const token = session?.accessToken;
   const canBill = isOwner || features?.includes('billing') === true;
   const shortcuts = SHORTCUTS.filter((item) => canSeeRetailerNav(item, role, features));
+  const shortcutTones = shortcutToneIndexes(shortcuts.length, [2, 4]);
 
   useEffect(() => {
     if (!token) {
@@ -169,18 +196,18 @@ export function RetailerDashboard({ userName }: { userName: string }): React.Rea
   const unread = dashboard?.alertMeta.total ?? 0;
 
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-6xl gap-3">
+    <div className="grid w-full min-w-0 max-w-full gap-3">
       {error ? (
         <p className="text-sm text-danger" role="alert">
           {error}
         </p>
       ) : null}
       <ShopCard shop={shop} />
-      <section className="rounded-xl bg-navy p-4 text-white">
-        <p className="text-sm text-white/75">
+      <section className="ow-glass-card-strong p-4">
+        <p className="relative text-sm text-ink2">
           {greeting(new Date())}, {firstName(userName)}
         </p>
-        <div className="mt-3 grid grid-cols-2 gap-3">
+        <div className="relative mt-3 grid grid-cols-2 gap-3">
           <HeroStat
             label="Today's sales"
             value={dashboard ? formatRupee(dashboard.stats.todaySales) : '—'}
@@ -194,57 +221,74 @@ export function RetailerDashboard({ userName }: { userName: string }): React.Rea
       {canBill ? (
         <Link
           href="/retailer/billing/new"
-          className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-action px-4 text-md font-semibold text-white"
+          className="flex min-h-12 items-center justify-center gap-2 rounded-[18px] bg-action px-4 text-md font-semibold text-white"
         >
           <Receipt size={20} aria-hidden="true" />
           New bill
         </Link>
       ) : features === null && !isOwner ? (
-        <div
-          className="h-12 animate-pulse rounded-xl border border-line bg-white"
-          aria-busy="true"
-        />
+        <div className="ow-glass-card h-12 animate-pulse" aria-busy="true" />
       ) : null}
-      <section className="grid gap-3">
-        <h2 className="text-md font-semibold text-ink">Shortcuts</h2>
+      <section className="ow-glass-card grid gap-3 p-3">
+        <div className="relative">
+          <SectionHeading icon={LayoutGrid}>Shortcuts</SectionHeading>
+        </div>
         {features === null && !isOwner ? (
-          <div
-            className="h-24 animate-pulse rounded-xl border border-line bg-white"
-            aria-busy="true"
-          />
+          <div className="ow-glass-chip relative h-24 animate-pulse" aria-busy="true" />
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {shortcuts.map((item) => (
-              <Shortcut key={item.href} item={item} badge={item.badge === 'alerts' ? unread : 0} />
+          <div className="relative grid grid-cols-2 gap-3 overflow-x-hidden sm:grid-cols-4">
+            {shortcuts.map((item, index) => (
+              <Shortcut
+                key={item.href}
+                item={item}
+                tone={shortcutTones[index] ?? 0}
+                badge={item.badge === 'alerts' ? unread : 0}
+              />
             ))}
           </div>
         )}
       </section>
-      <section className="grid gap-3">
-        <h2 className="text-md font-semibold text-ink">Recent alerts</h2>
+      <section className="ow-glass-card grid gap-3 p-3">
+        <div className="relative">
+          <SectionHeading icon={Bell}>Recent alerts</SectionHeading>
+        </div>
         {dashboard && alerts.length === 0 ? (
-          <p className="text-sm text-ink3">No unread alerts.</p>
+          <p className="relative text-sm text-ink2">No unread alerts.</p>
         ) : null}
         {!dashboard && !error ? (
-          <div
-            className="h-20 animate-pulse rounded-xl border border-line bg-white"
-            aria-busy="true"
-          />
+          <div className="ow-glass-chip relative h-20 animate-pulse" aria-busy="true" />
         ) : null}
         {alerts.map((alert) => (
           <AlertCard key={alert.id} alert={alert} token={token} />
         ))}
       </section>
-      <section className="grid gap-3">
-        <h2 className="text-md font-semibold text-ink">Recent invoices</h2>
+      <section className="ow-glass-card grid gap-3 p-3">
+        <div className="relative">
+          <SectionHeading icon={Receipt}>Recent invoices</SectionHeading>
+        </div>
         {dashboard && invoices.length === 0 ? (
-          <p className="text-sm text-ink3">No invoices yet.</p>
+          <p className="relative text-sm text-ink2">No invoices yet.</p>
         ) : null}
         {invoices.map((invoice) => (
           <InvoiceCard key={invoice.id} invoice={invoice} />
         ))}
       </section>
     </div>
+  );
+}
+
+function SectionHeading({
+  icon: Icon,
+  children,
+}: {
+  icon: LucideIcon;
+  children: string;
+}): React.ReactElement {
+  return (
+    <h2 className="flex min-w-0 items-center gap-2 text-md font-semibold text-ink">
+      <Icon size={18} className="shrink-0" aria-hidden="true" />
+      <span className="min-w-0">{children}</span>
+    </h2>
   );
 }
 
@@ -260,20 +304,18 @@ function ShopCard({
   } | null;
 }): React.ReactElement | null {
   if (!shop) {
-    return (
-      <div className="h-20 animate-pulse rounded-xl border border-line bg-white" aria-busy="true" />
-    );
+    return <div className="ow-glass-card h-20 animate-pulse" aria-busy="true" />;
   }
   const contact = [shop.city, shop.phone]
     .filter((part): part is string => Boolean(part))
     .join(' · ');
   return (
-    <article className="flex items-start gap-3 rounded-xl border border-navy bg-white p-3">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-navy text-sm font-semibold text-white">
+    <article className="ow-glass-card-strong flex items-start gap-3 p-3">
+      <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-navy text-sm font-semibold text-white">
         {initials(shop.name)}
       </span>
-      <span className="min-w-0">
-        <span className="block truncate text-md font-semibold text-navy">{shop.name}</span>
+      <span className="relative min-w-0">
+        <span className="block truncate text-md font-semibold text-ink">{shop.name}</span>
         {shop.about ? <span className="block text-sm italic text-ink2">{shop.about}</span> : null}
         <span className="block text-sm text-ink2">{contact || 'Contact not set'}</span>
         {shop.address ? <span className="block text-sm text-ink2">{shop.address}</span> : null}
@@ -285,31 +327,34 @@ function ShopCard({
 function HeroStat({ label, value }: { label: string; value: string }): React.ReactElement {
   return (
     <div>
-      <p className="text-xs uppercase tracking-wide text-white/60">{label}</p>
-      <p className="mt-1 text-2xl font-semibold">{value}</p>
+      <p className="text-xs uppercase tracking-wide text-ink2">{label}</p>
+      <p className="mt-1 whitespace-nowrap text-xl font-semibold text-ink sm:text-2xl">{value}</p>
     </div>
   );
 }
 
 function Shortcut({
   item,
+  tone,
   badge,
 }: {
   item: (typeof SHORTCUTS)[number];
+  tone: number;
   badge: number;
 }): React.ReactElement {
   const Icon = item.icon;
+  const toneClass = TONE_CLASS[tone % TONE_CLASS.length] ?? TONE_CLASS[0];
   return (
     <Link
       href={item.href}
-      className={`relative flex min-h-[88px] flex-col justify-center gap-2 rounded-xl border p-3 ${TONE_CLASS[item.tone]}`}
+      className="ow-glass-chip relative flex min-h-[88px] min-w-0 flex-col justify-center gap-2 p-3"
     >
-      <span className="grid h-9 w-9 place-items-center rounded-lg bg-white">
+      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${toneClass}`}>
         <Icon size={20} aria-hidden="true" />
       </span>
-      <span className="text-sm font-medium text-ink">{item.label}</span>
+      <span className="min-w-0 break-words text-sm font-medium text-ink">{item.label}</span>
       {badge > 0 ? (
-        <span className="absolute right-2 top-2 rounded-full bg-action px-1.5 py-0.5 text-xs font-semibold text-white">
+        <span className="absolute right-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-action px-1.5 py-0.5 text-xs font-semibold text-white">
           {badge > 99 ? '99+' : badge}
         </span>
       ) : null}
@@ -324,6 +369,8 @@ function AlertCard({
   alert: RetailerAlert;
   token: string | undefined;
 }): React.ReactElement {
+  const look = alertCategoryLook(alert.type);
+  const Icon = look.icon;
   return (
     <Link
       href={alertHref(alert)}
@@ -332,40 +379,135 @@ function AlertCard({
           void markAlertRead(token, alert.id).catch(() => undefined);
         }
       }}
-      className={`block rounded-xl border border-line border-l-[5px] bg-white p-3 ${alertBorder(alert.type)}`}
+      className={`ow-glass-card-strong relative flex min-h-11 min-w-0 items-start gap-3 border-l-[5px] p-3 ${look.card}`}
     >
-      <span className="block text-sm font-medium text-ink">{alert.title}</span>
-      <span className="mt-1 block text-sm text-ink3">{formatRelativeTime(alert.createdAt)}</span>
+      <Icon size={18} className={`relative mt-0.5 shrink-0 ${look.iconClass}`} aria-hidden="true" />
+      <span className="relative min-w-0">
+        <span className="block break-words text-sm font-medium text-ink">{alert.title}</span>
+        <span className="mt-1 block text-sm text-ink3">{formatRelativeTime(alert.createdAt)}</span>
+      </span>
     </Link>
   );
 }
 
 function InvoiceCard({ invoice }: { invoice: RetailerInvoiceRow }): React.ReactElement {
+  const look = invoiceCategoryLook(invoice);
+  const Icon = look.icon;
   return (
     <Link
       href={`/retailer/billing/${invoice.id}`}
-      className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-line border-l-[5px] border-l-teal bg-white p-3"
+      aria-label={`${look.label} invoice ${invoice.invoiceNumber}, ${invoice.customerName}`}
+      className={`ow-glass-card-strong relative flex min-h-11 min-w-0 items-center justify-between gap-3 border-l-[5px] p-3 ${look.card}`}
     >
-      <span className="min-w-0">
-        <span className="block truncate text-sm font-medium text-ink">{invoice.customerName}</span>
-        <span className="mt-1 block text-sm text-ink3">
-          #{invoice.invoiceNumber} · {formatShortDate(invoice.issuedAt)}
+      <span className="relative flex min-w-0 items-start gap-2">
+        <Icon size={18} className={`mt-0.5 shrink-0 ${look.iconClass}`} aria-hidden="true" />
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium text-ink">
+            {invoice.customerName}
+          </span>
+          <span className="mt-1 block truncate text-sm text-ink2">
+            #{invoice.invoiceNumber} · {formatShortDate(invoice.issuedAt)}
+          </span>
         </span>
       </span>
-      <span className="shrink-0 text-sm font-medium text-ink">{formatRupee(invoice.amount)}</span>
+      <span className="relative shrink-0 text-sm font-medium text-ink">
+        {formatRupee(invoice.amount)}
+      </span>
     </Link>
   );
 }
 
-function alertBorder(type: AlertType): string {
-  if (type === 'PAYMENT_OVERDUE') {
-    return 'border-l-danger';
+const INVOICE_CATEGORY_LOOK: Record<
+  'PAID' | 'CREDIT' | 'CANCELLED',
+  { card: string; iconClass: string; icon: LucideIcon; label: string }
+> = {
+  PAID: {
+    card: 'border-l-teal',
+    iconClass: 'text-teal',
+    icon: Banknote,
+    label: 'Paid',
+  },
+  CREDIT: {
+    card: 'border-l-action',
+    iconClass: 'text-action',
+    icon: Clock,
+    label: 'Credit',
+  },
+  CANCELLED: {
+    card: 'border-l-danger',
+    iconClass: 'text-danger',
+    icon: Ban,
+    label: 'Cancelled',
+  },
+};
+
+function invoiceCategory(invoice: RetailerInvoiceRow): 'PAID' | 'CREDIT' | 'CANCELLED' {
+  if (invoice.cancelled) {
+    return 'CANCELLED';
   }
-  if (type === 'LOW_STOCK' || type === 'PAYMENT_DUE' || type === 'INVOICE_REVIEW') {
-    return 'border-l-amber';
+  return invoice.status;
+}
+
+function invoiceCategoryLook(invoice: RetailerInvoiceRow): {
+  card: string;
+  iconClass: string;
+  icon: LucideIcon;
+  label: string;
+} {
+  return INVOICE_CATEGORY_LOOK[invoiceCategory(invoice)];
+}
+
+const ALERT_CATEGORY_LOOK: Record<
+  Exclude<AlertCategory, 'ALL'>,
+  { card: string; iconClass: string; icon: LucideIcon }
+> = {
+  ORDERS: {
+    card: 'border-l-action',
+    iconClass: 'text-action',
+    icon: ClipboardList,
+  },
+  LAB_JOBS: {
+    card: 'border-l-teal',
+    iconClass: 'text-teal',
+    icon: FlaskConical,
+  },
+  PAYMENTS: {
+    card: 'border-l-danger',
+    iconClass: 'text-danger',
+    icon: Banknote,
+  },
+  LOW_STOCK: {
+    card: 'border-l-amber',
+    iconClass: 'text-amber',
+    icon: Package,
+  },
+  REVIEWS: {
+    card: 'border-l-navy',
+    iconClass: 'text-navy',
+    icon: FileWarning,
+  },
+};
+
+function alertCategory(type: AlertType): Exclude<AlertCategory, 'ALL'> {
+  if (type === 'LOW_STOCK') {
+    return 'LOW_STOCK';
   }
-  if (type === 'LAB_JOB_READY' || type === 'ORDER_DELIVERED' || type === 'ORDER_DISPATCHED') {
-    return 'border-l-teal';
+  if (type === 'PAYMENT_DUE' || type === 'PAYMENT_OVERDUE') {
+    return 'PAYMENTS';
   }
-  return 'border-l-action';
+  if (type === 'LAB_JOB_STATUS' || type === 'LAB_JOB_READY' || type === 'CONNECTION_REQUEST') {
+    return 'LAB_JOBS';
+  }
+  if (type === 'INVOICE_REVIEW') {
+    return 'REVIEWS';
+  }
+  return 'ORDERS';
+}
+
+function alertCategoryLook(type: AlertType): {
+  card: string;
+  iconClass: string;
+  icon: LucideIcon;
+} {
+  return ALERT_CATEGORY_LOOK[alertCategory(type)];
 }

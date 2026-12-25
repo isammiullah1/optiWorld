@@ -55,6 +55,7 @@ export async function recordCartSale(input: {
     unitPrice: string;
     prescription?: CartLineInput['prescription'];
     prescriptions?: CartLineInput['prescriptions'];
+    repeatPrescriptionAndLab?: boolean;
   }>;
   discount: string;
   status: InvoiceStatus;
