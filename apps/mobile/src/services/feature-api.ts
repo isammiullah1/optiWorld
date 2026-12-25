@@ -1,5 +1,7 @@
 import {
   AgingReportSchema,
+  CreditReportSchema,
+  CustomerReportSchema,
   DeliveryListSchema,
   AdjustLabStockSchema,
   AdjustStockSchema,
@@ -8,6 +10,7 @@ import {
   InventoryCategoryRuleSchema,
   InventoryDetailSchema,
   LabInventoryItemSchema,
+  SaveLabInventorySchema,
   LabBillSchema,
   LabBoardSchema,
   LabIncomeSchema,
@@ -23,12 +26,15 @@ import {
   ShopLabOrderDetailSchema,
   ShopLabOrderListSchema,
   ShopLabServiceSchema,
+  UpdateShopLabOrderNotesSchema,
   UpdateInventorySchema,
   UpdateWholesalerListingProfileSchema,
   WholesalerAccessSchema,
   WholesalerLedgerSchema,
   WholesalerListingProfileSchema,
   type AgingReport,
+  type CreditReport,
+  type CustomerReport,
   type DeliveryList,
   type AdjustStockRequest,
   type CreateInventoryRequest,
@@ -37,20 +43,23 @@ import {
   type InventoryDetail,
   type AdjustLabStockRequest,
   type LabInventoryItem,
+  type SaveLabInventoryRequest,
   type LabBill,
   type LabIncome,
   type LabServiceRow,
+  type SaveLabServiceRequest,
   type LedgerSummary,
   type QuoteRequest,
   type RetailerSessionProfile,
   type RetailerSettings,
   type ShopLogoResult,
+  type UpdateRetailerSettingsRequest,
   type UpdateRetailerShopProfileRequest,
   type SalesReport,
   type ShopLabOrderDetail,
   type ShopLabOrderList,
-  type SaveLabServiceRequest,
   type ShopLabService,
+  type UpdateShopLabOrderNotesRequest,
   type UpdateShopLabOrderRequest,
   type UpdateInventoryRequest,
   type UpdateWholesalerListingProfileRequest,
@@ -108,6 +117,19 @@ export function updateShopLabOrder(
   return send(shopApi(`/lab-orders/${orderId}/status`), 'POST', body, ShopLabOrderDetailSchema);
 }
 
+export function saveShopLabOrderNotes(
+  orderId: string,
+  notes: string,
+): Promise<{ notes: string | null }> {
+  const body: UpdateShopLabOrderNotesRequest = UpdateShopLabOrderNotesSchema.parse({ notes });
+  return send(
+    shopApi(`/lab-orders/${orderId}/notes`),
+    'PATCH',
+    body,
+    z.object({ notes: z.string().nullable() }),
+  );
+}
+
 export function loadShopSales(from: string, to: string): Promise<SalesReport> {
   return getData(shopApi(`/reports/sales?from=${from}&to=${to}`), SalesReportSchema);
 }
@@ -118,6 +140,21 @@ export function loadShopLedger(): Promise<LedgerSummary> {
 
 export function loadShopAging(): Promise<AgingReport> {
   return getData(shopApi('/ledger/aging'), AgingReportSchema);
+}
+
+export function sendPaymentReminders(customerIds: string[]): Promise<void> {
+  return sendOk(shopApi('/reminders/send'), 'POST', { customerIds });
+}
+
+export function loadCustomerReport(from: string, to: string): Promise<CustomerReport> {
+  return getData(
+    shopApi(`/reports/customers?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+    CustomerReportSchema,
+  );
+}
+
+export function loadCreditReport(): Promise<CreditReport> {
+  return getData(shopApi('/reports/credit'), CreditReportSchema);
 }
 
 export async function loadShopStock(): Promise<{ rows: InventoryBatchRecord[] }> {
@@ -150,6 +187,10 @@ export async function loadInventoryPage(input: {
   archived: boolean;
   sort: 'NAME' | 'STOCK' | 'PRICE';
   page: number;
+  minPrice?: string;
+  maxPrice?: string;
+  minStock?: number;
+  maxStock?: number;
 }): Promise<{
   rows: InventoryBatchRecord[];
   categories: string[];
@@ -174,6 +215,18 @@ export async function loadInventoryPage(input: {
   }
   if (input.archived) {
     params.set('archived', 'true');
+  }
+  if (input.minPrice) {
+    params.set('minPrice', input.minPrice);
+  }
+  if (input.maxPrice) {
+    params.set('maxPrice', input.maxPrice);
+  }
+  if (input.minStock !== undefined) {
+    params.set('minStock', String(input.minStock));
+  }
+  if (input.maxStock !== undefined) {
+    params.set('maxStock', String(input.maxStock));
   }
   const token = await requiredToken();
   const response = await fetch(`${API_BASE}${shopApi('/inventory')}?${params.toString()}`, {
@@ -205,7 +258,10 @@ export async function loadInventoryPage(input: {
 export function createShopBatch(input: {
   prefix: string;
   pricePart: string;
+  priceCode?: string;
+  manualPriceCode?: boolean;
   productName: string;
+  brand?: string;
   category: string;
   salePrice: string;
   stockQty: number;
@@ -256,6 +312,19 @@ export type OrgIdentity = {
   about: string | null;
   logoUrl: string | null;
 };
+
+export function saveLabInventory(
+  input: SaveLabInventoryRequest,
+  itemId?: string,
+): Promise<LabInventoryItem> {
+  const body = SaveLabInventorySchema.parse(input);
+  return send(
+    itemId ? `/api/v1/lab/inventory/${itemId}` : '/api/v1/lab/inventory',
+    itemId ? 'PATCH' : 'POST',
+    body,
+    LabInventoryItemSchema,
+  );
+}
 
 export function adjustLabStock(
   itemId: string,
@@ -362,6 +431,10 @@ export function saveBillTerms(billTerms: string): Promise<RetailerSettings> {
   return send(shopApi('/settings'), 'PATCH', { billTerms }, RetailerSettingsSchema);
 }
 
+export function saveShopSettings(input: UpdateRetailerSettingsRequest): Promise<RetailerSettings> {
+  return send(shopApi('/settings'), 'PATCH', input, RetailerSettingsSchema);
+}
+
 export function uploadBillLogo(image: string): Promise<RetailerSettings> {
   return send(shopApi('/bill-logo'), 'POST', { image }, RetailerSettingsSchema);
 }
@@ -390,16 +463,40 @@ export function markDelivered(deliveryId: string): Promise<void> {
   return sendOk(`/api/v1/retailer/deliveries/${deliveryId}/deliver`, 'POST', {});
 }
 
-export function loadRetailerLabBills(): Promise<LabBill[]> {
-  return getData('/api/v1/retailer/lab-bills', z.array(LabBillSchema));
+export function loadRetailerLabBills(range?: { from?: string; to?: string }): Promise<LabBill[]> {
+  return getData(`/api/v1/retailer/lab-bills${billQuery(range)}`, z.array(LabBillSchema));
 }
 
-export function loadLabBills(): Promise<LabBill[]> {
-  return getData('/api/v1/lab/bills', z.array(LabBillSchema));
+export function loadLabBills(range?: { from?: string; to?: string }): Promise<LabBill[]> {
+  return getData(`/api/v1/lab/bills${billQuery(range)}`, z.array(LabBillSchema));
+}
+
+function billQuery(range?: { from?: string; to?: string }): string {
+  const params = new URLSearchParams();
+  if (range?.from) {
+    params.set('from', range.from);
+  }
+  if (range?.to) {
+    params.set('to', range.to);
+  }
+  const query = params.toString();
+  return query.length > 0 ? `?${query}` : '';
 }
 
 export function loadLabServices(): Promise<LabServiceRow[]> {
   return getData('/api/v1/lab/services', z.array(LabServiceSchema));
+}
+
+export function saveLabService(
+  serviceId: string | null,
+  body: SaveLabServiceRequest,
+): Promise<LabServiceRow> {
+  return send(
+    serviceId ? `/api/v1/lab/services/${serviceId}` : '/api/v1/lab/services',
+    serviceId ? 'PATCH' : 'POST',
+    body,
+    LabServiceSchema,
+  );
 }
 
 export function loadLabIncome(from: string, to: string): Promise<LabIncome> {

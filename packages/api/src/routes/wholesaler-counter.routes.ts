@@ -101,6 +101,7 @@ export function createWholesalerCounterRouter(): Router {
   router.get('/lab-orders', ...shop, billing, shopLabs.list);
   router.get('/lab-orders/:orderId', ...shop, billing, shopLabs.detail);
   router.post('/lab-orders/:orderId/status', ...shop, billing, shopLabs.update);
+  router.patch('/lab-orders/:orderId/notes', ...shop, billing, shopLabs.notes);
   router.get('/invoices', ...shop, sales, dashboard.invoices);
   router.post('/invoices', ...shop, billing, pos.createInvoice);
   router.get('/invoices/:invoiceId/receipt', ...shop, billing, pos.receipt);

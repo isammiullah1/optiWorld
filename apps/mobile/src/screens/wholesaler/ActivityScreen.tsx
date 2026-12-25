@@ -4,23 +4,26 @@ import { useNavigation } from '@react-navigation/native';
 import type { WholesalerOrderActivity } from '@optiworld/shared';
 
 import { AppHeader, SkeletonCard, StatusBadge } from '../../components/shared';
+import { downloadOrderActivityFile } from '../../services/download-file';
 import { loadWholesalerActivity, recentUtcRange } from '../../services/mobile-directory';
 import { colors } from '../../theme/colors';
+import { ExportButtons } from '../shared/ExportButtons';
 
 export function ActivityScreen(): React.ReactElement {
   const navigation = useNavigation();
   const [data, setData] = useState<WholesalerOrderActivity | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const range = recentUtcRange(30);
 
   const refresh = useCallback(async (): Promise<void> => {
-    const range = recentUtcRange(30);
     try {
       setData(await loadWholesalerActivity(range.from, range.to));
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Order activity could not be loaded');
     }
-  }, []);
+  }, [range.from, range.to]);
 
   useEffect(() => {
     void refresh();
@@ -30,6 +33,20 @@ export function ActivityScreen(): React.ReactElement {
     <View style={styles.screen}>
       <AppHeader title="Order activity" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={styles.content}>
+        <ExportButtons
+          busy={exporting}
+          onExport={(format) => {
+            setExporting(true);
+            setError(null);
+            void downloadOrderActivityFile(range.from, range.to, format)
+              .catch((caught: unknown) =>
+                setError(
+                  caught instanceof Error ? caught.message : 'The file could not be downloaded',
+                ),
+              )
+              .finally(() => setExporting(false));
+          }}
+        />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {!data && !error ? <SkeletonCard /> : null}
         {data ? (
@@ -67,7 +84,7 @@ function Count({ label, value }: { label: string; value: number }): React.ReactE
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.canvas, flex: 1 },
+  screen: { backgroundColor: 'transparent', flex: 1 },
   content: { gap: 8, padding: 12 },
   error: { color: colors.red, fontSize: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

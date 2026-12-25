@@ -20,8 +20,10 @@ import {
   Plus,
   Search,
   Truck,
+  ClipboardList,
   X,
 } from 'lucide-react';
+import { PageHeading } from '@/components/PageHeading';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -200,16 +202,15 @@ export function RetailerOrders(): React.ReactElement {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">
-            {wholesalerId && partnerName ? `Orders with ${partnerName}` : 'Orders'}
-          </h1>
-          <p className="text-sm text-ink2">
-            {wholesalerId
+        <PageHeading
+          icon={ClipboardList}
+          title={wholesalerId && partnerName ? `Orders with ${partnerName}` : 'Orders'}
+          subtitle={
+            wholesalerId
               ? `Pending and past orders${partnerName ? ` with ${partnerName}` : ' with this wholesaler'}.`
-              : 'Orders placed with connected wholesalers.'}
-          </p>
-        </div>
+              : 'Orders placed with connected wholesalers.'
+          }
+        />
         <button
           type="button"
           className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-action px-4 text-sm font-medium text-white"

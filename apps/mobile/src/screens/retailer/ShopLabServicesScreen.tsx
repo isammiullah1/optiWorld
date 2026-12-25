@@ -1,11 +1,12 @@
 import { useCallback, useState, type ReactElement } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { ShopLabService } from '@optiworld/shared';
 
 import { AppHeader } from '../../components/shared';
 import { loadShopLabServices, saveShopLabService } from '../../services/feature-api';
 import { colors } from '../../theme/colors';
+import { RevealScrollView } from '../../utils/reveal-section';
 
 export function ShopLabServicesScreen({
   canEdit,
@@ -17,6 +18,8 @@ export function ShopLabServicesScreen({
   const [rows, setRows] = useState<ShopLabService[] | null>(null);
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [priceError, setPriceError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(() => {
@@ -35,7 +38,7 @@ export function ShopLabServicesScreen({
   return (
     <View style={styles.screen}>
       <AppHeader title="Lab services" onBack={onBack} />
-      <ScrollView contentContainerStyle={styles.body}>
+      <RevealScrollView contentContainerStyle={styles.body}>
         <Text style={styles.intro}>
           These jobs and prices are filled in on the bill. You can still change the price on that
           bill. The amount is lab expense, not part of the customer total.
@@ -58,21 +61,35 @@ export function ShopLabServicesScreen({
             <TextInput
               accessibilityLabel="New lab job"
               value={name}
-              onChangeText={setName}
-              style={styles.input}
+              onChangeText={(value) => {
+                setName(value);
+                setNameError(null);
+              }}
+              style={[styles.input, nameError ? styles.inputBad : null]}
             />
+            {nameError ? <Text style={styles.fieldError}>{nameError}</Text> : null}
             <Text style={styles.label}>Price</Text>
             <TextInput
               accessibilityLabel="New lab job price"
               value={price}
-              onChangeText={setPrice}
+              onChangeText={(value) => {
+                setPrice(value);
+                setPriceError(null);
+              }}
               keyboardType="decimal-pad"
-              style={styles.input}
+              style={[styles.input, priceError ? styles.inputBad : null]}
             />
+            {priceError ? <Text style={styles.fieldError}>{priceError}</Text> : null}
             <Pressable
               accessibilityRole="button"
               onPress={() => {
                 if (name.trim().length === 0 || !/^\d{1,10}(\.\d{1,2})?$/.test(price.trim())) {
+                  setNameError(name.trim().length === 0 ? 'Enter a job name and a price.' : null);
+                  setPriceError(
+                    !/^\d{1,10}(\.\d{1,2})?$/.test(price.trim())
+                      ? 'Enter a job name and a price.'
+                      : null,
+                  );
                   setError('Enter a job name and a price.');
                   return;
                 }
@@ -100,7 +117,7 @@ export function ShopLabServicesScreen({
         ) : (
           <Text style={styles.intro}>The shop owner edits these prices.</Text>
         )}
-      </ScrollView>
+      </RevealScrollView>
     </View>
   );
 }
@@ -115,6 +132,7 @@ function ServiceRow({
   onSave: (input: { name: string; price: string; isActive: boolean }) => Promise<void>;
 }): ReactElement {
   const [price, setPrice] = useState(row.price);
+  const [priceError, setPriceError] = useState<string | null>(null);
   return (
     <View style={styles.card}>
       <Text style={styles.name}>{row.name}</Text>
@@ -122,17 +140,27 @@ function ServiceRow({
         accessibilityLabel={`${row.name} price`}
         editable={canEdit}
         value={price}
-        onChangeText={setPrice}
+        onChangeText={(value) => {
+          setPrice(value);
+          setPriceError(null);
+        }}
         onBlur={() => {
-          if (price !== row.price && /^\d{1,10}(\.\d{1,2})?$/.test(price)) {
-            void onSave({ name: row.name, price, isActive: row.isActive }).catch(() =>
-              setPrice(row.price),
-            );
+          if (!canEdit || price === row.price) {
+            return;
           }
+          if (!/^\d{1,10}(\.\d{1,2})?$/.test(price.trim())) {
+            setPriceError('Enter a job name and a price.');
+            return;
+          }
+          setPriceError(null);
+          void onSave({ name: row.name, price: price.trim(), isActive: row.isActive }).catch(() =>
+            setPrice(row.price),
+          );
         }}
         keyboardType="decimal-pad"
-        style={styles.input}
+        style={[styles.input, priceError ? styles.inputBad : null]}
       />
+      {priceError ? <Text style={styles.fieldError}>{priceError}</Text> : null}
       <View style={styles.switchRow}>
         <Text style={styles.label}>Shown on the bill</Text>
         <Switch
@@ -149,7 +177,7 @@ function ServiceRow({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   body: { padding: 12, gap: 12, paddingBottom: 32 },
   intro: { color: colors.ink2, fontSize: 14 },
   error: { color: colors.red, backgroundColor: colors.redSoft, padding: 10, borderRadius: 8 },
@@ -172,6 +200,8 @@ const styles = StyleSheet.create({
     color: colors.ink,
     paddingHorizontal: 12,
   },
+  inputBad: { borderColor: colors.red },
+  fieldError: { color: colors.red, fontSize: 14 },
   switchRow: {
     alignItems: 'center',
     flexDirection: 'row',

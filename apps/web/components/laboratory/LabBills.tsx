@@ -11,6 +11,7 @@ import { Plus, Receipt } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
+import { PageHeading } from '@/components/PageHeading';
 import { formatRupee } from '@/components/retailer/dashboard-format';
 import { BillTable } from '@/components/retailer/LabBills';
 
@@ -118,13 +119,11 @@ export function LabBills({ labClientId }: { labClientId?: string }): React.React
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Lab bills</h1>
-          <p className="text-sm text-ink2">
-            Income from shops and walk-in jobs. Issue a bill to record it, then mark it paid when
-            the shop has settled.
-          </p>
-        </div>
+        <PageHeading
+          icon={Receipt}
+          title="Lab bills"
+          subtitle="Income from shops and walk-in jobs. Issue a bill to record it, then mark it paid when the shop has settled."
+        />
         {admin ? (
           <div className="flex gap-2">
             <button

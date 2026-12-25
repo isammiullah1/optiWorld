@@ -128,9 +128,9 @@ export function SalesInvoiceList({
   }
 
   return (
-    <section className="rounded-xl border border-action-soft bg-white">
+    <section className="ow-glass-card-strong w-full min-w-0 max-w-full overflow-hidden">
       <form
-        className="grid gap-2 border-b border-action-soft bg-canvas px-3 py-2"
+        className="grid min-w-0 gap-2 border-b border-action-soft bg-white/40 px-3 py-2"
         onSubmit={(event) => {
           event.preventDefault();
           setApplied(draft);
@@ -139,8 +139,8 @@ export function SalesInvoiceList({
           }
         }}
       >
-        <div className="flex items-end gap-2">
-          <label className="grid min-w-0 flex-1 gap-1 text-xs text-ink2">
+        <div className="flex min-w-0 flex-wrap items-end gap-2">
+          <label className="grid min-w-[12rem] flex-1 basis-[16rem] gap-1 text-xs text-ink2">
             Search sales
             <span className="flex h-9 items-center gap-2 rounded-lg border border-line bg-white px-3">
               <Search size={16} className="text-action" aria-hidden="true" />
@@ -179,7 +179,7 @@ export function SalesInvoiceList({
             Deleted bills
           </button>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="text-xs text-ink2">Payment</span>
           {PAYMENT_FILTERS.map((option) => {
             const selected = draft.payment === option.id;
@@ -199,7 +199,7 @@ export function SalesInvoiceList({
             );
           })}
         </div>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-5">
           <Field
             label="From"
             icon={<Calendar size={14} className="text-teal" aria-hidden="true" />}
@@ -264,72 +264,93 @@ export function SalesInvoiceList({
           {error}
         </p>
       ) : null}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[1100px] border-collapse text-left">
-          <thead>
-            <tr className="bg-navy text-left">
-              {[
-                'Invoice',
-                'Customer',
-                'Status',
-                'Payment',
-                'Total',
-                'Amount paid',
-                'Balance',
-                'Date',
-                ...(showDeleted ? ['Reason', 'Removed by'] : []),
-                'Actions',
-              ].map((heading) => (
-                <th
-                  key={heading}
-                  className="px-3 py-2 text-xs font-medium uppercase tracking-wide text-white"
-                >
-                  {heading}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={showDeleted ? 11 : 9}
-                  className="px-3 py-6 text-center text-sm text-ink2"
-                >
-                  {showDeleted
-                    ? 'No deleted bills in this range.'
-                    : 'No sales match these filters.'}
-                </td>
-              </tr>
-            ) : (
-              visible.map((invoice) => (
-                <SaleRow
-                  key={invoice.id}
-                  invoice={invoice}
-                  canEdit={canEdit}
-                  showDeleted={showDeleted}
-                  busy={busyId === invoice.id}
-                  removing={removingId === invoice.id}
-                  reason={removingId === invoice.id ? removeReason : ''}
-                  onAskRemove={() => {
-                    setRemovingId(invoice.id);
-                    setRemoveReason('');
-                  }}
-                  onReason={setRemoveReason}
-                  onKeep={() => {
-                    setRemovingId(null);
-                    setRemoveReason('');
-                  }}
-                  onRemove={() => {
-                    void remove(invoice);
-                  }}
-                />
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm text-ink2">
+      {rows.length === 0 ? (
+        <p className="px-3 py-6 text-center text-sm text-ink2">
+          {showDeleted ? 'No deleted bills in this range.' : 'No sales match these filters.'}
+        </p>
+      ) : (
+        <>
+          <div className="grid gap-2 p-3 xl:hidden">
+            {visible.map((invoice, index) => (
+              <SaleCard
+                key={invoice.id}
+                invoice={invoice}
+                shaded={index % 2 === 1}
+                canEdit={canEdit}
+                showDeleted={showDeleted}
+                busy={busyId === invoice.id}
+                removing={removingId === invoice.id}
+                reason={removingId === invoice.id ? removeReason : ''}
+                onAskRemove={() => {
+                  setRemovingId(invoice.id);
+                  setRemoveReason('');
+                }}
+                onReason={setRemoveReason}
+                onKeep={() => {
+                  setRemovingId(null);
+                  setRemoveReason('');
+                }}
+                onRemove={() => {
+                  void remove(invoice);
+                }}
+              />
+            ))}
+          </div>
+          <div className="hidden max-w-full overflow-x-auto xl:block">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="bg-navy text-left">
+                  {[
+                    'Invoice',
+                    'Customer',
+                    'Status',
+                    'Payment',
+                    'Total',
+                    'Amount paid',
+                    'Balance',
+                    'Date',
+                    ...(showDeleted ? ['Reason', 'Removed by'] : []),
+                    'Actions',
+                  ].map((heading) => (
+                    <th
+                      key={heading}
+                      className="px-2 py-2 text-xs font-medium uppercase tracking-wide text-white"
+                    >
+                      {heading}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((invoice) => (
+                  <SaleRow
+                    key={invoice.id}
+                    invoice={invoice}
+                    canEdit={canEdit}
+                    showDeleted={showDeleted}
+                    busy={busyId === invoice.id}
+                    removing={removingId === invoice.id}
+                    reason={removingId === invoice.id ? removeReason : ''}
+                    onAskRemove={() => {
+                      setRemovingId(invoice.id);
+                      setRemoveReason('');
+                    }}
+                    onReason={setRemoveReason}
+                    onKeep={() => {
+                      setRemovingId(null);
+                      setRemoveReason('');
+                    }}
+                    onRemove={() => {
+                      void remove(invoice);
+                    }}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm text-ink2">
         <p>
           {visible.length} of {rows.length}
         </p>
@@ -414,155 +435,330 @@ function SaleRow({
   return (
     <>
       <tr className="border-b border-line last:border-0">
-        <td className="px-3 py-2 text-sm font-medium text-ink">#{invoice.invoiceNumber}</td>
-        <td className="px-3 py-2">
+        <td className="px-2 py-2 align-top text-sm font-medium text-ink">
+          #{invoice.invoiceNumber}
+        </td>
+        <td className="min-w-0 px-2 py-2 align-top">
           <Link
             href={shopPagePath(`/retailer/customers/${invoice.customerId}`)}
-            className="inline-flex items-center gap-1 text-sm font-medium text-action"
+            className="inline-flex max-w-full items-center gap-1 break-words text-sm font-medium text-action"
           >
             <GenderMark gender={invoice.gender} />
             {invoice.customerName}
           </Link>
           {invoice.products.length > 0 ? (
-            <p className="text-xs text-ink3">{invoice.products.join(', ')}</p>
+            <p className="break-words text-xs text-ink3">{invoice.products.join(', ')}</p>
           ) : null}
         </td>
-        <td className="px-3 py-2">
-          <span
-            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-              invoice.cancelled
-                ? 'bg-danger-soft text-danger'
-                : invoice.status === 'PAID'
-                  ? 'bg-teal-soft text-teal'
-                  : 'bg-amber-soft text-amber'
-            }`}
-          >
-            {invoice.removed
-              ? 'Removed'
-              : invoice.cancelled
-                ? 'Cancelled'
-                : invoiceStatusLabel(invoice.status)}
-          </span>
+        <td className="px-2 py-2 align-top">
+          <SaleStatus invoice={invoice} />
         </td>
-        <td className="px-3 py-2">
-          <span
-            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${invoice.paymentType === 'CREDIT' ? 'bg-amber-soft text-amber' : 'bg-action-soft text-action'}`}
-          >
-            {invoice.paymentType === 'CREDIT' ? 'Credit' : 'Cash'}
-          </span>
+        <td className="px-2 py-2 align-top">
+          <SalePayment invoice={invoice} />
         </td>
-        <td className="px-3 py-2 text-sm font-medium text-ink">{formatRupee(invoice.total)}</td>
-        <td className="px-3 py-2 text-sm font-medium text-action">
+        <td className="px-2 py-2 align-top text-sm font-medium text-ink">
+          {formatRupee(invoice.total)}
+        </td>
+        <td className="px-2 py-2 align-top text-sm font-medium text-action">
           {formatRupee(paidOf(invoice.total, invoice.outstanding))}
         </td>
-        <td className={`px-3 py-2 text-sm font-medium ${credit ? 'text-danger' : 'text-teal'}`}>
+        <td
+          className={`px-2 py-2 align-top text-sm font-medium ${credit ? 'text-danger' : 'text-teal'}`}
+        >
           {credit ? `−${formatRupee(invoice.outstanding)}` : formatRupee('0.00')}
         </td>
-        <td className="px-3 py-2 text-sm text-ink2">
+        <td className="min-w-0 px-2 py-2 align-top text-sm text-ink2">
           {formatShortDate(invoice.issuedAt)}
-          <RecordTrail activity={invoice.activity} />
+          <RecordTrail activity={invoice.activity} compact />
         </td>
         {showDeleted ? (
           <>
-            <td className="px-3 py-2 text-sm text-ink">{invoice.removalReason ?? '—'}</td>
-            <td className="px-3 py-2 text-sm text-ink2">{invoice.removedBy ?? '—'}</td>
+            <td className="break-words px-2 py-2 text-sm text-ink">
+              {invoice.removalReason ?? '—'}
+            </td>
+            <td className="break-words px-2 py-2 text-sm text-ink2">{invoice.removedBy ?? '—'}</td>
           </>
         ) : null}
-        <td className="px-3 py-2">
-          <div className="flex flex-wrap items-center gap-1">
-            <Link
-              href={shopPagePath(`/retailer/billing/${invoice.id}`)}
-              className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-xs font-medium text-action"
-            >
-              <Eye size={14} aria-hidden="true" />
-              View
-            </Link>
-            {canEdit && !invoice.cancelled ? (
-              <Link
-                href={shopPagePath(
-                  `/retailer/billing/${invoice.id}?edit=${credit ? 'credit' : 'items'}`,
-                )}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-xs font-medium text-amber"
-              >
-                <Pencil size={14} aria-hidden="true" />
-                Edit
-              </Link>
-            ) : (
-              <span className="inline-flex min-h-8 items-center gap-1 px-1 text-xs font-medium text-ink3">
-                <Pencil size={14} aria-hidden="true" />
-                Edit
-              </span>
-            )}
-            {showDeleted ? null : (
-              <button
-                type="button"
-                disabled={!canEdit || busy || invoice.cancelled}
-                onClick={onAskRemove}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-xs font-medium text-danger disabled:text-ink3"
-              >
-                <Trash2 size={14} aria-hidden="true" />
-                Remove
-              </button>
-            )}
-          </div>
+        <td className="px-2 py-2 align-top">
+          <SaleActions
+            invoice={invoice}
+            canEdit={canEdit}
+            showDeleted={showDeleted}
+            busy={busy}
+            credit={credit}
+            onAskRemove={onAskRemove}
+          />
         </td>
       </tr>
       {removing ? (
         <tr className="border-b border-danger-soft bg-danger-soft">
-          <td colSpan={9} className="px-3 py-3">
-            <p className="text-sm text-ink">
-              Why is invoice #{invoice.invoiceNumber} being removed? The bill stays in Deleted
-              bills, and stock from this sale goes back to the shelf.
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {REMOVAL_REASONS.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  aria-pressed={reason === suggestion}
-                  onClick={() => onReason(suggestion)}
-                  className={`min-h-11 rounded-full border px-3 text-xs ${
-                    reason === suggestion
-                      ? 'border-danger bg-white text-danger'
-                      : 'border-line bg-white text-ink2'
-                  }`}
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
-            <label className="mt-2 grid gap-1 text-xs text-ink2">
-              Reason
-              <textarea
-                value={reason}
-                placeholder="Write the reason"
-                onChange={(event) => onReason(event.target.value)}
-                rows={2}
-                maxLength={500}
-                className="rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-action"
-              />
-            </label>
-            <div className="mt-2 flex gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={onKeep}
-                className="min-h-11 rounded-lg border border-line bg-white px-4 text-sm text-ink2"
-              >
-                Keep
-              </button>
-              <button
-                type="button"
-                disabled={busy || reason.trim().length === 0}
-                onClick={onRemove}
-                className="min-h-11 rounded-lg bg-danger px-4 text-sm font-medium text-white disabled:opacity-60"
-              >
-                {busy ? 'Saving…' : 'Remove sale'}
-              </button>
-            </div>
+          <td colSpan={showDeleted ? 11 : 9} className="px-3 py-3">
+            <SaleRemoveForm
+              invoice={invoice}
+              busy={busy}
+              reason={reason}
+              onReason={onReason}
+              onKeep={onKeep}
+              onRemove={onRemove}
+            />
           </td>
         </tr>
       ) : null}
+    </>
+  );
+}
+
+function SaleCard({
+  invoice,
+  canEdit,
+  showDeleted,
+  busy,
+  removing,
+  reason,
+  shaded = false,
+  onAskRemove,
+  onReason,
+  onKeep,
+  onRemove,
+}: {
+  invoice: Sale;
+  canEdit: boolean;
+  showDeleted: boolean;
+  busy: boolean;
+  removing: boolean;
+  reason: string;
+  shaded?: boolean;
+  onAskRemove: () => void;
+  onReason: (value: string) => void;
+  onKeep: () => void;
+  onRemove: () => void;
+}): React.ReactElement {
+  const credit = Number(invoice.outstanding) > 0;
+  return (
+    <article
+      className={`grid min-w-0 gap-2 rounded-[22px] border border-line p-3 ${
+        shaded ? 'ow-glass-row-even' : 'ow-glass-row-odd'
+      }`}
+    >
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-ink">#{invoice.invoiceNumber}</p>
+          <Link
+            href={shopPagePath(`/retailer/customers/${invoice.customerId}`)}
+            className="inline-flex max-w-full items-center gap-1 break-words text-sm font-medium text-action"
+          >
+            <GenderMark gender={invoice.gender} />
+            {invoice.customerName}
+          </Link>
+          {invoice.products.length > 0 ? (
+            <p className="break-words text-xs text-ink3">{invoice.products.join(', ')}</p>
+          ) : null}
+        </div>
+        <p className="text-sm text-ink2">{formatShortDate(invoice.issuedAt)}</p>
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <SaleStatus invoice={invoice} />
+        <SalePayment invoice={invoice} />
+      </div>
+      <dl className="grid min-w-0 grid-cols-3 gap-2 text-sm">
+        <div className="min-w-0">
+          <dt className="text-xs text-ink3">Total</dt>
+          <dd className="break-words font-medium text-ink">{formatRupee(invoice.total)}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-xs text-ink3">Amount paid</dt>
+          <dd className="break-words font-medium text-action">
+            {formatRupee(paidOf(invoice.total, invoice.outstanding))}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-xs text-ink3">Balance</dt>
+          <dd className={`break-words font-medium ${credit ? 'text-danger' : 'text-teal'}`}>
+            {credit ? `−${formatRupee(invoice.outstanding)}` : formatRupee('0.00')}
+          </dd>
+        </div>
+      </dl>
+      {showDeleted ? (
+        <p className="break-words text-xs text-ink2">
+          {invoice.removalReason ?? '—'}
+          {invoice.removedBy ? ` · ${invoice.removedBy}` : ''}
+        </p>
+      ) : null}
+      <RecordTrail activity={invoice.activity} />
+      <SaleActions
+        invoice={invoice}
+        canEdit={canEdit}
+        showDeleted={showDeleted}
+        busy={busy}
+        credit={credit}
+        onAskRemove={onAskRemove}
+      />
+      {removing ? (
+        <div className="rounded-lg bg-danger-soft p-3">
+          <SaleRemoveForm
+            invoice={invoice}
+            busy={busy}
+            reason={reason}
+            onReason={onReason}
+            onKeep={onKeep}
+            onRemove={onRemove}
+          />
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+function SaleStatus({ invoice }: { invoice: Sale }): React.ReactElement {
+  return (
+    <span
+      className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+        invoice.cancelled
+          ? 'bg-danger-soft text-danger'
+          : invoice.status === 'PAID'
+            ? 'bg-teal-soft text-teal'
+            : 'bg-amber-soft text-amber'
+      }`}
+    >
+      {invoice.removed
+        ? 'Removed'
+        : invoice.cancelled
+          ? 'Cancelled'
+          : invoiceStatusLabel(invoice.status)}
+    </span>
+  );
+}
+
+function SalePayment({ invoice }: { invoice: Sale }): React.ReactElement {
+  return (
+    <span
+      className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${invoice.paymentType === 'CREDIT' ? 'bg-amber-soft text-amber' : 'bg-action-soft text-action'}`}
+    >
+      {invoice.paymentType === 'CREDIT' ? 'Credit' : 'Cash'}
+    </span>
+  );
+}
+
+function SaleActions({
+  invoice,
+  canEdit,
+  showDeleted,
+  busy,
+  credit,
+  onAskRemove,
+}: {
+  invoice: Sale;
+  canEdit: boolean;
+  showDeleted: boolean;
+  busy: boolean;
+  credit: boolean;
+  onAskRemove: () => void;
+}): React.ReactElement {
+  return (
+    <div className="flex max-w-full flex-wrap items-center gap-1">
+      <Link
+        href={shopPagePath(`/retailer/billing/${invoice.id}`)}
+        className="inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-xs font-medium text-action"
+      >
+        <Eye size={14} aria-hidden="true" />
+        View
+      </Link>
+      {canEdit && !invoice.cancelled ? (
+        <Link
+          href={shopPagePath(`/retailer/billing/${invoice.id}?edit=${credit ? 'credit' : 'items'}`)}
+          className="inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-xs font-medium text-amber"
+        >
+          <Pencil size={14} aria-hidden="true" />
+          Edit
+        </Link>
+      ) : (
+        <span className="inline-flex min-h-11 items-center gap-1 px-1 text-xs font-medium text-ink3">
+          <Pencil size={14} aria-hidden="true" />
+          Edit
+        </span>
+      )}
+      {showDeleted ? null : (
+        <button
+          type="button"
+          disabled={!canEdit || busy || invoice.cancelled}
+          onClick={onAskRemove}
+          className="inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-xs font-medium text-danger disabled:text-ink3"
+        >
+          <Trash2 size={14} aria-hidden="true" />
+          Remove
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SaleRemoveForm({
+  invoice,
+  busy,
+  reason,
+  onReason,
+  onKeep,
+  onRemove,
+}: {
+  invoice: Sale;
+  busy: boolean;
+  reason: string;
+  onReason: (value: string) => void;
+  onKeep: () => void;
+  onRemove: () => void;
+}): React.ReactElement {
+  return (
+    <>
+      <p className="text-sm text-ink">
+        Why is invoice #{invoice.invoiceNumber} being removed? The bill stays in Deleted bills, and
+        stock from this sale goes back to the shelf.
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {REMOVAL_REASONS.map((suggestion) => (
+          <button
+            key={suggestion}
+            type="button"
+            aria-pressed={reason === suggestion}
+            onClick={() => onReason(suggestion)}
+            className={`min-h-11 rounded-full border px-3 text-xs ${
+              reason === suggestion
+                ? 'border-danger bg-white text-danger'
+                : 'border-line bg-white text-ink2'
+            }`}
+          >
+            {suggestion}
+          </button>
+        ))}
+      </div>
+      <label className="mt-2 grid gap-1 text-xs text-ink2">
+        Reason
+        <textarea
+          value={reason}
+          placeholder="Write the reason"
+          onChange={(event) => onReason(event.target.value)}
+          rows={2}
+          maxLength={500}
+          className="rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-action"
+        />
+      </label>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onKeep}
+          className="min-h-11 rounded-lg border border-line bg-white px-4 text-sm text-ink2"
+        >
+          Keep
+        </button>
+        <button
+          type="button"
+          disabled={busy || reason.trim().length === 0}
+          onClick={onRemove}
+          className="min-h-11 rounded-lg bg-danger px-4 text-sm font-medium text-white disabled:opacity-60"
+        >
+          {busy ? 'Saving…' : 'Remove sale'}
+        </button>
+      </div>
     </>
   );
 }
@@ -590,7 +786,7 @@ function Field({
   children: React.ReactNode;
 }): React.ReactElement {
   return (
-    <label className="grid gap-1 text-xs text-ink2">
+    <label className="grid min-w-0 gap-1 text-xs text-ink2">
       <span className="inline-flex items-center gap-1">
         {icon}
         {label}
@@ -626,16 +822,16 @@ function GenderFilter({
   const selected = GENDER_OPTIONS.find((option) => option.id === value) ?? GENDER_OPTIONS[0];
   const SelectedIcon = selected?.icon ?? Users;
   return (
-    <div className="relative grid gap-1 text-xs text-ink2">
+    <div className="relative grid min-w-0 gap-1 text-xs text-ink2">
       <span>Gender</span>
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className="flex h-9 items-center justify-between gap-2 rounded-lg border border-line bg-white px-2 text-sm text-ink"
+        className="flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-line bg-white px-2 text-sm text-ink"
       >
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex min-w-0 items-center gap-1 truncate">
           <SelectedIcon size={14} className={selected?.iconClass} aria-hidden="true" />
           {selected?.label}
         </span>

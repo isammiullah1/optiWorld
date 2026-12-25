@@ -131,7 +131,7 @@ export function DeliveriesList(): React.ReactElement {
               {[
                 'Invoice',
                 'Customer',
-                'Reference',
+                'Status',
                 'Address',
                 'Charge',
                 'Total',
@@ -173,7 +173,9 @@ export function DeliveriesList(): React.ReactElement {
                       </Link>
                     </td>
                     <td className="px-3 py-2 text-sm text-ink">{row.customerName}</td>
-                    <td className="px-3 py-2 text-sm text-ink2">{row.references || '—'}</td>
+                    <td className="px-3 py-2 text-sm">
+                      <DeliveryStatusMark delivered={Boolean(row.deliveredAt)} />
+                    </td>
                     <td className="max-w-[220px] px-3 py-2 text-sm text-ink2">{row.address}</td>
                     <td className="px-3 py-2 text-sm text-ink">{formatRupee(row.charge)}</td>
                     <td className="px-3 py-2 text-sm text-ink">{formatRupee(row.total)}</td>
@@ -278,6 +280,23 @@ export function DeliveriesList(): React.ReactElement {
         </div>
       </div>
     </div>
+  );
+}
+
+function DeliveryStatusMark({ delivered }: { delivered: boolean }): React.ReactElement {
+  const label = delivered ? 'Delivered' : 'In process';
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
+        delivered ? 'bg-teal-soft text-teal' : 'bg-danger-soft text-danger'
+      }`}
+    >
+      <span
+        className={`h-2 w-2 shrink-0 rounded-full ${delivered ? 'bg-teal' : 'bg-danger'}`}
+        aria-hidden="true"
+      />
+      {label}
+    </span>
   );
 }
 

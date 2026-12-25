@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 
 import {
@@ -11,6 +11,7 @@ import {
   StatusBadge,
 } from '../../components/shared';
 import { colors } from '../../theme/colors';
+import { RevealScrollView } from '../../utils/reveal-section';
 
 export type DirectoryRow = {
   id: string;
@@ -64,7 +65,7 @@ export function DirectoryScreen({
   return (
     <View style={styles.screen}>
       {title ? <AppHeader title={title} /> : null}
-      <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
+      <RevealScrollView contentContainerStyle={styles.content} style={styles.screen}>
         {header}
         <SearchBar onChange={setQuery} placeholder="Search" value={query} />
         {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -103,13 +104,13 @@ export function DirectoryScreen({
             <Text style={styles.detail}>{row.detail}</Text>
           </Pressable>
         ))}
-      </ScrollView>
+      </RevealScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.canvas, flex: 1 },
+  screen: { backgroundColor: 'transparent', flex: 1 },
   content: { gap: 8, padding: 12 },
   gap: { gap: 8 },
   error: { color: colors.red, fontSize: 14 },

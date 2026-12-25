@@ -27,6 +27,7 @@ import {
 } from '../../services/laboratory-jobs';
 import { AppHeader, ShopIdentity } from '../../components/shared';
 import { colors } from '../../theme/colors';
+import { glass } from '../../theme/glass';
 
 const TABS = [
   { id: 'new', label: 'New', statuses: ['SUBMITTED', 'CONFIRMED', 'REJECTED'] },
@@ -96,49 +97,51 @@ export function JobsScreen(): React.ReactElement {
   const visible = jobs.filter((job) => jobMatchesTab(job.status, tab));
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
-    >
-      <Text style={styles.title}>Jobs</Text>
-      <ShopIdentity />
-      <View style={styles.tabs}>
-        {TABS.map((item) => (
-          <Pressable
-            key={item.id}
-            onPress={() => setTab(item.id)}
-            style={[styles.tab, tab === item.id ? styles.tabOn : null]}
-          >
-            <Text style={tab === item.id ? styles.tabOnText : styles.tabText}>{item.label}</Text>
-          </Pressable>
+    <View style={styles.screen}>
+      <AppHeader title="Jobs" />
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+      >
+        <ShopIdentity />
+        <View style={styles.tabs}>
+          {TABS.map((item) => (
+            <Pressable
+              key={item.id}
+              onPress={() => setTab(item.id)}
+              style={[styles.tab, tab === item.id ? styles.tabOn : null]}
+            >
+              <Text style={tab === item.id ? styles.tabOnText : styles.tabText}>{item.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {visible.length === 0 ? <Text style={styles.meta}>No jobs in this stage.</Text> : null}
+        {visible.map((job) => (
+          <JobCard
+            key={job.id}
+            job={job}
+            onOpen={() => {
+              void loadLaboratoryJob(job.id)
+                .then(setSelected)
+                .catch((caught: unknown) => {
+                  setError(
+                    caught instanceof Error ? caught.message : 'Job detail could not be loaded',
+                  );
+                });
+            }}
+            onAdvance={() => {
+              const next = NEXT[job.status];
+              if (!next) {
+                return;
+              }
+              void advanceLaboratoryJob(job.id, next).then(() => refresh());
+            }}
+          />
         ))}
-      </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {visible.length === 0 ? <Text style={styles.meta}>No jobs in this stage.</Text> : null}
-      {visible.map((job) => (
-        <JobCard
-          key={job.id}
-          job={job}
-          onOpen={() => {
-            void loadLaboratoryJob(job.id)
-              .then(setSelected)
-              .catch((caught: unknown) => {
-                setError(
-                  caught instanceof Error ? caught.message : 'Job detail could not be loaded',
-                );
-              });
-          }}
-          onAdvance={() => {
-            const next = NEXT[job.status];
-            if (!next) {
-              return;
-            }
-            void advanceLaboratoryJob(job.id, next).then(() => refresh());
-          }}
-        />
-      ))}
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -197,7 +200,7 @@ function JobDetail({
   const next = NEXT[job.status];
   return (
     <View style={styles.screen}>
-      <AppHeader title={job.referenceNumber} onBack={onBack} />
+      <AppHeader title={job.referenceNumber} onBack={onBack} icon="jobs" />
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <Text style={styles.ref}>{job.referenceNumber}</Text>
         <Text style={styles.name}>{job.patientName}</Text>
@@ -254,9 +257,8 @@ function JobDetail({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 16, gap: 12 },
-  title: { color: colors.ink, fontSize: 20, fontWeight: '600' },
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tab: {
     minHeight: 44,
@@ -265,16 +267,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
     paddingHorizontal: 12,
-    backgroundColor: colors.white,
+    backgroundColor: glass.chip,
   },
   tabOn: { backgroundColor: colors.blueSoft, borderColor: colors.blue },
   tabText: { color: colors.ink2, fontSize: 14 },
   tabOnText: { color: colors.blue, fontSize: 14, fontWeight: '600' },
   card: {
-    backgroundColor: colors.white,
-    borderRadius: 12,
+    backgroundColor: glass.cardStrong,
+    borderRadius: glass.radius,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: glass.edge,
     padding: 12,
     gap: 4,
   },

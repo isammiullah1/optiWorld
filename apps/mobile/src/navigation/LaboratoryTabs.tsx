@@ -47,6 +47,7 @@ export type LabInventoryParamList = {
 };
 
 export type LaboratoryTabParamList = {
+  Dashboard: undefined;
   Jobs: undefined;
   Inventory: NavigatorScreenParams<LabInventoryParamList>;
   Clients: undefined;
@@ -63,6 +64,15 @@ export function LaboratoryTabs(): ReactElement {
   return (
     <OrgShell>
       <Tabs.Navigator screenOptions={tabScreenOptions}>
+        <Tabs.Screen
+          name="Dashboard"
+          component={DashboardRoute}
+          options={{
+            tabBarLabel: 'Home',
+            tabBarActiveTintColor: tabTone('dashboard').solid,
+            tabBarIcon: ({ focused }) => <TabIcon focused={focused} name="dashboard" />,
+          }}
+        />
         <Tabs.Screen
           name="Jobs"
           component={JobsScreen}
@@ -185,7 +195,7 @@ function MoreMenuRoute(): ReactElement {
       ? {
           section: 'Workshop',
           icon: 'jobs' as const,
-          label: 'Workshop',
+          label: 'Dashboard',
           onPress: () => navigation.navigate('Workshop'),
         }
       : null,
@@ -231,19 +241,40 @@ function MoreMenuRoute(): ReactElement {
   return <MoreMenu items={items} />;
 }
 
+function DashboardRoute(): ReactElement {
+  const navigation = useNavigation<BottomTabNavigationProp<LaboratoryTabParamList>>();
+  return (
+    <LabHomeScreen
+      onOpenAlerts={() => navigation.navigate('More', { screen: 'Alerts' })}
+      onOpenJobs={() => navigation.navigate('Jobs')}
+    />
+  );
+}
+
 function WorkshopRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<LaboratoryMoreParamList>>();
-  return <LabHomeScreen onBack={() => navigation.goBack()} />;
+  const tabs = navigation.getParent<BottomTabNavigationProp<LaboratoryTabParamList>>();
+  return (
+    <LabHomeScreen
+      onBack={() => navigation.goBack()}
+      onOpenAlerts={() => navigation.navigate('Alerts')}
+      onOpenJobs={() => tabs?.navigate('Jobs')}
+    />
+  );
 }
 
 function BillsRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<LaboratoryMoreParamList>>();
-  return <BillsScreen kind="lab" onBack={() => navigation.goBack()} />;
+  const user = useSignedInUser();
+  return (
+    <BillsScreen canExport={user.role === 'ADMIN'} kind="lab" onBack={() => navigation.goBack()} />
+  );
 }
 
 function ServicesRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<LaboratoryMoreParamList>>();
-  return <ServicesScreen onBack={() => navigation.goBack()} />;
+  const user = useSignedInUser();
+  return <ServicesScreen canEdit={user.role === 'ADMIN'} onBack={() => navigation.goBack()} />;
 }
 
 function TeamRoute(): ReactElement {

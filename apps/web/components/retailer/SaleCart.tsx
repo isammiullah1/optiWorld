@@ -1,12 +1,9 @@
 'use client';
 
 import type { ConnectedLab, LinePrescriptionInput } from '@optiworld/shared';
-import { useEffect, useState } from 'react';
-
 import { formatRupee } from './dashboard-format';
 import { prescriptionLabel } from './item-prescription';
-
-const MAX_LINE_QUANTITY = 10_000;
+import { QuantityField } from './quantity-field';
 
 export type CartLine = {
   lineId: string;
@@ -18,6 +15,7 @@ export type CartLine = {
   unitPrice: string;
   quantity: number;
   prescriptions: Array<LinePrescriptionInput | null>;
+  repeatPrescriptionAndLab?: boolean;
 };
 
 export function SaleCart({
@@ -233,58 +231,6 @@ export function SaleCart({
         {busy ? 'Saving…' : `Complete Sale · ${formatRupee(total)}`}
       </button>
     </section>
-  );
-}
-
-function QuantityField({
-  quantity,
-  label,
-  onChange,
-}: {
-  quantity: number;
-  label: string;
-  onChange: (quantity: number) => void;
-}): React.ReactElement {
-  const [draft, setDraft] = useState<string | null>(null);
-
-  useEffect(() => {
-    setDraft(null);
-  }, [quantity]);
-
-  return (
-    <input
-      aria-label={label}
-      inputMode="numeric"
-      value={draft ?? String(quantity)}
-      onFocus={(event) => {
-        const input = event.currentTarget;
-        requestAnimationFrame(() => input.select());
-      }}
-      onClick={(event) => event.currentTarget.select()}
-      onChange={(event) => {
-        const digits = event.target.value.replace(/\D/g, '');
-        if (digits === '') {
-          setDraft('');
-          return;
-        }
-        const parsed = Number(digits);
-        if (!Number.isInteger(parsed)) {
-          return;
-        }
-        setDraft(null);
-        onChange(Math.min(parsed, MAX_LINE_QUANTITY));
-      }}
-      onBlur={() => {
-        if (draft !== null) {
-          const parsed = Number(draft);
-          onChange(
-            Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, MAX_LINE_QUANTITY) : quantity,
-          );
-        }
-        setDraft(null);
-      }}
-      className="w-16 min-h-[44px] rounded-lg border border-line px-1 text-center text-sm text-ink outline-none focus:border-action"
-    />
   );
 }
 

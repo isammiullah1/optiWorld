@@ -20,3 +20,17 @@ export function saleDateLabel(issuedAt: string): string {
   }
   return format(issued, 'd MMM yyyy');
 }
+
+export function saleDateTimeLabel(iso: string): string {
+  const date = parseISO(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}

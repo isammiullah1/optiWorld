@@ -1,41 +1,68 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { ShopLabOrderDetail, ShopLabOrderList, ShopLabOrderStatus } from '@optiworld/shared';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  SHOP_LAB_ORDER_NEXT_STATUS,
+  SHOP_LAB_ORDER_PREV_STATUS,
+  type ShopLabOrderDetail,
+  type ShopLabOrderList,
+  type ShopLabOrderStatus,
+} from '@optiworld/shared';
 
 import { AppHeader } from '../../components/shared';
 import {
   loadShopLabOrder,
   loadShopLabOrders,
+  saveShopLabOrderNotes,
   updateShopLabOrder,
 } from '../../services/feature-api';
 import { colors } from '../../theme/colors';
+import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
 
 const STATUS_LABEL: Record<ShopLabOrderStatus, string> = {
+  NEW: 'New Order',
   IN_LAB: 'In Lab',
   RECEIVED: 'Received',
+  COMPLETED: 'Completed',
   DELIVERED: 'Delivered',
 };
 
-const STAGES: readonly ShopLabOrderStatus[] = ['IN_LAB', 'RECEIVED', 'DELIVERED'];
+const STAGES = ['NEW', 'IN_LAB', 'RECEIVED', 'DONE'] as const;
+type StageId = (typeof STAGES)[number];
+
+const STAGE_LABEL: Record<StageId, string> = {
+  NEW: 'New Order',
+  IN_LAB: 'In Lab',
+  RECEIVED: 'Received',
+  DONE: 'Delivered/Completed',
+};
+
+const FILTERS: readonly ShopLabOrderStatus[] = [
+  'NEW',
+  'IN_LAB',
+  'RECEIVED',
+  'COMPLETED',
+  'DELIVERED',
+];
 
 const TONE: Record<ShopLabOrderStatus, { color: string; soft: string }> = {
-  IN_LAB: { color: colors.amber, soft: colors.amberSoft },
+  NEW: { color: colors.amber, soft: colors.amberSoft },
+  IN_LAB: { color: colors.blue, soft: colors.blueSoft },
   RECEIVED: { color: colors.blue, soft: colors.blueSoft },
+  COMPLETED: { color: colors.teal, soft: colors.tealSoft },
   DELIVERED: { color: colors.teal, soft: colors.tealSoft },
+};
+
+const STAGE_TONE: Record<StageId, { color: string; soft: string }> = {
+  NEW: TONE.NEW,
+  IN_LAB: TONE.IN_LAB,
+  RECEIVED: TONE.RECEIVED,
+  DONE: TONE.DELIVERED,
 };
 
 type OrderRow = ShopLabOrderList['orders'][number];
 type StatusFilter = ShopLabOrderStatus | 'ALL';
 
-export function ShopLabOrdersScreen({
-  canEdit,
-  onBack,
-  onEdit,
-}: {
-  canEdit: boolean;
-  onBack: () => void;
-  onEdit: (invoiceId: string) => void;
-}): ReactElement {
+export function ShopLabOrdersScreen({ onBack }: { onBack: () => void }): ReactElement {
   const [list, setList] = useState<ShopLabOrderList | null>(null);
   const [detail, setDetail] = useState<ShopLabOrderDetail | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -44,7 +71,11 @@ export function ShopLabOrdersScreen({
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deliverId, setDeliverId] = useState<string | null>(null);
+  const [undoOrder, setUndoOrder] = useState<OrderRow | null>(null);
   const [amount, setAmount] = useState('');
+  const [noteOrder, setNoteOrder] = useState<OrderRow | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [noteBusy, setNoteBusy] = useState(false);
 
   const refresh = useCallback(async (orderId?: string): Promise<void> => {
     const next = await loadShopLabOrders();
@@ -63,7 +94,7 @@ export function ShopLabOrdersScreen({
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return (list?.orders ?? []).filter((order) => {
-      if (filter !== 'ALL' && order.status !== filter) {
+      if (filter !== 'ALL' && !orderMatchesFilter(order.status, filter)) {
         return false;
       }
       if (needle.length === 0) {
@@ -74,14 +105,37 @@ export function ShopLabOrdersScreen({
   }, [filter, list, query]);
 
   async function move(order: OrderRow): Promise<void> {
+    const next = SHOP_LAB_ORDER_NEXT_STATUS[order.status];
+    if (!next || next === 'DELIVERED') {
+      return;
+    }
     setBusyId(order.id);
     setError(null);
     try {
-      await updateShopLabOrder(order.id, { status: 'RECEIVED' });
+      await updateShopLabOrder(order.id, { status: next });
       setOpenId(order.id);
       await refresh(order.id);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The order could not be moved.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function moveBack(order: OrderRow): Promise<void> {
+    const previous = SHOP_LAB_ORDER_PREV_STATUS[order.status];
+    if (!previous) {
+      return;
+    }
+    setBusyId(order.id);
+    setError(null);
+    try {
+      await updateShopLabOrder(order.id, { status: previous });
+      setUndoOrder(null);
+      setOpenId(order.id);
+      await refresh(order.id);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The order could not be moved back.');
     } finally {
       setBusyId(null);
     }
@@ -92,6 +146,11 @@ export function ShopLabOrdersScreen({
     setBusyId(order.id);
     setError(null);
     try {
+      if (due && amount.trim().length > 0 && !/^\d{1,10}(\.\d{1,2})?$/.test(amount.trim())) {
+        setError('Enter the amount received.');
+        setBusyId(null);
+        return;
+      }
       await updateShopLabOrder(order.id, {
         status: 'DELIVERED',
         ...(due && amount.trim().length > 0 ? { amountReceived: amount.trim() } : {}),
@@ -106,10 +165,28 @@ export function ShopLabOrdersScreen({
     }
   }
 
+  async function saveNote(): Promise<void> {
+    if (!noteOrder) {
+      return;
+    }
+    setNoteBusy(true);
+    setError(null);
+    try {
+      await saveShopLabOrderNotes(noteOrder.id, noteDraft);
+      const orderId = noteOrder.id;
+      setNoteOrder(null);
+      await refresh(orderId);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The note could not be saved.');
+    } finally {
+      setNoteBusy(false);
+    }
+  }
+
   return (
     <View style={styles.screen}>
       <AppHeader title="Orders in Lab" onBack={onBack} />
-      <ScrollView contentContainerStyle={styles.body}>
+      <RevealScrollView contentContainerStyle={styles.body}>
         <Text style={styles.intro}>
           Move each order one step at a time. Credit to receive{' '}
           {list ? rupee(list.summary.creditDue) : '—'}.
@@ -130,7 +207,7 @@ export function ShopLabOrdersScreen({
             soft={colors.white}
             onPress={() => setFilter('ALL')}
           />
-          {STAGES.map((stage) => (
+          {FILTERS.map((stage) => (
             <Chip
               key={stage}
               label={STATUS_LABEL[stage]}
@@ -143,8 +220,8 @@ export function ShopLabOrdersScreen({
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {STAGES.map((stage) => {
-          const orders = visible.filter((order) => order.status === stage);
-          const tone = TONE[stage];
+          const orders = visible.filter((order) => orderInStage(order.status, stage));
+          const tone = STAGE_TONE[stage];
           return (
             <View
               key={stage}
@@ -152,9 +229,12 @@ export function ShopLabOrdersScreen({
             >
               <View style={styles.columnHead}>
                 <Text style={[styles.columnTitle, { color: tone.color }]}>
-                  {STATUS_LABEL[stage]}
+                  {STAGE_LABEL[stage]}
                 </Text>
                 <Text style={styles.count}>{orders.length}</Text>
+                <Text style={[styles.columnNote, { color: tone.color }]}>
+                  {stageNote(stage, list)}
+                </Text>
               </View>
               {orders.length === 0 ? <Text style={styles.empty}>No orders</Text> : null}
               {orders.map((order) => (
@@ -170,6 +250,11 @@ export function ShopLabOrdersScreen({
                     >
                       <Text style={styles.ref}>#{order.invoiceNumber}</Text>
                       <Text style={styles.name}>{order.customerName}</Text>
+                      {order.notes ? (
+                        <Text style={styles.meta} numberOfLines={1}>
+                          Note: {order.notes}
+                        </Text>
+                      ) : null}
                       {order.services.length > 0 ? (
                         <View style={styles.serviceRow}>
                           {order.services.map((service) => (
@@ -178,18 +263,42 @@ export function ShopLabOrdersScreen({
                         </View>
                       ) : null}
                     </Pressable>
-                    {order.status === 'IN_LAB' ? (
+                    {SHOP_LAB_ORDER_PREV_STATUS[order.status] ? (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={busyId === order.id ? 'Saving' : 'Move to Received'}
+                        accessibilityLabel={`Move back to ${statusBoardLabel(SHOP_LAB_ORDER_PREV_STATUS[order.status] ?? 'NEW')}`}
+                        disabled={busyId === order.id}
+                        onPress={() => setUndoOrder(order)}
+                        style={styles.arrowBack}
+                      >
+                        <Text style={styles.arrowBackText}>←</Text>
+                      </Pressable>
+                    ) : null}
+                    {order.status === 'NEW' ||
+                    order.status === 'IN_LAB' ||
+                    order.status === 'RECEIVED' ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          busyId === order.id
+                            ? 'Saving'
+                            : order.status === 'NEW'
+                              ? 'Send to lab'
+                              : order.status === 'IN_LAB'
+                                ? 'Move to Received'
+                                : 'Mark completed'
+                        }
                         disabled={busyId === order.id}
                         onPress={() => void move(order)}
-                        style={styles.arrow}
+                        style={[
+                          styles.arrow,
+                          order.status === 'RECEIVED' ? styles.arrowTeal : null,
+                        ]}
                       >
                         <Text style={styles.arrowText}>→</Text>
                       </Pressable>
                     ) : null}
-                    {order.status === 'RECEIVED' && deliverId !== order.id ? (
+                    {order.status === 'COMPLETED' && deliverId !== order.id ? (
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Move to Delivered"
@@ -204,9 +313,11 @@ export function ShopLabOrdersScreen({
                       </Pressable>
                     ) : null}
                   </View>
-                  {openId === order.id ? (
+                  <RevealSection open={openId === order.id}>
                     <View style={styles.detail}>
-                      <Text style={styles.meta}>Sent {stamp(order.sentAt)}</Text>
+                      <Text style={styles.meta}>
+                        {order.status === 'NEW' ? 'Created' : 'Sent'} {stamp(order.sentAt)}
+                      </Text>
                       {order.outstanding !== '0.00' ? (
                         <Text style={styles.meta}>Due {rupee(order.outstanding)}</Text>
                       ) : null}
@@ -214,7 +325,7 @@ export function ShopLabOrdersScreen({
                         <Text style={styles.expense}>Lab expense {rupee(order.labExpense)}</Text>
                       ) : null}
                       <Progress status={order.status} />
-                      {deliverId === order.id ? (
+                      <RevealSection open={deliverId === order.id}>
                         <View style={styles.adjust}>
                           <Text style={styles.name}>
                             Adjust the credit, then mark it delivered.
@@ -241,9 +352,15 @@ export function ShopLabOrdersScreen({
                             </Text>
                           </Pressable>
                         </View>
-                      ) : null}
+                      </RevealSection>
                       {detail && detail.id === order.id ? (
                         <>
+                          {detail.notes ? (
+                            <View style={styles.noteBox}>
+                              <Text style={styles.noteLabel}>Note</Text>
+                              <Text style={styles.noteText}>{detail.notes}</Text>
+                            </View>
+                          ) : null}
                           {order.services.length > 0 ? (
                             <Text style={styles.meta}>
                               Services: {order.services.join(', ')}. Lab expense stays off the
@@ -265,23 +382,99 @@ export function ShopLabOrdersScreen({
                           </Text>
                         </>
                       ) : null}
-                      {canEdit ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => onEdit(order.invoiceId)}
-                          style={styles.secondary}
-                        >
-                          <Text style={styles.secondaryText}>Edit bill</Text>
-                        </Pressable>
-                      ) : null}
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          setNoteDraft(order.notes ?? '');
+                          setNoteOrder(order);
+                        }}
+                        style={styles.secondary}
+                      >
+                        <Text style={styles.secondaryText}>
+                          {order.notes ? 'Edit note' : 'Add note'}
+                        </Text>
+                      </Pressable>
                     </View>
-                  ) : null}
+                  </RevealSection>
                 </View>
               ))}
             </View>
           );
         })}
-      </ScrollView>
+      </RevealScrollView>
+      {noteOrder ? (
+        <View style={styles.promptBackdrop}>
+          <View accessibilityRole="alert" accessibilityLabel="Stage note" style={styles.notePrompt}>
+            <Text style={styles.promptTitle}>Stage note</Text>
+            <Text style={styles.promptCopy}>This note stays with #{noteOrder.invoiceNumber}.</Text>
+            <TextInput
+              accessibilityLabel="Note for this step"
+              value={noteDraft}
+              onChangeText={setNoteDraft}
+              multiline
+              maxLength={500}
+              placeholder="Note for this step"
+              placeholderTextColor={colors.ink3}
+              style={styles.noteInput}
+            />
+            <View style={styles.promptActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={noteBusy}
+                onPress={() => setNoteOrder(null)}
+                style={styles.promptCancel}
+              >
+                <Text style={styles.promptCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={noteBusy}
+                onPress={() => void saveNote()}
+                style={styles.noteSave}
+              >
+                <Text style={styles.promptConfirmText}>{noteBusy ? 'Saving…' : 'Save note'}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      ) : null}
+      {undoOrder ? (
+        <View style={styles.promptBackdrop}>
+          <View
+            accessibilityRole="alert"
+            accessibilityLabel="Move this order back?"
+            style={styles.prompt}
+          >
+            <Text style={styles.promptTitle}>Move this order back?</Text>
+            <Text style={styles.promptCopy}>
+              #{undoOrder.invoiceNumber} is marked {statusBoardLabel(undoOrder.status)}. Move it
+              back to {statusBoardLabel(SHOP_LAB_ORDER_PREV_STATUS[undoOrder.status] ?? 'NEW')}?
+            </Text>
+            <View style={styles.promptActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busyId === undoOrder.id}
+                onPress={() => setUndoOrder(null)}
+                style={styles.promptCancel}
+              >
+                <Text style={styles.promptCancelText}>
+                  Keep {statusBoardLabel(undoOrder.status)}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busyId === undoOrder.id}
+                onPress={() => void moveBack(undoOrder)}
+                style={styles.promptConfirm}
+              >
+                <Text style={styles.promptConfirmText}>
+                  {busyId === undoOrder.id ? 'Saving…' : 'Move back'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -311,7 +504,7 @@ function Chip({
 }
 
 function Progress({ status }: { status: ShopLabOrderStatus }): ReactElement {
-  const current = STAGES.indexOf(status);
+  const current = progressIndex(status);
   return (
     <View style={styles.progress}>
       {STAGES.map((stage, index) => (
@@ -319,11 +512,61 @@ function Progress({ status }: { status: ShopLabOrderStatus }): ReactElement {
           <View
             style={[styles.bar, { backgroundColor: index <= current ? colors.blue : colors.line }]}
           />
-          <Text style={index === current ? styles.stepOn : styles.step}>{STATUS_LABEL[stage]}</Text>
+          <Text style={index === current ? styles.stepOn : styles.step}>{STAGE_LABEL[stage]}</Text>
         </View>
       ))}
     </View>
   );
+}
+
+function stageNote(stage: StageId, list: ShopLabOrderList | null): string {
+  if (stage === 'NEW') {
+    return 'Waiting to send';
+  }
+  if (stage === 'IN_LAB') {
+    return 'Sent, waiting';
+  }
+  if (stage === 'RECEIVED') {
+    return 'Back at the shop';
+  }
+  return list ? `${list.summary.deliveredToday} today` : 'Handed to customer';
+}
+
+function statusBoardLabel(status: ShopLabOrderStatus): string {
+  if (status === 'COMPLETED' || status === 'DELIVERED') {
+    return 'Delivered/Completed';
+  }
+  return STATUS_LABEL[status];
+}
+
+function orderInStage(status: ShopLabOrderStatus, stage: StageId): boolean {
+  if (stage === 'DONE') {
+    return status === 'COMPLETED' || status === 'DELIVERED';
+  }
+  return status === stage;
+}
+
+function orderMatchesFilter(status: ShopLabOrderStatus, filter: StatusFilter): boolean {
+  if (filter === 'ALL') {
+    return true;
+  }
+  if (filter === 'COMPLETED') {
+    return status === 'COMPLETED' || status === 'DELIVERED';
+  }
+  return status === filter;
+}
+
+function progressIndex(status: ShopLabOrderStatus): number {
+  if (status === 'NEW') {
+    return 0;
+  }
+  if (status === 'IN_LAB') {
+    return 1;
+  }
+  if (status === 'RECEIVED') {
+    return 2;
+  }
+  return 3;
 }
 
 function rupee(value: string): string {
@@ -385,7 +628,7 @@ function stamp(value: string): string {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   body: { padding: 12, gap: 12, paddingBottom: 32 },
   intro: { color: colors.ink2, fontSize: 14 },
   search: {
@@ -408,8 +651,15 @@ const styles = StyleSheet.create({
   },
   error: { color: colors.red, backgroundColor: colors.redSoft, padding: 10, borderRadius: 8 },
   column: { borderWidth: 2, borderRadius: 12, padding: 8, gap: 8 },
-  columnHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
+  columnHead: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 4,
+  },
   columnTitle: { fontSize: 15, fontWeight: '600' },
+  columnNote: { marginLeft: 'auto', fontSize: 12 },
   count: {
     backgroundColor: colors.white,
     color: colors.ink,
@@ -436,6 +686,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  arrowBack: {
+    width: 44,
+    height: 44,
+    marginRight: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.amber,
+    backgroundColor: colors.amberSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  arrowBackText: { color: colors.amber, fontSize: 18, fontWeight: '700' },
   arrowTeal: { backgroundColor: colors.teal },
   arrowText: { color: colors.white, fontSize: 18, fontWeight: '700' },
   ref: { color: colors.blue, fontSize: 15, fontWeight: '700' },
@@ -486,6 +748,44 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   secondaryText: { color: colors.ink2, fontWeight: '600' },
+  noteBox: {
+    borderWidth: 2,
+    borderColor: colors.amber,
+    backgroundColor: colors.amberSoft,
+    borderRadius: 8,
+    padding: 8,
+    gap: 4,
+  },
+  noteLabel: { color: colors.amber, fontSize: 11, fontWeight: '600', textTransform: 'uppercase' },
+  noteText: { color: colors.ink, fontSize: 14 },
+  noteInput: {
+    minHeight: 88,
+    borderWidth: 2,
+    borderColor: colors.navy,
+    borderRadius: 8,
+    padding: 12,
+    color: colors.ink,
+    backgroundColor: colors.white,
+    textAlignVertical: 'top',
+  },
+  notePrompt: {
+    backgroundColor: colors.white,
+    borderColor: colors.navy,
+    borderRadius: 12,
+    borderWidth: 2,
+    gap: 12,
+    padding: 16,
+  },
+  noteSave: {
+    alignItems: 'center',
+    backgroundColor: colors.blue,
+    borderRadius: 8,
+    flexGrow: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 120,
+    paddingHorizontal: 12,
+  },
   adjust: { gap: 8, backgroundColor: colors.amberSoft, borderRadius: 8, padding: 10 },
   input: {
     minHeight: 44,
@@ -496,4 +796,46 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     color: colors.ink,
   },
+  promptBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(26, 30, 46, 0.4)',
+    justifyContent: 'center',
+    padding: 16,
+    zIndex: 20,
+  },
+  prompt: {
+    backgroundColor: colors.white,
+    borderColor: colors.amber,
+    borderRadius: 12,
+    borderWidth: 2,
+    gap: 12,
+    padding: 16,
+  },
+  promptTitle: { color: colors.ink, fontSize: 18, fontWeight: '700' },
+  promptCopy: { color: colors.ink2, fontSize: 14 },
+  promptActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  promptCancel: {
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+    borderRadius: 8,
+    borderWidth: 1,
+    flexGrow: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 120,
+    paddingHorizontal: 12,
+  },
+  promptCancelText: { color: colors.ink2, fontWeight: '600' },
+  promptConfirm: {
+    alignItems: 'center',
+    backgroundColor: colors.amber,
+    borderRadius: 8,
+    flexGrow: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 120,
+    paddingHorizontal: 12,
+  },
+  promptConfirmText: { color: colors.white, fontWeight: '700' },
 });

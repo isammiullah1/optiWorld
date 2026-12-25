@@ -3,19 +3,26 @@ import {
   ConnectedLabSchema,
   CustomerSearchHitSchema,
   EditInvoiceSaleSchema,
+  FinalizeInvoiceLabSchema,
   InventorySearchHitSchema,
   InvoiceNoticeSchema,
+  LabServiceSchema,
   PosReceiptSchema,
   RemoveInvoiceSchema,
+  SendInvoiceLabSchema,
   SendReceiptResultSchema,
+  UpdateInvoicePrescriptionSchema,
   type ConnectedLab,
   type CreatePosInvoiceRequest,
   type CustomerSearchHit,
   type EditInvoiceSaleRequest,
+  type FinalizeInvoiceLabRequest,
   type InventorySearchHit,
   type InvoiceNotice,
+  type LabServiceRow,
   type PosReceipt,
   type SendReceiptResult,
+  type UpdateInvoicePrescriptionRequest,
 } from '@optiworld/shared';
 import { z } from 'zod';
 
@@ -40,6 +47,10 @@ export async function searchMobileCustomers(query: string): Promise<CustomerSear
 
 export async function loadMobileLabs(): Promise<ConnectedLab[]> {
   return getList('/api/v1/retailer/laboratories', z.array(ConnectedLabSchema));
+}
+
+export async function loadMobileLabRateCard(labOrgId: string): Promise<LabServiceRow[]> {
+  return getList(`/api/v1/retailer/laboratories/${labOrgId}/services`, z.array(LabServiceSchema));
 }
 
 export async function createMobileInvoice(input: CreatePosInvoiceRequest): Promise<PosReceipt> {
@@ -95,6 +106,68 @@ export async function cancelMobileSale(invoiceId: string, reason: string): Promi
     'POST',
     `${shopApi('/invoices')}/${invoiceId}/cancel`,
     CancelInvoiceSchema.parse({ reason }),
+    InvoiceNoticeSchema,
+  );
+}
+
+const CreditClearSchema = z.object({
+  id: z.string().uuid(),
+  status: z.enum(['PAID', 'CREDIT']),
+  outstanding: z.string(),
+});
+
+export async function clearMobileCredit(
+  invoiceId: string,
+  amount: string,
+): Promise<z.infer<typeof CreditClearSchema>> {
+  return send(`${shopApi('/invoices')}/${invoiceId}/clear-credit`, { amount }, CreditClearSchema);
+}
+
+export async function updateMobilePrescription(
+  invoiceId: string,
+  items: UpdateInvoicePrescriptionRequest['items'],
+): Promise<InvoiceNotice> {
+  return send(
+    `${shopApi('/invoices')}/${invoiceId}/prescription`,
+    UpdateInvoicePrescriptionSchema.parse({ items }),
+    InvoiceNoticeSchema,
+  );
+}
+
+export async function sendMobileInvoiceLab(
+  invoiceId: string,
+  labOrgId: string,
+  serviceIds: readonly string[],
+): Promise<InvoiceNotice> {
+  return send(
+    `/api/v1/retailer/invoices/${invoiceId}/lab`,
+    SendInvoiceLabSchema.parse({ labOrgId, serviceIds }),
+    InvoiceNoticeSchema,
+  );
+}
+
+export async function unsendMobileInvoiceLab(invoiceId: string): Promise<InvoiceNotice> {
+  return send(`/api/v1/retailer/invoices/${invoiceId}/lab/unsend`, {}, InvoiceNoticeSchema);
+}
+
+export async function cancelMobileInvoiceLab(
+  invoiceId: string,
+  reason: string,
+): Promise<InvoiceNotice> {
+  return send(
+    `/api/v1/retailer/invoices/${invoiceId}/lab/cancel`,
+    CancelInvoiceSchema.parse({ reason }),
+    InvoiceNoticeSchema,
+  );
+}
+
+export async function finalizeMobileInvoiceLab(
+  invoiceId: string,
+  input: FinalizeInvoiceLabRequest,
+): Promise<InvoiceNotice> {
+  return send(
+    `/api/v1/retailer/invoices/${invoiceId}/finalize-lab`,
+    FinalizeInvoiceLabSchema.parse(input),
     InvoiceNoticeSchema,
   );
 }

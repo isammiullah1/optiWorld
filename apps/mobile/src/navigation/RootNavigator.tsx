@@ -65,7 +65,7 @@ export function RootNavigator(): ReactElement {
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.canvas, flex: 1, justifyContent: 'center', padding: 24 },
+  screen: { backgroundColor: 'transparent', flex: 1, justifyContent: 'center', padding: 24 },
   title: { color: colors.ink, fontSize: 20, fontWeight: '600' },
   body: { color: colors.ink2, fontSize: 15, marginTop: 8 },
   button: { justifyContent: 'center', marginTop: 16, minHeight: 44 },

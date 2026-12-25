@@ -1,26 +1,37 @@
 'use client';
 
-import { Bell } from 'lucide-react';
+import { Bell, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 type RetailerTopbarProps = {
   title: string;
+  icon?: LucideIcon;
   unreadAlertCount: number;
   actions?: ReactNode;
+  glass?: boolean;
 };
 
 export function RetailerTopbar({
   title,
+  icon: Icon,
   unreadAlertCount,
   actions,
+  glass = false,
 }: RetailerTopbarProps): React.ReactElement {
   const alertLabel =
     unreadAlertCount > 0 ? `Notifications, ${unreadAlertCount} unread` : 'Notifications';
 
   return (
-    <header className="flex h-14 items-center gap-3 border-b border-line bg-white px-3 print:hidden md:px-5">
-      <h1 className="shrink-0 text-lg font-semibold text-ink">{title}</h1>
+    <header
+      className={`flex h-14 items-center gap-3 px-3 print:hidden md:px-5 ${
+        glass ? 'ow-glass-header' : 'border-b border-line bg-white'
+      }`}
+    >
+      <h1 className="flex min-w-0 shrink items-center gap-2 text-lg font-semibold text-ink">
+        {Icon ? <Icon size={20} className="shrink-0 text-navy" aria-hidden="true" /> : null}
+        <span className="truncate">{title}</span>
+      </h1>
       <div className="flex-1" />
       <div className="ml-auto flex items-center gap-2">
         {actions}

@@ -9,6 +9,7 @@ import type {
 import {
   ChevronDown,
   Eye,
+  FlaskConical,
   MapPin,
   Phone,
   Receipt,
@@ -20,6 +21,7 @@ import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
+import { PageHeading } from '@/components/PageHeading';
 import { formatRupee, formatShortDate } from './dashboard-format';
 
 import {
@@ -57,13 +59,15 @@ const STATUS_CLASS: Record<ConnectionStatus, string> = {
 };
 
 const CONNECTED_BOX =
-  'rounded-xl border border-teal-soft bg-[linear-gradient(165deg,color-mix(in_srgb,var(--ow-teal)_14%,white)_0%,white_58%,var(--ow-teal-soft)_100%)] p-3';
+  'rounded-xl border-2 border-teal bg-[linear-gradient(145deg,color-mix(in_srgb,var(--ow-teal)_34%,white)_0%,var(--ow-teal-soft)_100%)] p-3';
 const INCOMING_BOX =
-  'rounded-xl border border-danger bg-[linear-gradient(105deg,color-mix(in_srgb,var(--ow-red)_22%,white)_0%,var(--ow-red-soft)_48%,white_100%)] p-3';
+  'rounded-xl border-2 border-amber bg-[linear-gradient(145deg,color-mix(in_srgb,var(--ow-amber)_34%,white)_0%,var(--ow-amber-soft)_100%)] p-3';
 const OUTGOING_BOX =
   'rounded-xl border border-amber bg-[linear-gradient(105deg,color-mix(in_srgb,var(--ow-amber)_20%,white)_0%,var(--ow-amber-soft)_50%,white_100%)] p-3';
 const DECLINED_BOX =
-  'rounded-xl border border-line bg-[linear-gradient(165deg,var(--ow-bg)_0%,white_70%)] p-3';
+  'rounded-xl border-2 border-danger bg-[linear-gradient(145deg,color-mix(in_srgb,var(--ow-red)_34%,white)_0%,var(--ow-red-soft)_100%)] p-3';
+const DECLINED_OPEN =
+  'border-danger bg-[linear-gradient(180deg,white_0%,color-mix(in_srgb,var(--ow-red)_30%,white)_100%)]';
 
 export function LabConnections(): React.ReactElement {
   const { data: session } = useSession();
@@ -167,12 +171,11 @@ export function LabConnections(): React.ReactElement {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Laboratories</h1>
-          <p className="text-sm text-ink2">
-            A laboratory receives jobs only after it accepts the request.
-          </p>
-        </div>
+        <PageHeading
+          icon={FlaskConical}
+          title="Laboratories"
+          subtitle="A laboratory receives jobs only after it accepts the request."
+        />
         <button
           type="button"
           onClick={() => setRequesting((open) => !open)}
@@ -406,6 +409,7 @@ export function LabConnections(): React.ReactElement {
                 statusLabel={STATUS_LABEL.REJECTED}
                 statusClass={STATUS_CLASS.REJECTED}
                 rowClass="bg-white/80 hover:bg-white"
+                openClass={DECLINED_OPEN}
                 open={openIds.includes(lab.id)}
                 onToggle={() => toggleLab(lab.id)}
               >
@@ -604,6 +608,7 @@ function LabRow({
   statusLabel,
   statusClass,
   rowClass,
+  openClass = 'border-white/80 bg-white/70',
   open,
   onToggle,
   children,
@@ -612,6 +617,7 @@ function LabRow({
   statusLabel: string;
   statusClass: string;
   rowClass: string;
+  openClass?: string;
   open: boolean;
   onToggle: () => void;
   children: React.ReactNode;
@@ -640,9 +646,7 @@ function LabRow({
           aria-hidden="true"
         />
       </button>
-      {open ? (
-        <div className="border-t border-white/80 bg-white/70 px-4 py-4">{children}</div>
-      ) : null}
+      {open ? <div className={`border-t px-4 py-4 ${openClass}`}>{children}</div> : null}
     </li>
   );
 }

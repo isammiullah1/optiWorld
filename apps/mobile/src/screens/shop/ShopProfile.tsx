@@ -2,14 +2,18 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useSignedInUser } from '../../navigation/session';
+import { UpdateRetailerShopProfileSchema } from '@optiworld/shared';
+
 import {
   loadRetailerSession,
   removeShopLogo,
   saveRetailerShop,
   uploadShopLogo,
 } from '../../services/feature-api';
+import { issuesFromZod } from '../../utils/field-issues';
 import { colors } from '../../theme/colors';
 import { ScreenScaffold } from '../shared/ScreenScaffold';
+import { ShopPhoneField } from '../../components/shared';
 import { BillLogoControls } from './BillLogo';
 
 export function ShopProfileScreen({ onBack }: { onBack: () => void }): React.ReactElement {
@@ -26,6 +30,7 @@ export function ShopProfileScreen({ onBack }: { onBack: () => void }): React.Rea
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [issues, setIssues] = useState<Record<string, string>>({});
 
   useEffect(() => {
     void loadRetailerSession()
@@ -73,18 +78,56 @@ export function ShopProfileScreen({ onBack }: { onBack: () => void }): React.Rea
           }}
           onChange={setLogoPath}
         />
-        <Field label="Shop name" value={name} editable={canEdit} onChange={setName} />
-        <Field label="Username" value={username} editable={false} onChange={() => undefined} />
-        <Field label="Phone" value={phone} editable={canEdit} onChange={setPhone} />
         <Field
-          label="WhatsApp"
-          value={whatsappNumber}
+          label="Shop name"
+          value={name}
           editable={canEdit}
+          error={issues.name}
+          maxLength={160}
+          onChange={setName}
+        />
+        <Field label="Username" value={username} editable={false} onChange={() => undefined} />
+        <Field
+          label="Phone"
+          value={phone}
+          editable={canEdit}
+          error={issues.phone}
+          maxLength={30}
+          onChange={setPhone}
+        />
+        <ShopPhoneField
+          label="WhatsApp"
+          accessibilityLabel="WhatsApp number"
+          editable={canEdit}
+          value={whatsappNumber}
+          error={issues.whatsappNumber}
           onChange={setWhatsappNumber}
         />
-        <Field label="City" value={city} editable={canEdit} onChange={setCity} />
-        <Field label="Address" value={address} editable={canEdit} onChange={setAddress} />
-        <Field label="About us" value={about} editable={canEdit} multiline onChange={setAbout} />
+        <Field
+          label="City"
+          value={city}
+          editable={canEdit}
+          error={issues.city}
+          maxLength={80}
+          onChange={setCity}
+        />
+        <Field
+          label="Address"
+          value={address}
+          editable={canEdit}
+          error={issues.address}
+          maxLength={300}
+          onChange={setAddress}
+        />
+        <Field
+          label="About us"
+          value={about}
+          editable={canEdit}
+          error={issues.about}
+          maxLength={1000}
+          multiline
+          onChange={setAbout}
+        />
         <Text style={styles.help}>
           About us is shown with your shop profile. The username can only be changed by OptiWorld.
         </Text>
@@ -95,10 +138,24 @@ export function ShopProfileScreen({ onBack }: { onBack: () => void }): React.Rea
             accessibilityRole="button"
             disabled={saving}
             onPress={() => {
+              const parsed = UpdateRetailerShopProfileSchema.safeParse({
+                name,
+                phone,
+                city,
+                address,
+                whatsappNumber,
+                about,
+              });
+              if (!parsed.success) {
+                setIssues(issuesFromZod(parsed.error));
+                setError(null);
+                return;
+              }
+              setIssues({});
               setSaving(true);
               setError(null);
               setNotice(null);
-              void saveRetailerShop({ name, phone, city, address, whatsappNumber, about })
+              void saveRetailerShop(parsed.data)
                 .then(() => setNotice('Shop profile saved.'))
                 .catch((caught: unknown) =>
                   setError(
@@ -126,12 +183,16 @@ function Field({
   value,
   editable,
   multiline = false,
+  error,
+  maxLength,
   onChange,
 }: {
   label: string;
   value: string;
   editable: boolean;
   multiline?: boolean;
+  error?: string;
+  maxLength?: number;
   onChange: (value: string) => void;
 }): React.ReactElement {
   return (
@@ -139,11 +200,22 @@ function Field({
       <Text style={styles.label}>{label}</Text>
       <TextInput
         editable={editable}
+        maxLength={maxLength}
         multiline={multiline}
         onChangeText={onChange}
-        style={[styles.input, multiline ? styles.area : null, editable ? null : styles.locked]}
+        style={[
+          styles.input,
+          multiline ? styles.area : null,
+          editable ? null : styles.locked,
+          error ? styles.inputBad : null,
+        ]}
         value={value}
       />
+      {error ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {error}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -172,7 +244,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   area: { minHeight: 96, paddingVertical: 8, textAlignVertical: 'top' },
-  locked: { backgroundColor: colors.canvas, color: colors.ink3 },
+  locked: { backgroundColor: 'transparent', color: colors.ink3 },
+  inputBad: { borderColor: colors.red },
   error: { color: colors.red, fontSize: 14 },
   notice: { color: colors.teal, fontSize: 14 },
   save: {

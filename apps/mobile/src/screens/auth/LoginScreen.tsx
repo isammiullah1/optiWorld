@@ -23,11 +23,14 @@ import {
   login,
   restoreSession,
 } from '../../services/auth-service';
+import { PastelWash } from '../../components/shared/PastelGlass';
 import { colors } from '../../theme/colors';
 
 const REMEMBERED_EMAIL_KEY = 'optiworld.rememberedEmail';
 const INACTIVE_MESSAGE = 'Your account is currently inactive';
 const INVALID_MESSAGE = 'Incorrect email or password';
+const NETWORK_MESSAGE = 'Cannot reach the OptiWorld API. Check the connection and try again.';
+const API_INVALID_MESSAGE = 'Invalid email or password';
 
 type LoginScreenProps = {
   onSignedIn: (user: AuthSessionUser) => void;
@@ -79,11 +82,7 @@ export function LoginScreen({
       }
       onSignedIn(user);
     } catch (error) {
-      setFormError(
-        error instanceof AuthRequestError && error.status === 403
-          ? INACTIVE_MESSAGE
-          : INVALID_MESSAGE,
-      );
+      setFormError(loginFailureMessage(error));
     } finally {
       setSubmitting(false);
     }
@@ -100,8 +99,8 @@ export function LoginScreen({
     setSubmitting(true);
     try {
       onSignedIn(await restoreSession());
-    } catch {
-      setFormError(INVALID_MESSAGE);
+    } catch (error) {
+      setFormError(loginFailureMessage(error));
     } finally {
       setSubmitting(false);
     }
@@ -111,136 +110,156 @@ export function LoginScreen({
   const passwordError = form.formState.errors.password?.message;
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView
-        style={styles.screen}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.brandRow}>
-            <View style={styles.mark} accessibilityElementsHidden>
-              <View style={styles.lens} />
+    <PastelWash>
+      <SafeAreaView style={styles.screen}>
+        <KeyboardAvoidingView
+          style={styles.screen}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+            <View style={styles.brandRow}>
+              <View style={styles.mark} accessibilityElementsHidden>
+                <View style={styles.lens} />
+              </View>
+              <Text style={styles.wordmark} accessibilityRole="header">
+                OptiWorld
+              </Text>
             </View>
-            <Text style={styles.wordmark} accessibilityRole="header">
-              OptiWorld
+            <Text style={styles.tagline}>The optical industry, connected</Text>
+            <Text style={styles.label} nativeID="email-label">
+              Email address
             </Text>
-          </View>
-          <Text style={styles.tagline}>The optical industry, connected</Text>
-          <Text style={styles.label} nativeID="email-label">
-            Email address
-          </Text>
-          <Controller
-            control={form.control}
-            name="email"
-            render={({ field }) => (
-              <TextInput
-                value={field.value}
-                onChangeText={field.onChange}
-                onBlur={field.onBlur}
-                autoCapitalize="none"
-                autoComplete="email"
-                keyboardType="email-address"
-                textContentType="username"
-                accessibilityLabel="Email address"
-                accessibilityHint={emailError}
-                style={styles.input}
-              />
-            )}
-          />
-          {emailError ? (
-            <Text accessibilityLiveRegion="polite" style={styles.error}>
-              {emailError}
-            </Text>
-          ) : null}
-          <Text style={styles.label}>Password</Text>
-          <View>
             <Controller
               control={form.control}
-              name="password"
+              name="email"
               render={({ field }) => (
                 <TextInput
                   value={field.value}
                   onChangeText={field.onChange}
                   onBlur={field.onBlur}
-                  secureTextEntry={!showPassword}
-                  autoComplete="password"
-                  textContentType="password"
-                  accessibilityLabel="Password"
-                  accessibilityHint={passwordError}
-                  style={[styles.input, styles.passwordInput]}
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  keyboardType="email-address"
+                  textContentType="username"
+                  accessibilityLabel="Email address"
+                  accessibilityHint={emailError}
+                  style={styles.input}
                 />
               )}
             />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-              onPress={() => setShowPassword((current) => !current)}
-              style={styles.showButton}
-            >
-              <Text style={styles.showLabel}>{showPassword ? 'Hide' : 'Show'}</Text>
+            {emailError ? (
+              <Text accessibilityLiveRegion="polite" style={styles.error}>
+                {emailError}
+              </Text>
+            ) : null}
+            <Text style={styles.label}>Password</Text>
+            <View>
+              <Controller
+                control={form.control}
+                name="password"
+                render={({ field }) => (
+                  <TextInput
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                    secureTextEntry={!showPassword}
+                    autoComplete="password"
+                    textContentType="password"
+                    accessibilityLabel="Password"
+                    accessibilityHint={passwordError}
+                    style={[styles.input, styles.passwordInput]}
+                  />
+                )}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                onPress={() => setShowPassword((current) => !current)}
+                style={styles.showButton}
+              >
+                <Text style={styles.showLabel}>{showPassword ? 'Hide' : 'Show'}</Text>
+              </Pressable>
+            </View>
+            {passwordError ? (
+              <Text accessibilityLiveRegion="polite" style={styles.error}>
+                {passwordError}
+              </Text>
+            ) : null}
+            <Pressable accessibilityRole="link" onPress={onForgotPassword} style={styles.linkHit}>
+              <Text style={styles.link}>Forgot password?</Text>
             </Pressable>
-          </View>
-          {passwordError ? (
-            <Text accessibilityLiveRegion="polite" style={styles.error}>
-              {passwordError}
-            </Text>
-          ) : null}
-          <Pressable accessibilityRole="link" onPress={onForgotPassword} style={styles.linkHit}>
-            <Text style={styles.link}>Forgot password?</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: rememberEmail }}
-            onPress={() => setRememberEmail((current) => !current)}
-            style={styles.remember}
-          >
-            <View style={[styles.box, rememberEmail ? styles.boxOn : null]} />
-            <Text style={styles.rememberLabel}>Remember email</Text>
-          </Pressable>
-          {formError ? (
-            <Text
-              accessibilityRole="alert"
-              accessibilityLiveRegion="assertive"
-              style={styles.error}
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: rememberEmail }}
+              onPress={() => setRememberEmail((current) => !current)}
+              style={styles.remember}
             >
-              {formError}
-            </Text>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: submitting, busy: submitting }}
-            disabled={submitting}
-            onPress={form.handleSubmit(onSubmit)}
-            style={styles.primary}
-          >
-            {submitting ? (
-              <ActivityIndicator color={colors.white} />
-            ) : (
-              <Text style={styles.primaryLabel}>Sign in</Text>
-            )}
-          </Pressable>
-          {biometricReady ? (
+              <View style={[styles.box, rememberEmail ? styles.boxOn : null]} />
+              <Text style={styles.rememberLabel}>Remember email</Text>
+            </Pressable>
+            {formError ? (
+              <Text
+                accessibilityRole="alert"
+                accessibilityLiveRegion="assertive"
+                style={styles.error}
+              >
+                {formError}
+              </Text>
+            ) : null}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Sign in with biometrics"
+              accessibilityState={{ disabled: submitting, busy: submitting }}
               disabled={submitting}
-              onPress={() => {
-                void signInWithBiometrics();
-              }}
-              style={styles.secondary}
+              onPress={form.handleSubmit(onSubmit)}
+              style={styles.primary}
             >
-              <Text style={styles.secondaryLabel}>Sign in with biometrics</Text>
+              {submitting ? (
+                <ActivityIndicator color={colors.white} />
+              ) : (
+                <Text style={styles.primaryLabel}>Sign in</Text>
+              )}
             </Pressable>
-          ) : null}
-          <Text style={styles.note}>New to OptiWorld? Contact your administrator</Text>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+            {biometricReady ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Sign in with biometrics"
+                disabled={submitting}
+                onPress={() => {
+                  void signInWithBiometrics();
+                }}
+                style={styles.secondary}
+              >
+                <Text style={styles.secondaryLabel}>Sign in with biometrics</Text>
+              </Pressable>
+            ) : null}
+            <Text style={styles.note}>New to OptiWorld? Contact your administrator</Text>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </PastelWash>
   );
 }
 
+function loginFailureMessage(error: unknown): string {
+  if (error instanceof AuthRequestError) {
+    if (error.status === 403) {
+      return INACTIVE_MESSAGE;
+    }
+    if (
+      error.status === 401 &&
+      (error.message === API_INVALID_MESSAGE || error.message === 'Request failed')
+    ) {
+      return INVALID_MESSAGE;
+    }
+    if (error.message && error.message !== 'Request failed') {
+      return error.message;
+    }
+  }
+  return NETWORK_MESSAGE;
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   mark: {

@@ -11,6 +11,7 @@ const ACCESS_TOKEN_KEY = 'optiworld.accessToken';
 const REFRESH_TOKEN_KEY = 'optiworld.refreshToken';
 
 const BIOMETRIC_ENABLED_KEY = 'optiworld.biometricEnabled';
+const NETWORK_ERROR_MESSAGE = 'Cannot reach the OptiWorld API. Check the connection and try again.';
 
 export class AuthRequestError extends Error {
   readonly status: number;
@@ -96,10 +97,10 @@ export async function restoreSession(): Promise<AuthSessionUser> {
   if (!accessToken) {
     throw new AuthRequestError(401, 'UNAUTHORIZED', 'Sign in is required');
   }
-  const response = await fetch(`${apiBaseUrl()}/api/v1/auth/me`, {
+  const response = await sendRequest(`${apiBaseUrl()}/api/v1/auth/me`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
-  const payload: unknown = await response.json();
+  const payload = await readJson(response);
   if (!response.ok || !isSuccess<AuthSessionUser>(payload)) {
     throw requestError(response.status, payload);
   }
@@ -107,16 +108,36 @@ export async function restoreSession(): Promise<AuthSessionUser> {
 }
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${apiBaseUrl()}${path}`, {
+  const response = await sendRequest(`${apiBaseUrl()}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const payload: unknown = await response.json();
+  const payload = await readJson(response);
   if (!response.ok || !isSuccess<T>(payload)) {
     throw requestError(response.status, payload);
   }
   return payload.data;
+}
+
+async function sendRequest(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new AuthRequestError(0, 'NETWORK_ERROR', NETWORK_ERROR_MESSAGE);
+  }
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    throw new AuthRequestError(
+      response.status,
+      'REQUEST_FAILED',
+      'The OptiWorld API returned an unexpected response',
+    );
+  }
 }
 
 function isSuccess<T>(value: unknown): value is { success: true; data: T } {

@@ -8,12 +8,14 @@ import {
   Clock,
   Download,
   Users,
+  BookOpen,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { useCallback, useEffect, useState } from 'react';
 
+import { PageHeading } from '@/components/PageHeading';
 import { AgingTable } from './AgingTable';
 import { formatRupee } from './dashboard-format';
 import {
@@ -82,10 +84,11 @@ export function LedgerOverview(): React.ReactElement {
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Ledger</h1>
-          <p className="text-sm text-ink2">Customer balances and payments for this shop.</p>
-        </div>
+        <PageHeading
+          icon={BookOpen}
+          title="Ledger"
+          subtitle="Customer balances and payments for this shop."
+        />
         <div className="flex flex-wrap gap-2">
           <button
             type="button"

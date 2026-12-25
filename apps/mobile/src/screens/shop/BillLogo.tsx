@@ -5,6 +5,7 @@ import { MAX_LOGO_BYTES } from '@optiworld/shared';
 import { removeBillLogo, uploadBillLogo } from '../../services/feature-api';
 import { colors } from '../../theme/colors';
 import { LogoAdjust } from './LogoAdjust';
+import { RevealSection } from '../../utils/reveal-section';
 import { base64ToBytes, bytesToBase64, decodePng, type LogoPixels } from './logo-bitmap';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
@@ -180,32 +181,34 @@ export function BillLogoControls({
         <Text style={styles.help}>Only the owner can change the logo.</Text>
       )}
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      {draft ? (
-        <LogoAdjust
-          offerBillPad={offerBillPad}
-          pixels={draft.pixels}
-          uri={draft.uri}
-          onCancel={() => {
-            if (!busy) {
-              setDraft(null);
-            }
-          }}
-          onConfirm={async (image, useForBillPad) => {
-            setBusy(true);
-            try {
-              if (uploadImage) {
-                onChange(await uploadImage(image, useForBillPad));
-              } else {
-                const settings = await uploadBillLogo(image);
-                onChange(settings.billLogoUrl);
+      <RevealSection open={draft !== null}>
+        {draft ? (
+          <LogoAdjust
+            offerBillPad={offerBillPad}
+            pixels={draft.pixels}
+            uri={draft.uri}
+            onCancel={() => {
+              if (!busy) {
+                setDraft(null);
               }
-              setDraft(null);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        />
-      ) : null}
+            }}
+            onConfirm={async (image, useForBillPad) => {
+              setBusy(true);
+              try {
+                if (uploadImage) {
+                  onChange(await uploadImage(image, useForBillPad));
+                } else {
+                  const settings = await uploadBillLogo(image);
+                  onChange(settings.billLogoUrl);
+                }
+                setDraft(null);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        ) : null}
+      </RevealSection>
     </View>
   );
 }

@@ -18,6 +18,7 @@ import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
 import { isShopOwnerRole } from '@/lib/shop-scope';
+import { PageHeading } from '@/components/PageHeading';
 
 import { BillLogoField } from './BillLogoField';
 import {
@@ -80,13 +81,12 @@ export function BillPadSettings(): React.ReactElement {
   const editable = canEdit(sessionReady, isOwner, loading);
 
   return (
-    <section className="mx-auto grid w-full min-w-0 max-w-6xl gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Bill pad</h1>
-        <p className="text-sm text-ink2">
-          Header, logo, contact lines, and the terms printed on every bill.
-        </p>
-      </div>
+    <section className="grid w-full min-w-0 max-w-full gap-4">
+      <PageHeading
+        icon={ScrollText}
+        title="Bill pad"
+        subtitle="Header, logo, contact lines, and the terms printed on every bill."
+      />
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}

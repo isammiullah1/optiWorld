@@ -12,6 +12,7 @@ export function ServerReceipt({ invoiceId }: { invoiceId: string }): React.React
   const [receipt, setReceipt] = useState<PosReceipt | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeError, setNoticeError] = useState(false);
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
@@ -42,6 +43,7 @@ export function ServerReceipt({ invoiceId }: { invoiceId: string }): React.React
       receipt={receipt}
       pending={false}
       notice={notice}
+      noticeError={noticeError}
       sending={sending}
       onPrint={() => window.print()}
       onWhatsApp={() => {
@@ -51,11 +53,15 @@ export function ServerReceipt({ invoiceId }: { invoiceId: string }): React.React
         }
         setSending(true);
         void sendPosReceipt(token, invoiceId)
-          .then((result) => setNotice(result.message))
+          .then((result) => {
+            setNotice(result.message);
+            setNoticeError(!result.sent);
+          })
           .catch((reason: unknown) => {
             setNotice(
               reason instanceof Error ? reason.message : 'WhatsApp could not send the receipt.',
             );
+            setNoticeError(true);
           })
           .finally(() => setSending(false));
       }}

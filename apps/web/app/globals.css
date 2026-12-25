@@ -26,6 +26,22 @@
   --ow-work-soft: #e3f2e8;
   --ow-sent: #5a4336;
   --ow-sent-soft: #f6efe8;
+  --ow-glass-cream: #f6efe4;
+  --ow-glass-pale: #d5e6f4;
+  --ow-glass-lavender: #ddd4ee;
+  --ow-glass-wash: #f3eee8;
+  --ow-glass-card: rgba(255, 255, 255, 0.64);
+  --ow-glass-card-strong: rgba(255, 255, 255, 0.76);
+  --ow-glass-chip: rgba(255, 255, 255, 0.72);
+  --ow-glass-edge: rgba(0, 49, 83, 0.18);
+  --ow-glass-edge-soft: rgba(0, 49, 83, 0.14);
+  --ow-glass-sheen: rgba(255, 255, 255, 0.42);
+  --ow-glass-header: rgba(255, 255, 255, 0.52);
+  --ow-glass-row-odd: rgba(255, 255, 255, 0.78);
+  --ow-glass-row-even: rgba(213, 230, 244, 0.62);
+  --ow-glass-tile-amber: rgba(254, 243, 226, 0.82);
+  --ow-glass-tile-work: rgba(227, 242, 232, 0.82);
+  --ow-glass-tile-navy: rgba(217, 228, 236, 0.86);
 }
 
 body {
@@ -37,6 +53,116 @@ body {
 
 .ow-nav-active {
   background-color: color-mix(in srgb, var(--ow-blue) 22%, transparent);
+}
+
+.ow-pastel-wash {
+  background-color: var(--ow-glass-wash);
+  background-image:
+    radial-gradient(1200px 780px at 4% -10%, var(--ow-glass-cream) 0%, transparent 62%),
+    radial-gradient(1040px 720px at 98% 2%, var(--ow-glass-pale) 0%, transparent 58%),
+    radial-gradient(1100px 800px at 46% 108%, var(--ow-glass-lavender) 0%, transparent 64%),
+    radial-gradient(700px 500px at 70% 36%, rgba(255, 255, 255, 0.42) 0%, transparent 72%);
+  background-attachment: fixed;
+}
+
+.ow-glass-card,
+.ow-glass-card-strong,
+.ow-glass-chip {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--ow-glass-edge);
+  border-radius: 22px;
+  box-shadow: none;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.ow-glass-card {
+  background: linear-gradient(var(--ow-glass-sheen), transparent 46%), var(--ow-glass-card);
+}
+
+.ow-glass-card-strong {
+  background: linear-gradient(var(--ow-glass-sheen), transparent 46%), var(--ow-glass-card-strong);
+}
+
+.ow-glass-chip {
+  background: var(--ow-glass-chip);
+  border-radius: 16px;
+}
+
+.ow-glass-header {
+  background: var(--ow-glass-header);
+  border-bottom: 1px solid var(--ow-glass-edge);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+nav.ow-glass-header {
+  border-bottom: none;
+  border-top: 1px solid var(--ow-glass-edge);
+}
+
+.ow-glass-row-odd {
+  background-color: var(--ow-glass-row-odd);
+}
+
+.ow-glass-row-even {
+  background-color: var(--ow-glass-row-even);
+}
+
+.ow-list-header {
+  background-color: var(--ow-navy);
+  color: #ffffff;
+}
+
+@media screen {
+  .ow-pastel-wash :is(section, article, aside, form, div).rounded-xl.bg-white,
+  .ow-pastel-wash :is(section, article, aside, form, div).rounded-xl.border.bg-white {
+    background:
+      linear-gradient(var(--ow-glass-sheen), transparent 46%), var(--ow-glass-card-strong);
+    border-color: var(--ow-glass-edge);
+    border-radius: 22px;
+    box-shadow: none;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  .ow-pastel-wash :is(section, article, div, form).rounded-xl.bg-canvas {
+    background: var(--ow-glass-card);
+    border-color: var(--ow-glass-edge);
+  }
+
+  .ow-pastel-wash .rounded-t-xl.bg-white,
+  .ow-pastel-wash .sm\:rounded-xl.bg-white {
+    background:
+      linear-gradient(var(--ow-glass-sheen), transparent 46%), var(--ow-glass-card-strong);
+    border-color: var(--ow-glass-edge);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  .ow-pastel-wash tbody tr:nth-child(odd) {
+    background-color: var(--ow-glass-row-odd);
+  }
+
+  .ow-pastel-wash tbody tr:nth-child(even) {
+    background-color: var(--ow-glass-row-even);
+  }
+
+  .ow-pastel-wash thead tr.bg-navy,
+  .ow-pastel-wash tr.bg-navy {
+    background-color: var(--ow-navy);
+  }
+
+  .ow-pastel-wash input.bg-white,
+  .ow-pastel-wash select.bg-white,
+  .ow-pastel-wash textarea.bg-white,
+  .ow-pastel-wash button.bg-white,
+  .ow-pastel-wash span.bg-white,
+  .ow-pastel-wash label .bg-white {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 @media print {
@@ -61,6 +187,10 @@ body {
 
 @layer base {
   @media screen {
+    tbody tr:nth-child(odd) {
+      background-color: var(--ow-white);
+    }
+
     tbody tr:nth-child(even) {
       background-color: var(--ow-bg);
     }

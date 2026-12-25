@@ -1,6 +1,7 @@
 'use client';
 
 import { productTagLabel, type LabClientJobs } from '@optiworld/shared';
+import { Users } from 'lucide-react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Fragment, useEffect, useState } from 'react';
@@ -60,6 +61,7 @@ export function LabClientProfile({ clientId }: { clientId: string }): React.Reac
             All clients
           </Link>
           <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Users size={22} className="shrink-0 text-navy" aria-hidden="true" />
             <h2 className="text-xl font-semibold text-ink">{client.name}</h2>
             <TypeBadge type={client.type} />
           </div>

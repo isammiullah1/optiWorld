@@ -4,7 +4,6 @@ import {
   PanResponder,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -17,6 +16,8 @@ import {
   updateWholesalerOrderStatus,
 } from '../../services/wholesaler-orders';
 import { colors } from '../../theme/colors';
+import { glass } from '../../theme/glass';
+import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
 
 const STAGES = ['PENDING', 'CONFIRMED', 'DISPATCHED', 'DELIVERED'] as const;
 
@@ -60,7 +61,7 @@ export function OrdersScreen({
   }, [refresh]);
 
   return (
-    <ScrollView
+    <RevealScrollView
       style={styles.screen}
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
@@ -143,7 +144,7 @@ export function OrdersScreen({
           </View>
         );
       })}
-    </ScrollView>
+    </RevealScrollView>
   );
 }
 
@@ -179,7 +180,7 @@ function OrderCard({
         </Text>
         <Text style={styles.meta}>{order.retailerName}</Text>
       </Pressable>
-      {open ? (
+      <RevealSection open={open}>
         <View style={styles.detail}>
           <Text style={styles.meta}>{order.itemsSummary}</Text>
           <Text style={styles.meta}>
@@ -199,13 +200,13 @@ function OrderCard({
             </Pressable>
           </View>
         </View>
-      ) : null}
+      </RevealSection>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 16, gap: 12 },
   title: { color: colors.ink, fontSize: 20, fontWeight: '600' },
   pipeline: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -215,7 +216,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.line,
-    backgroundColor: colors.white,
+    backgroundColor: glass.cardStrong,
     paddingHorizontal: 8,
     justifyContent: 'center',
   },
@@ -225,17 +226,17 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 44,
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 8,
-    backgroundColor: colors.white,
+    borderColor: glass.edge,
+    borderRadius: glass.radiusInner,
+    backgroundColor: glass.cardStrong,
     paddingHorizontal: 12,
     color: colors.ink,
   },
   card: {
-    backgroundColor: colors.white,
-    borderRadius: 12,
+    backgroundColor: glass.cardStrong,
+    borderRadius: glass.radius,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: glass.edge,
   },
   column: { gap: 8 },
   columnTitle: { color: colors.ink, fontSize: 18, fontWeight: '700' },

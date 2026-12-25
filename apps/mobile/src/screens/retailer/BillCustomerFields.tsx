@@ -1,19 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { type ReactElement } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import {
-  composeShopPhone,
-  DEFAULT_PHONE_COUNTRY,
   isShopPhone,
-  limitNationalDigits,
-  PHONE_COUNTRIES,
-  phoneCountry,
   shopPhoneMessage,
   type CustomerGender,
   type CustomerSearchHit,
-  type PhoneCountryOption,
 } from '@optiworld/shared';
 
+import { ShopPhoneField } from '../../components/shared/ShopPhoneField';
 import { colors } from '../../theme/colors';
+import { billFieldBorder, glass } from '../../theme/glass';
+import { RevealSection } from '../../utils/reveal-section';
 
 export type BillGender = CustomerGender | '';
 
@@ -158,6 +155,7 @@ export function BillCustomerFields({
       <TextInput
         accessibilityLabel="Customer name"
         autoCorrect={false}
+        maxLength={120}
         onChangeText={onName}
         placeholder="Customer name"
         placeholderTextColor={colors.ink3}
@@ -165,38 +163,45 @@ export function BillCustomerFields({
         value={draft.name}
       />
       {nameError ? <Text style={styles.error}>{nameError}</Text> : null}
-      {suggestions.map((entry) => (
-        <Pressable
-          key={entry.id}
-          accessibilityRole="button"
-          onPress={() => onPick(entry)}
-          style={styles.match}
-        >
-          <Text style={styles.matchName}>{entry.name}</Text>
+      <RevealSection
+        open={suggestions.length > 0 || showEmpty}
+        revision={`${draft.name.trim()}|${suggestions.map((entry) => entry.id).join(',')}|${showEmpty ? 'empty' : ''}`}
+      >
+        {suggestions.map((entry) => (
+          <Pressable
+            key={entry.id}
+            accessibilityRole="button"
+            onPress={() => onPick(entry)}
+            style={styles.match}
+          >
+            <Text style={styles.matchName}>{entry.name}</Text>
+            <Text style={styles.hint}>
+              {entry.phone || entry.whatsappNumber || 'No contact number'}
+            </Text>
+          </Pressable>
+        ))}
+        {showEmpty ? (
           <Text style={styles.hint}>
-            {entry.phone || entry.whatsappNumber || 'No contact number'}
+            No saved customer with this name. Continue to add a new customer.
           </Text>
-        </Pressable>
-      ))}
-      {showEmpty ? (
-        <Text style={styles.hint}>
-          No saved customer with this name. Continue to add a new customer.
-        </Text>
-      ) : null}
-      <PhoneEntry
+        ) : null}
+      </RevealSection>
+      <ShopPhoneField
         label="WhatsApp"
         required
         accessibilityLabel="WhatsApp number"
         error={whatsappError}
+        glassLook
         onBlur={onWhatsappBlur}
         onChange={onWhatsapp}
         value={draft.whatsappNumber}
       />
       {compact ? null : (
-        <PhoneEntry
+        <ShopPhoneField
           label="Contact"
           accessibilityLabel="Contact number"
           error={phoneError}
+          glassLook
           onBlur={onPhoneBlur}
           onChange={onPhone}
           value={draft.phone}
@@ -260,173 +265,29 @@ export function BillCustomerFields({
       {draft.id && draft.outstanding ? (
         <Text style={styles.hint}>Outstanding {rupee(draft.outstanding)}</Text>
       ) : null}
-      {match ? (
-        <View style={styles.notice}>
-          <Text style={styles.noticeTitle}>This contact is already on file</Text>
-          <Text style={styles.noticeLine}>Name {match.name}</Text>
-          <Text style={styles.noticeLine}>Contact {match.phone ?? '—'}</Text>
-          <Text style={styles.noticeLine}>WhatsApp {match.whatsappNumber ?? '—'}</Text>
-          <Text style={styles.hint}>
-            Use the saved customer, or keep editing this name and number as a new customer.
-          </Text>
-          <View style={styles.pair}>
-            <Pressable accessibilityRole="button" onPress={onEditMatch} style={styles.secondary}>
-              <Text style={styles.secondaryText}>Edit as new</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={onUseMatch} style={styles.primary}>
-              <Text style={styles.primaryText}>Use these details</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function PhoneEntry({
-  label,
-  required = false,
-  value,
-  error,
-  accessibilityLabel,
-  onChange,
-  onBlur,
-}: {
-  label: string;
-  required?: boolean;
-  value: string;
-  error?: string;
-  accessibilityLabel: string;
-  onChange: (value: string) => void;
-  onBlur: () => void;
-}): ReactElement {
-  const [countryCode, setCountryCode] = useState(countryFromValue(value));
-  useEffect(() => {
-    setCountryCode(countryFromValue(value));
-  }, [value]);
-  const inputRef = useRef<TextInput>(null);
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const selected = phoneCountry(countryCode) ?? PHONE_COUNTRIES[0];
-  const national = selected ? nationalFrom(value, selected) : '';
-  const matches = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const rows = needle
-      ? PHONE_COUNTRIES.filter(
-          (country) =>
-            country.name.toLowerCase().includes(needle) ||
-            country.dial.includes(needle.replace(/^\+/, '')),
-        )
-      : PHONE_COUNTRIES.slice(0, 12);
-    return rows;
-  }, [query]);
-  const lengthLabel =
-    selected && selected.min === selected.max
-      ? `${selected.max} digits`
-      : `${selected?.min ?? 0}–${selected?.max ?? 0} digits`;
-
-  if (!selected) {
-    return <Text style={styles.error}>Country codes are unavailable.</Text>;
-  }
-
-  return (
-    <View style={styles.phoneBlock}>
-      <Text style={styles.label}>
-        {label}
-        {required ? <Text style={styles.required}> *</Text> : null}
-      </Text>
-      <View style={styles.phoneRow}>
-        <Pressable
-          accessibilityLabel="Country code"
-          accessibilityRole="button"
-          onPress={() => setOpen((current) => !current)}
-          style={[styles.code, error ? styles.inputError : null]}
-        >
-          <Text style={styles.codeText}>
-            {selected.flag} +{selected.dial}
-          </Text>
-        </Pressable>
-        <TextInput
-          ref={inputRef}
-          accessibilityLabel={accessibilityLabel}
-          keyboardType="phone-pad"
-          maxLength={selected.max + selected.trunk.length}
-          onBlur={onBlur}
-          onChangeText={(next) => {
-            const limited = limitNationalDigits(selected.code, next);
-            if (limited !== next.replace(/\D/g, '')) {
-              inputRef.current?.setNativeProps({ text: limited });
-            }
-            onChange(composeShopPhone(selected.code, limited));
-          }}
-          placeholder={selected.code === DEFAULT_PHONE_COUNTRY ? '321 5550100' : 'Mobile number'}
-          placeholderTextColor={colors.ink3}
-          style={[styles.input, styles.phoneInput, error ? styles.inputError : null]}
-          value={national}
-        />
-      </View>
-      <Text style={styles.hint}>
-        {lengthLabel} after +{selected.dial}
-      </Text>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {open ? (
-        <View style={styles.countryList}>
-          <TextInput
-            accessibilityLabel="Search country"
-            onChangeText={setQuery}
-            placeholder="Search country"
-            placeholderTextColor={colors.ink3}
-            style={styles.input}
-            value={query}
-          />
-          <ScrollView nestedScrollEnabled style={styles.countryScroll}>
-            {matches.map((country) => (
-              <Pressable
-                key={country.code}
-                accessibilityRole="button"
-                onPress={() => {
-                  const nextNational = limitNationalDigits(country.code, national);
-                  setCountryCode(country.code);
-                  setOpen(false);
-                  setQuery('');
-                  onChange(composeShopPhone(country.code, nextNational));
-                }}
-                style={styles.countryRow}
-              >
-                <Text style={styles.matchName}>
-                  {country.flag} {country.name}
-                </Text>
-                <Text style={styles.hint}>+{country.dial}</Text>
+      <RevealSection open={match !== null}>
+        {match ? (
+          <View style={styles.notice}>
+            <Text style={styles.noticeTitle}>This contact is already on file</Text>
+            <Text style={styles.noticeLine}>Name {match.name}</Text>
+            <Text style={styles.noticeLine}>Contact {match.phone ?? '—'}</Text>
+            <Text style={styles.noticeLine}>WhatsApp {match.whatsappNumber ?? '—'}</Text>
+            <Text style={styles.hint}>
+              Use the saved customer, or keep editing this name and number as a new customer.
+            </Text>
+            <View style={styles.pair}>
+              <Pressable accessibilityRole="button" onPress={onEditMatch} style={styles.secondary}>
+                <Text style={styles.secondaryText}>Edit as new</Text>
               </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
+              <Pressable accessibilityRole="button" onPress={onUseMatch} style={styles.primary}>
+                <Text style={styles.primaryText}>Use these details</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+      </RevealSection>
     </View>
   );
-}
-
-function countryFromValue(value: string): string {
-  const compact = value.replace(/[^\d+]/g, '');
-  if (!compact.startsWith('+')) {
-    return DEFAULT_PHONE_COUNTRY;
-  }
-  const digits = compact.slice(1);
-  const matches = PHONE_COUNTRIES.filter((country) => digits.startsWith(country.dial));
-  if (matches.length === 0) {
-    return DEFAULT_PHONE_COUNTRY;
-  }
-  const longest = Math.max(...matches.map((country) => country.dial.length));
-  return matches.find((country) => country.dial.length === longest)?.code ?? DEFAULT_PHONE_COUNTRY;
-}
-
-function nationalFrom(value: string, selected: PhoneCountryOption): string {
-  const compact = value.replace(/[^\d+]/g, '');
-  const dial = `+${selected.dial}`;
-  if (compact.startsWith(dial)) {
-    return limitNationalDigits(selected.code, compact.slice(dial.length));
-  }
-  return limitNationalDigits(selected.code, value);
 }
 
 function ageFromDob(value: string): string {
@@ -456,23 +317,22 @@ const styles = {
   label: { color: colors.ink2, fontSize: 12, fontWeight: '600' as const },
   required: { color: colors.red },
   input: {
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    borderRadius: 8,
-    borderWidth: 1,
+    backgroundColor: glass.cardStrong,
+    ...billFieldBorder,
+    borderRadius: 12,
     color: colors.ink,
     fontSize: 15,
     minHeight: 44,
     paddingHorizontal: 10,
   },
   inputError: { borderColor: colors.red },
-  inputLocked: { backgroundColor: colors.canvas },
+  inputLocked: { backgroundColor: glass.chip },
   error: { color: colors.red, fontSize: 12 },
   hint: { color: colors.ink3, fontSize: 12 },
   match: {
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    borderRadius: 8,
+    backgroundColor: glass.cardStrong,
+    borderColor: glass.edge,
+    borderRadius: 16,
     borderWidth: 1,
     gap: 2,
     minHeight: 44,
@@ -480,40 +340,11 @@ const styles = {
     paddingVertical: 8,
   },
   matchName: { color: colors.ink, fontSize: 15, fontWeight: '600' as const },
-  phoneBlock: { gap: 4 },
-  phoneRow: { flexDirection: 'row' as const, gap: 8 },
-  phoneInput: { flex: 1 },
-  code: {
-    alignItems: 'center' as const,
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    borderRadius: 8,
-    borderWidth: 1,
-    justifyContent: 'center' as const,
-    minHeight: 44,
-    paddingHorizontal: 10,
-  },
-  codeText: { color: colors.ink, fontSize: 15 },
-  countryList: {
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    borderRadius: 8,
-    borderWidth: 1,
-    gap: 8,
-    padding: 8,
-  },
-  countryScroll: { maxHeight: 160 },
-  countryRow: {
-    alignItems: 'center' as const,
-    flexDirection: 'row' as const,
-    justifyContent: 'space-between' as const,
-    minHeight: 44,
-  },
   genders: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8 },
   gender: {
     alignItems: 'center' as const,
-    backgroundColor: colors.white,
-    borderColor: colors.line,
+    backgroundColor: glass.chip,
+    borderColor: glass.edge,
     borderRadius: 999,
     borderWidth: 1,
     justifyContent: 'center' as const,
@@ -521,12 +352,12 @@ const styles = {
     paddingHorizontal: 14,
   },
   genderText: { color: colors.ink2, fontSize: 14, fontWeight: '600' as const },
-  pair: { flexDirection: 'row' as const, gap: 8 },
-  pairItem: { flex: 1, gap: 4 },
+  pair: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8 },
+  pairItem: { flex: 1, gap: 4, minWidth: 120 },
   notice: {
-    backgroundColor: colors.canvas,
-    borderColor: colors.line,
-    borderRadius: 12,
+    backgroundColor: glass.card,
+    borderColor: glass.edge,
+    borderRadius: 16,
     borderWidth: 1,
     gap: 6,
     padding: 12,
@@ -535,8 +366,9 @@ const styles = {
   noticeLine: { color: colors.ink, fontSize: 14 },
   secondary: {
     alignItems: 'center' as const,
-    borderColor: colors.line,
-    borderRadius: 8,
+    backgroundColor: glass.chip,
+    borderColor: glass.edge,
+    borderRadius: 16,
     borderWidth: 1,
     flex: 1,
     justifyContent: 'center' as const,
@@ -546,7 +378,7 @@ const styles = {
   primary: {
     alignItems: 'center' as const,
     backgroundColor: colors.blue,
-    borderRadius: 8,
+    borderRadius: 16,
     flex: 1,
     justifyContent: 'center' as const,
     minHeight: 44,

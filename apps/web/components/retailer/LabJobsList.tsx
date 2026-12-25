@@ -16,6 +16,7 @@ import {
   Layers,
   Pencil,
   RotateCcw,
+  ListChecks,
   Search,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
@@ -23,6 +24,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Fragment, useEffect, useState } from 'react';
 
+import { PageHeading } from '@/components/PageHeading';
 import { formatShortDate } from './dashboard-format';
 import {
   cancelRetailerLabJob,
@@ -259,10 +261,11 @@ export function LabJobsList(): React.ReactElement {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Lab jobs</h1>
-          <p className="text-sm text-ink2">Prescriptions this shop has sent to a laboratory.</p>
-        </div>
+        <PageHeading
+          icon={ListChecks}
+          title="Lab jobs"
+          subtitle="Prescriptions this shop has sent to a laboratory."
+        />
         <button
           type="button"
           className="min-h-11 rounded-lg bg-action px-4 text-sm font-medium text-white"
