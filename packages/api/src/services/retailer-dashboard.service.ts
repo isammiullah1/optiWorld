@@ -39,6 +39,10 @@ const MONTH_LABELS = [
   'Dec',
 ] as const;
 const CHART_MONTHS = 6;
+// A missing review note is a normal bill. `not` alone drops those rows in SQL.
+const excludeOpeningCredit = {
+  OR: [{ reviewReason: null }, { reviewReason: { not: 'Opening credit' } }],
+};
 
 export async function getDashboardStats(
   auth: AuthSessionUser,
@@ -57,7 +61,7 @@ export async function getDashboardStats(
           orgId,
           cancelledAt: null,
           issuedAt: { gte: chartStart, lt: tomorrowStart },
-          NOT: { reviewReason: 'Opening credit' },
+          ...excludeOpeningCredit,
         },
         select: { total: true, issuedAt: true },
       }),
@@ -110,7 +114,7 @@ export async function listRetailerInvoices(
   const orgId = requiredRetailerOrgId(auth);
   const [rows, total] = await Promise.all([
     prisma.invoice.findMany({
-      where: { orgId, NOT: { reviewReason: 'Opening credit' } },
+      where: { orgId, ...excludeOpeningCredit },
       orderBy: { issuedAt: 'desc' },
       take: limit,
       select: {
@@ -118,11 +122,12 @@ export async function listRetailerInvoices(
         invoiceNumber: true,
         total: true,
         status: true,
+        cancelledAt: true,
         issuedAt: true,
         customer: { select: { name: true } },
       },
     }),
-    prisma.invoice.count({ where: { orgId, NOT: { reviewReason: 'Opening credit' } } }),
+    prisma.invoice.count({ where: { orgId, ...excludeOpeningCredit } }),
   ]);
 
   return {
@@ -132,6 +137,7 @@ export async function listRetailerInvoices(
       customerName: row.customer.name,
       amount: money(row.total),
       status: row.status,
+      cancelled: row.cancelledAt !== null,
       issuedAt: row.issuedAt.toISOString(),
     })),
     meta: { total, page: 1, limit },
@@ -150,6 +156,7 @@ export async function getRetailerInvoice(
       invoiceNumber: true,
       total: true,
       status: true,
+      cancelledAt: true,
       issuedAt: true,
       customer: { select: { name: true } },
       items: {
@@ -167,6 +174,7 @@ export async function getRetailerInvoice(
     customerName: invoice.customer.name,
     amount: money(invoice.total),
     status: invoice.status,
+    cancelled: invoice.cancelledAt !== null,
     issuedAt: invoice.issuedAt.toISOString(),
     items: invoice.items.map((item) => ({
       id: item.id,

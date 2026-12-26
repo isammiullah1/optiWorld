@@ -1,9 +1,13 @@
 import {
+  CreateLabBoardJobSchema,
   LabBoardJobSchema,
   LabBoardSchema,
+  LabClientRowSchema,
+  type CreateLabBoardJobRequest,
   type JobStatus,
   type LabBoard,
   type LabBoardJob,
+  type LabClientRow,
 } from '@optiworld/shared';
 import { z } from 'zod';
 
@@ -44,6 +48,37 @@ export async function setLaboratoryUrgent(jobId: string, isUrgent: boolean): Pro
   );
 }
 
+export async function reserveLabReference(): Promise<string> {
+  const payload = await getJson(
+    '/api/v1/lab/jobs/next-reference',
+    z.object({ success: z.literal(true), data: z.object({ referenceNumber: z.string() }) }),
+  );
+  return payload.data.referenceNumber;
+}
+
+export async function loadLabClients(): Promise<LabClientRow[]> {
+  const payload = await getJson(
+    '/api/v1/lab/clients',
+    z.object({ success: z.literal(true), data: z.array(LabClientRowSchema) }),
+  );
+  return payload.data;
+}
+
+export async function createLabBoardJob(
+  input: CreateLabBoardJobRequest,
+): Promise<{ referenceNumber: string }> {
+  const body = CreateLabBoardJobSchema.parse(input);
+  const payload = await postJson(
+    '/api/v1/lab/jobs',
+    body,
+    z.object({
+      success: z.literal(true),
+      data: z.object({ referenceNumber: z.string() }),
+    }),
+  );
+  return payload.data;
+}
+
 export async function saveLaboratoryNotes(jobId: string, notes: string): Promise<void> {
   await sendJson(
     `/api/v1/lab-jobs/${jobId}/notes`,
@@ -64,12 +99,25 @@ async function getJson<T>(path: string, schema: z.ZodType<T>): Promise<T> {
 }
 
 async function sendJson<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
+  return writeJson(path, 'PATCH', body, schema);
+}
+
+async function postJson<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
+  return writeJson(path, 'POST', body, schema);
+}
+
+async function writeJson<T>(
+  path: string,
+  method: 'POST' | 'PATCH',
+  body: unknown,
+  schema: z.ZodType<T>,
+): Promise<T> {
   const accessToken = await getAccessToken();
   if (!accessToken) {
     throw new Error('Sign in is required');
   }
   const response = await fetch(`${API_BASE}${path}`, {
-    method: 'PATCH',
+    method,
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
@@ -80,7 +128,22 @@ async function read<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   const json: unknown = await response.json();
   const parsed = schema.safeParse(json);
   if (!response.ok || !parsed.success) {
-    throw new Error('The laboratory request failed');
+    throw new Error(readFailure(json));
   }
   return parsed.data;
+}
+
+function readFailure(payload: unknown): string {
+  if (payload && typeof payload === 'object' && 'error' in payload) {
+    const error = payload.error;
+    if (
+      error &&
+      typeof error === 'object' &&
+      'message' in error &&
+      typeof error.message === 'string'
+    ) {
+      return error.message;
+    }
+  }
+  return 'The laboratory request failed';
 }

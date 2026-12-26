@@ -7,7 +7,8 @@ import {
   SYNC_STATUSES,
 } from '../enums/index.js';
 import { LinePrescriptionInputSchema } from './customers.js';
-import { LabPrescriptionSchema } from './pos-billing.js';
+import { labQuantityIssue } from '../prescription/slots.js';
+import { LabPrescriptionSchema, MAX_BILL_LINE_QUANTITY } from './pos-billing.js';
 
 const money = z.string().regex(/^\d{1,10}(\.\d{1,2})?$/);
 const uuid = z.string().uuid();
@@ -15,30 +16,63 @@ const uuid = z.string().uuid();
 export const OfflineInvoiceItemSchema = z.object({
   localItemId: uuid,
   inventoryBatchId: uuid,
-  quantity: z.number().int().positive().max(10_000),
+  quantity: z.number().int().positive().max(MAX_BILL_LINE_QUANTITY),
   unitPrice: money,
   prescription: LinePrescriptionInputSchema.optional(),
-  prescriptions: z.array(LinePrescriptionInputSchema.nullable()).max(10_000).optional(),
+  prescriptions: z
+    .array(LinePrescriptionInputSchema.nullable())
+    .max(MAX_BILL_LINE_QUANTITY)
+    .optional(),
+  repeatPrescriptionAndLab: z.boolean().optional(),
 });
 
-export const OfflineInvoiceSchema = z.object({
-  localId: uuid,
-  customerId: uuid,
-  status: z.enum(INVOICE_STATUSES),
-  paymentType: z.enum(PAYMENT_METHODS),
-  amountReceived: money.optional(),
-  discount: money,
-  issuedAt: z.string().datetime(),
-  items: z.array(OfflineInvoiceItemSchema).min(1).max(100),
-  labJob: LabPrescriptionSchema.optional(),
-  billLabOrgId: z.string().uuid().optional(),
-  assignAllToLab: z.boolean().optional(),
-  sendPrescriptionToLab: z.boolean().optional(),
-  deliveryAddress: z.string().trim().max(300).optional(),
-  deliveryCharge: money.optional(),
-  customerName: z.string().trim().min(1).max(120).optional(),
-  customerPhone: z.string().trim().max(30).nullable().optional(),
-});
+export const OfflineInvoiceSchema = z
+  .object({
+    localId: uuid,
+    customerId: uuid,
+    status: z.enum(INVOICE_STATUSES),
+    paymentType: z.enum(PAYMENT_METHODS),
+    amountReceived: money.optional(),
+    discount: money,
+    issuedAt: z.string().datetime(),
+    items: z.array(OfflineInvoiceItemSchema).min(1).max(100),
+    labJob: LabPrescriptionSchema.optional(),
+    billLabOrgId: z.string().uuid().optional(),
+    assignAllToLab: z.boolean().optional(),
+    sendPrescriptionToLab: z.boolean().optional(),
+    deliveryAddress: z.string().trim().max(300).optional(),
+    deliveryCharge: money.optional(),
+    customerName: z.string().trim().min(1).max(120).optional(),
+    customerPhone: z.string().trim().max(30).nullable().optional(),
+  })
+  .superRefine((value, ctx) => {
+    for (const [index, item] of value.items.entries()) {
+      const readings =
+        item.prescriptions && item.prescriptions.length > 0
+          ? item.prescriptions
+          : item.prescription
+            ? [item.prescription]
+            : [];
+      if (!readings.some((reading) => reading != null)) {
+        continue;
+      }
+      const sent =
+        value.sendPrescriptionToLab === true ||
+        value.assignAllToLab === true ||
+        readings.some((reading) => Boolean(reading?.labOrgId));
+      const issue = labQuantityIssue(item, 'this item', true, value, {
+        requireJobs: sent,
+        requirePrescription: true,
+      });
+      if (issue) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: issue,
+          path: ['items', index, 'prescriptions'],
+        });
+      }
+    }
+  });
 
 export const SyncPushRequestSchema = z.object({
   invoices: z.array(OfflineInvoiceSchema).min(1).max(50),
@@ -85,7 +119,11 @@ export const PosInvoiceItemSchema = z.object({
   salePrice: money,
   stockShortfall: z.number().int().nonnegative(),
   prescription: LinePrescriptionInputSchema.optional(),
-  prescriptions: z.array(LinePrescriptionInputSchema.nullable()).max(10_000).optional(),
+  prescriptions: z
+    .array(LinePrescriptionInputSchema.nullable())
+    .max(MAX_BILL_LINE_QUANTITY)
+    .optional(),
+  repeatPrescriptionAndLab: z.boolean().optional(),
 });
 
 export const PosInvoiceSchema = z.object({

@@ -11,10 +11,12 @@ import {
   Eye,
   MapPin,
   Phone,
+  Store,
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
+import { PageHeading } from '@/components/PageHeading';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -162,12 +164,11 @@ export function WholesalerConnections(): React.ReactElement {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Wholesalers</h1>
-          <p className="text-sm text-ink2">
-            A catalog opens only after that wholesaler approves the connection.
-          </p>
-        </div>
+        <PageHeading
+          icon={Store}
+          title="Wholesalers"
+          subtitle="A catalog opens only after that wholesaler approves the connection."
+        />
         <button
           type="button"
           onClick={() => setSearching((current) => !current)}

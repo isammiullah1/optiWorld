@@ -65,6 +65,25 @@ export function unitsBeforeStockFloor(currentStock: number): number {
 }
 
 /**
+ * Highest quantity this line may hold so remaining stock for the batch stays at or above the floor.
+ * `stock` is inventory before any lines of this batch. `quantityOnOtherLines` is the rest of the bill.
+ * When stock is unknown, only `hardMax` applies.
+ */
+export function maxLineQuantityForStock(
+  stock: number | undefined,
+  quantityOnOtherLines: number,
+  hardMax = 9999,
+): number {
+  if (stock === undefined) {
+    return hardMax;
+  }
+  if (!Number.isInteger(quantityOnOtherLines) || quantityOnOtherLines < 0) {
+    return 0;
+  }
+  return Math.min(hardMax, unitsBeforeStockFloor(stock - quantityOnOtherLines));
+}
+
+/**
  * Copy for the out-of-stock prompt.
  * `stock` is the inventory quantity shown to the seller.
  * `allowance` comes from `unitsBeforeStockFloor` using the same stock figure as `outOfStockPrompt`.
@@ -180,6 +199,7 @@ export type CartLineInput = {
   localItemId: string;
   prescription?: PosInvoice['items'][number]['prescription'];
   prescriptions?: PosInvoice['items'][number]['prescriptions'];
+  repeatPrescriptionAndLab?: boolean;
 };
 
 export type CartSaleInput = {
@@ -314,6 +334,7 @@ export function createCartSale(input: CartSaleInput): LocalSaleResult {
       ...(item.prescriptions && item.prescriptions.length > 0
         ? { prescriptions: item.prescriptions }
         : {}),
+      ...(item.repeatPrescriptionAndLab ? { repeatPrescriptionAndLab: true } : {}),
     });
   }
 
@@ -556,6 +577,7 @@ export function invoicesToPush(local: readonly PosInvoice[]): OfflineInvoice[] {
         ...(item.prescriptions && item.prescriptions.length > 0
           ? { prescriptions: item.prescriptions }
           : {}),
+        ...(item.repeatPrescriptionAndLab ? { repeatPrescriptionAndLab: true } : {}),
       })),
       ...(invoice.labJob ? { labJob: invoice.labJob } : {}),
       ...(invoice.billLabOrgId ? { billLabOrgId: invoice.billLabOrgId } : {}),

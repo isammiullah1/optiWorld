@@ -4,10 +4,13 @@ import {
   centsToMoney,
   isDialedPhoneQuery,
   labDayMonth,
+  labQuantityIssue,
   moneyToCents,
   nextProductTag,
   outOfStockSaleMessage,
   phoneNumberMatches,
+  receiptSendDigits,
+  readingsForLabQuantity,
   saleWithinStockFloor,
   type AuthSessionUser,
   type ConnectedLab,
@@ -16,6 +19,7 @@ import {
   type InventorySearchHit,
   type LabPrescription,
   type PosReceipt,
+  type RecordActivity,
   ReceiptPrescriptionSchema,
   type SendReceiptResult,
 } from '@optiworld/shared';
@@ -33,6 +37,7 @@ import {
 } from './shop-lab-orders.service.js';
 import { invoiceActivity } from './record-activity.js';
 import { persistLinePrescription } from './customers.service.js';
+import { receiptLabJobsByItem } from './receipt-lab-jobs.js';
 import { frameJson, labJobAssignedAlert, prescriptionJson } from './lab-jobs.service.js';
 import { recordSaleMovements } from './inventory.service.js';
 import { logger } from '../lib/logger.js';
@@ -229,6 +234,7 @@ export async function createPosInvoice(
   if (input.sendPrescriptionToLab) {
     await ensureShopLabServices(orgId);
   }
+  await assertLabQuantityOnInvoice(orgId, input);
 
   const chosenLabs = new Set<string>();
   if (input.labPrescription) {
@@ -271,8 +277,21 @@ export async function createPosInvoice(
   > = [];
   for (const item of input.items) {
     const stored: Array<Awaited<ReturnType<typeof persistLinePrescription>> | null> = [];
-    for (const reading of requestReadings(item)) {
-      stored.push(reading ? await persistLinePrescription(orgId, input.customerId, reading) : null);
+    const readings = requestReadings(item);
+    if (item.repeatPrescriptionAndLab === true && item.quantity > 1) {
+      const first = readings.find((reading) => reading != null) ?? null;
+      const persisted = first
+        ? await persistLinePrescription(orgId, input.customerId, first)
+        : null;
+      for (let slot = 0; slot < item.quantity; slot += 1) {
+        stored.push(persisted);
+      }
+    } else {
+      for (const reading of readings) {
+        stored.push(
+          reading ? await persistLinePrescription(orgId, input.customerId, reading) : null,
+        );
+      }
     }
     linePrescriptions.push(stored);
   }
@@ -509,6 +528,7 @@ export async function getPosReceipt(auth: AuthSessionUser, invoiceId: string): P
     invoice.id,
     invoice.items.map((item) => `${item.productName} ${item.priceCode} × ${item.quantity}`),
   );
+  const preparedByName = await invoicePreparedByName(orgId, invoice.id, activity);
   const discountCents = moneyToCents(money(invoice.discount));
   const totalCents = moneyToCents(money(invoice.total));
   const deliveryCents = invoice.delivery ? moneyToCents(money(invoice.delivery.charge)) : 0;
@@ -521,6 +541,7 @@ export async function getPosReceipt(auth: AuthSessionUser, invoiceId: string): P
         cancelled ? 0 : totalCents,
       )
     : null;
+  const labJobsByItem = await receiptLabJobsByItem(orgId, invoice.id, invoice.items);
   return {
     id: invoice.id,
     invoiceNumber: invoice.invoiceNumber,
@@ -535,6 +556,7 @@ export async function getPosReceipt(auth: AuthSessionUser, invoiceId: string): P
     customerName: invoice.customer.name,
     customerPhone: invoice.customer.phone,
     customerWhatsapp: invoice.customer.whatsappNumber,
+    preparedByName,
     customerGender: invoice.customer.gender,
     customerDateOfBirth: formatDateOnly(invoice.customer.dateOfBirth),
     paymentType: invoice.paymentType,
@@ -572,6 +594,7 @@ export async function getPosReceipt(auth: AuthSessionUser, invoiceId: string): P
       lineTotal: centsToMoney(moneyToCents(money(item.unitPrice)) * item.quantity),
       prescriptionSummary: prescriptionText(item.prescription),
       prescriptionSummaries: prescriptionParts(item.prescription).map((part) => part.text),
+      prescriptionLabJobs: labJobsByItem.get(item.id) ?? [],
       prescription: receiptReading(firstStoredReading(item.prescription)),
     })),
     activity,
@@ -636,7 +659,7 @@ export async function sendReceiptWhatsApp(
 ): Promise<SendReceiptResult> {
   const orgId = requiredRetailerOrgId(auth);
   const receipt = await getPosReceipt(auth, invoiceId);
-  const phone = digitsOnly(receipt.customerPhone ?? '');
+  const phone = await receiptWhatsAppDigits(orgId, invoiceId, receipt);
   if (!phone) {
     await logWhatsApp(orgId, auth.userId, invoiceId, false, 'Customer has no phone number');
     return { sent: false, message: 'This customer has no phone number on file.' };
@@ -1047,8 +1070,27 @@ function shopAddress(address: string | null, city: string | null): string | null
   return line.length > 0 ? line : null;
 }
 
-function digitsOnly(value: string): string {
-  return value.replace(/\D/g, '');
+async function receiptWhatsAppDigits(
+  orgId: string,
+  invoiceId: string,
+  receipt: PosReceipt,
+): Promise<string> {
+  const fromReceipt = receiptSendDigits(receipt.customerPhone, receipt.customerWhatsapp);
+  if (fromReceipt.length > 0) {
+    return fromReceipt;
+  }
+  const saved = await prisma.invoice.findFirst({
+    where: { id: invoiceId, orgId },
+    select: {
+      customer: {
+        select: { orgId: true, phone: true, whatsappNumber: true, deletedAt: true },
+      },
+    },
+  });
+  if (!saved || saved.customer.orgId !== orgId || saved.customer.deletedAt !== null) {
+    return '';
+  }
+  return receiptSendDigits(saved.customer.phone, saved.customer.whatsappNumber);
 }
 
 function receivedOnBill(
@@ -1064,6 +1106,43 @@ function receivedOnBill(
     throw new AppError(422, 'VALIDATION_ERROR', 'Enter an amount from zero up to the bill total');
   }
   return received;
+}
+
+async function invoicePreparedByName(
+  orgId: string,
+  invoiceId: string,
+  activity: readonly RecordActivity[],
+): Promise<string | null> {
+  const prepared = activity.find((row) => row.kind === 'PREPARED' && row.userName);
+  if (prepared?.userName) {
+    return prepared.userName;
+  }
+  const audit = await prisma.auditLog.findFirst({
+    where: {
+      orgId,
+      entityType: 'Invoice',
+      entityId: invoiceId,
+      action: { in: ['POS_INVOICE_CREATED', 'OFFLINE_INVOICE_SYNCED', 'OFFLINE_INVOICE_REPLACED'] },
+    },
+    orderBy: { createdAt: 'asc' },
+    select: { user: { select: { name: true, orgId: true } } },
+  });
+  if (audit?.user?.name && audit.user.orgId === orgId) {
+    return audit.user.name;
+  }
+  const movement = await prisma.stockMovement.findFirst({
+    where: { orgId, invoiceItem: { invoiceId }, createdByUserId: { not: null } },
+    orderBy: { createdAt: 'asc' },
+    select: { createdByUserId: true },
+  });
+  if (!movement?.createdByUserId) {
+    return null;
+  }
+  const actor = await prisma.user.findFirst({
+    where: { id: movement.createdByUserId, orgId },
+    select: { name: true },
+  });
+  return actor?.name ?? null;
 }
 
 function receiptOutstanding(invoice: {
@@ -1144,10 +1223,50 @@ function requestHasPrescription(items: CreatePosInvoiceRequest['items']): boolea
 function requestReadings(
   item: CreatePosInvoiceRequest['items'][number],
 ): Array<NonNullable<CreatePosInvoiceRequest['items'][number]['prescription']> | null> {
-  if (item.prescriptions && item.prescriptions.length > 0) {
-    return item.prescriptions;
+  return readingsForLabQuantity(item);
+}
+
+async function assertLabQuantityOnInvoice(
+  orgId: string,
+  input: CreatePosInvoiceRequest,
+): Promise<void> {
+  const batches = await prisma.inventoryBatch.findMany({
+    where: {
+      orgId,
+      id: { in: input.items.map((item) => item.inventoryBatchId) },
+    },
+    select: {
+      id: true,
+      productName: true,
+      category: true,
+      prescriptionRequired: true,
+    },
+  });
+  const byId = new Map(batches.map((batch) => [batch.id, batch]));
+  for (const item of input.items) {
+    const batch = byId.get(item.inventoryBatchId);
+    if (!batch) {
+      continue;
+    }
+    const needs = categoryRequiresPrescription(
+      batch.category,
+      batch.productName,
+      batch.prescriptionRequired,
+    );
+    const sent =
+      input.sendPrescriptionToLab === true ||
+      input.assignAllToLab === true ||
+      readingsForLabQuantity({ ...item, repeatPrescriptionAndLab: false }).some((reading) =>
+        Boolean(reading?.labOrgId),
+      );
+    const issue = labQuantityIssue(item, batch.productName, needs, input, {
+      requireJobs: sent && needs,
+      requirePrescription: true,
+    });
+    if (issue) {
+      throw new AppError(422, 'VALIDATION_ERROR', issue);
+    }
   }
-  return item.prescription ? [item.prescription] : [];
 }
 
 export function packLineReadings(stored: ReadonlyArray<object | null>): object | undefined {

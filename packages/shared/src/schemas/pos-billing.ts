@@ -9,12 +9,16 @@ import {
   PAYMENT_METHODS,
 } from '../enums/index.js';
 import { prescriptionIssuePaths, type PrescriptionReading } from '../prescription/reading.js';
+import { labQuantityIssue } from '../prescription/slots.js';
 import { LinePrescriptionInputSchema } from './customers.js';
 import { LabServiceIdsSchema } from './lab-bills.js';
 
 const money = z.string().regex(/^\d{1,10}(\.\d{1,2})?$/);
 const signedMoney = z.string().regex(/^-?\d{1,10}(\.\d{1,2})?$/);
 const uuid = z.string().uuid();
+
+/** Billing line quantity: 1 to 9999, at most four digits. */
+export const MAX_BILL_LINE_QUANTITY = 9999;
 
 export const EyePowerSchema = z.object({
   sphere: z.string().max(20).default(''),
@@ -86,10 +90,14 @@ export const CreatePosInvoiceSchema = z
       .array(
         z.object({
           inventoryBatchId: uuid,
-          quantity: z.number().int().positive().max(10_000),
+          quantity: z.number().int().positive().max(MAX_BILL_LINE_QUANTITY),
           unitPrice: money,
           prescription: LinePrescriptionInputSchema.optional(),
-          prescriptions: z.array(LinePrescriptionInputSchema.nullable()).max(10_000).optional(),
+          prescriptions: z
+            .array(LinePrescriptionInputSchema.nullable())
+            .max(MAX_BILL_LINE_QUANTITY)
+            .optional(),
+          repeatPrescriptionAndLab: z.boolean().optional(),
         }),
       )
       .min(1)
@@ -110,7 +118,46 @@ export const CreatePosInvoiceSchema = z
         path: ['deliveryCharge'],
       });
     }
+    refineLabQuantityItems(value.items, value, ctx);
   });
+
+function refineLabQuantityItems(
+  items: ReadonlyArray<{
+    quantity: number;
+    prescription?: z.infer<typeof LinePrescriptionInputSchema>;
+    prescriptions?: Array<z.infer<typeof LinePrescriptionInputSchema> | null>;
+    repeatPrescriptionAndLab?: boolean;
+  }>,
+  flags: { sendPrescriptionToLab?: boolean; assignAllToLab?: boolean },
+  ctx: z.RefinementCtx,
+): void {
+  for (const [index, item] of items.entries()) {
+    const readings =
+      item.prescriptions && item.prescriptions.length > 0
+        ? item.prescriptions
+        : item.prescription
+          ? [item.prescription]
+          : [];
+    if (!readings.some((reading) => reading != null)) {
+      continue;
+    }
+    const sent =
+      flags.sendPrescriptionToLab === true ||
+      flags.assignAllToLab === true ||
+      readings.some((reading) => Boolean(reading?.labOrgId));
+    const issue = labQuantityIssue(item, 'this item', true, flags, {
+      requireJobs: sent,
+      requirePrescription: true,
+    });
+    if (issue) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: issue,
+        path: ['items', index, 'prescriptions'],
+      });
+    }
+  }
+}
 
 export type CreatePosInvoiceRequest = z.infer<typeof CreatePosInvoiceSchema>;
 
@@ -181,6 +228,7 @@ export const PosReceiptItemSchema = z.object({
   lineTotal: money,
   prescriptionSummary: z.string().nullable(),
   prescriptionSummaries: z.array(z.string()).default([]),
+  prescriptionLabJobs: z.array(z.array(z.string())).default([]),
   prescription: ReceiptPrescriptionSchema.nullable(),
 });
 
@@ -192,6 +240,7 @@ export const PosReceiptSchema = z.object({
   customerName: z.string(),
   customerPhone: z.string().nullable(),
   customerWhatsapp: z.string().nullable(),
+  preparedByName: z.string().nullable(),
   customerGender: z.enum(CUSTOMER_GENDERS).nullable(),
   customerDateOfBirth: z
     .string()

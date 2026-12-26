@@ -1,9 +1,11 @@
 'use client';
 
 import {
+  billPrescriptionSlotCount,
   centsToMoney,
   moneyToCents,
   nextOpenPrescriptionSlot,
+  REPEAT_PRESCRIPTION_AND_LAB_LABEL,
   type ConnectedLab,
   type InventorySearchHit,
 } from '@optiworld/shared';
@@ -19,6 +21,7 @@ import { LabServiceChecks, type LabServiceOption } from './LabServiceChecks';
 import { BillSettlement } from './BillSettlement';
 import { ShopMark } from './ShopMark';
 import type { CartLine } from './SaleCart';
+import { QuantityField } from './quantity-field';
 
 export function BillingPad({
   stacked = false,
@@ -54,9 +57,12 @@ export function BillingPad({
   onQuery,
   onAdd,
   onQuantity,
+  maxQuantityForLine,
+  onQuantityOverMax,
   onPrice,
   onRemove,
   onLinePrescription,
+  onRepeatPrescription,
   onDiscountMode,
   onDiscountInput,
   onPayment,
@@ -108,9 +114,12 @@ export function BillingPad({
   onQuery: (value: string) => void;
   onAdd: (product: InventorySearchHit) => void;
   onQuantity: (id: string, quantity: number) => void;
+  maxQuantityForLine?: (line: CartLine) => number;
+  onQuantityOverMax?: (line: CartLine) => void;
   onPrice: (id: string, unitPrice: string) => void;
   onRemove: (id: string) => void;
   onLinePrescription: (id: string | null, slot?: number) => void;
+  onRepeatPrescription: (id: string, repeat: boolean) => void;
   onDiscountMode: (mode: 'AMOUNT' | 'PERCENT') => void;
   onDiscountInput: (value: string) => void;
   onPayment: (paymentType: 'CASH' | 'CREDIT') => void;
@@ -126,7 +135,7 @@ export function BillingPad({
   onOwnLab?: (value: boolean) => void;
   onComplete: () => void;
   servicesByLab: Readonly<Record<string, readonly LabServiceOption[]>>;
-  onToggleLabService: (lineId: string, serviceId: string) => void;
+  onToggleLabService: (lineId: string, slot: number, serviceId: string) => void;
   shopServices?: readonly LabServiceOption[];
   onToggleShopService?: (lineId: string, slot: number, serviceId: string) => void;
   onShopServicePrice?: (lineId: string, slot: number, serviceId: string, price: string) => void;
@@ -227,106 +236,59 @@ export function BillingPad({
                           </p>
                           {line.prescriptions.map((reading, slot) =>
                             reading && hasFilledPrescription(reading) ? (
-                              <div key={slot}>
-                                <p className="mt-1 whitespace-pre-line break-words text-[11px] leading-snug text-ink2 sm:text-xs">
-                                  {line.quantity > 1 ? `Prescription ${slot + 1}: ` : ''}
-                                  {prescriptionLabel(reading)}
-                                </p>
-                                {ownLab && ownLabChecked && onToggleShopService ? (
-                                  <LabServiceChecks
-                                    services={shopServices}
-                                    selected={reading.labServiceIds ?? []}
-                                    prices={shopPriceMap(reading, shopServices)}
-                                    title={
-                                      line.quantity > 1
-                                        ? `Prescription ${slot + 1} jobs`
-                                        : 'Lab jobs'
-                                    }
-                                    chargeLabel="Lab expense"
-                                    note="Recorded as lab expense. Not added to this bill."
-                                    emptyMessage="Lab jobs are still loading."
-                                    onToggle={(serviceId) =>
-                                      onToggleShopService(line.lineId, slot, serviceId)
-                                    }
-                                    onPriceChange={
-                                      onShopServicePrice
-                                        ? (serviceId, price) =>
-                                            onShopServicePrice(line.lineId, slot, serviceId, price)
-                                        : undefined
-                                    }
-                                  />
-                                ) : null}
-                              </div>
+                              <p
+                                key={slot}
+                                className="mt-1 whitespace-pre-line break-words text-[11px] leading-snug text-ink2 sm:text-xs"
+                              >
+                                {lineSlotCount(line) > 1 ? `Prescription ${slot + 1}: ` : ''}
+                                {prescriptionLabel(reading)}
+                              </p>
                             ) : null,
                           )}
-                          {lineLabId(line, assignAllToLab, billLabId) ? (
-                            <>
-                              <span className="block text-xs text-ink3">
-                                Lab:{' '}
-                                {labs.find(
-                                  (lab) => lab.id === lineLabId(line, assignAllToLab, billLabId),
-                                )?.name ?? 'Selected lab'}
-                              </span>
-                              <LabServiceChecks
-                                services={
-                                  servicesByLab[lineLabId(line, assignAllToLab, billLabId) ?? ''] ??
-                                  []
+                          {lineShowsRepeat(line) ? (
+                            <label className="mt-2 flex min-h-11 items-start gap-2 text-[12px] text-ink sm:text-sm">
+                              <input
+                                type="checkbox"
+                                checked={line.repeatPrescriptionAndLab === true}
+                                onChange={(event) =>
+                                  onRepeatPrescription(line.lineId, event.target.checked)
                                 }
-                                selected={line.prescriptions[0]?.labServiceIds ?? []}
-                                showPrices={false}
-                                onToggle={(serviceId) => onToggleLabService(line.lineId, serviceId)}
+                                className="mt-1 h-4 w-4 shrink-0 accent-action"
                               />
-                            </>
+                              <span>{REPEAT_PRESCRIPTION_AND_LAB_LABEL}</span>
+                            </label>
                           ) : null}
-                          <div className="mt-1 flex flex-wrap items-center gap-2">
-                            {needsPrescription(
-                              line.category,
-                              line.productName,
-                              line.prescriptionRequired,
-                            ) ? (
-                              <PrescriptionActions
-                                addSlot={nextOpenPrescriptionSlot(
-                                  line.prescriptions,
-                                  line.quantity,
-                                  hasFilledPrescription,
-                                )}
-                                line={line}
-                                openSlot={
-                                  prescriptionLineId === line.lineId
-                                    ? (prescriptionSlot ?? 0)
-                                    : null
-                                }
-                                onToggle={(slot) => {
-                                  const open =
-                                    prescriptionLineId === line.lineId && prescriptionSlot === slot;
-                                  onLinePrescription(open ? null : line.lineId, slot);
-                                }}
-                              />
-                            ) : null}
-                            <button
-                              type="button"
-                              aria-label={`Remove ${line.productName}`}
-                              onClick={() => onRemove(line.lineId)}
-                              className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-[12px] font-medium text-danger sm:text-xs"
-                            >
-                              <Trash2 size={14} aria-hidden="true" />
-                              Remove
-                            </button>
-                          </div>
+                          {lineLabId(line, assignAllToLab, billLabId) ? (
+                            <span className="block text-xs text-ink3">
+                              Lab:{' '}
+                              {labs.find(
+                                (lab) => lab.id === lineLabId(line, assignAllToLab, billLabId),
+                              )?.name ?? 'Selected lab'}
+                            </span>
+                          ) : null}
+                          {lineHasLabJobs(
+                            line,
+                            ownLab && ownLabChecked && Boolean(onToggleShopService),
+                            assignAllToLab,
+                            billLabId,
+                          ) ? null : (
+                            <LineActions
+                              line={line}
+                              prescriptionLineId={prescriptionLineId}
+                              prescriptionSlot={prescriptionSlot}
+                              onLinePrescription={onLinePrescription}
+                              onRemove={onRemove}
+                            />
+                          )}
                         </td>
-                        <td className="px-1 py-1.5 sm:px-3 sm:py-2">
-                          <input
-                            aria-label={`Quantity for ${line.productName}`}
-                            inputMode="numeric"
-                            value={String(line.quantity)}
-                            onChange={(event) => {
-                              const parsed = Number(event.target.value.replace(/\D/g, ''));
-                              onQuantity(
-                                line.lineId,
-                                Number.isInteger(parsed) && parsed > 0 ? parsed : 1,
-                              );
-                            }}
-                            className="w-full min-w-0 min-h-11 rounded-md border border-line px-0.5 text-center text-[13px] text-ink outline-none focus:border-action sm:min-h-[44px] sm:rounded-lg sm:px-2 sm:text-sm"
+                        <td className="px-1 py-1.5 align-top sm:px-3 sm:py-2">
+                          <QuantityField
+                            label={`Quantity for ${line.productName}`}
+                            quantity={line.quantity}
+                            maxQuantity={maxQuantityForLine?.(line)}
+                            onOverMax={() => onQuantityOverMax?.(line)}
+                            onChange={(quantity) => onQuantity(line.lineId, quantity)}
+                            inputClassName="w-full min-w-0 min-h-11 rounded-md px-0.5 text-center text-[13px] text-ink sm:min-h-[44px] sm:rounded-lg sm:px-2 sm:text-sm"
                           />
                         </td>
                         <td className="px-1 py-1.5 sm:px-3 sm:py-2">
@@ -341,6 +303,91 @@ export function BillingPad({
                           {formatRupee(lineTotal(line.unitPrice, line.quantity))}
                         </td>
                       </tr>
+                      {ownLab && ownLabChecked && onToggleShopService
+                        ? line.prescriptions.map((reading, slot) =>
+                            reading && hasFilledPrescription(reading) ? (
+                              <tr
+                                key={`${line.lineId}-jobs-${slot}`}
+                                className="border-b border-action-soft"
+                              >
+                                <td colSpan={5} className="px-2 pb-2 sm:px-3">
+                                  <LabServiceChecks
+                                    services={shopServices}
+                                    selected={reading.labServiceIds ?? []}
+                                    prices={shopPriceMap(reading, shopServices)}
+                                    title={
+                                      lineSlotCount(line) > 1
+                                        ? `Prescription ${slot + 1} jobs`
+                                        : 'Lab jobs'
+                                    }
+                                    chargeLabel="Lab expense"
+                                    note="Recorded as lab expense. Not added to this bill."
+                                    emptyMessage="Lab jobs are still loading."
+                                    collapsible
+                                    onToggle={(serviceId) =>
+                                      onToggleShopService(line.lineId, slot, serviceId)
+                                    }
+                                    onPriceChange={
+                                      onShopServicePrice
+                                        ? (serviceId, price) =>
+                                            onShopServicePrice(line.lineId, slot, serviceId, price)
+                                        : undefined
+                                    }
+                                  />
+                                </td>
+                              </tr>
+                            ) : null,
+                          )
+                        : null}
+                      {lineLabId(line, assignAllToLab, billLabId)
+                        ? line.prescriptions.map((reading, slot) =>
+                            reading && hasFilledPrescription(reading) ? (
+                              <tr
+                                key={`${line.lineId}-connected-jobs-${slot}`}
+                                className="border-b border-action-soft"
+                              >
+                                <td colSpan={5} className="px-2 pb-2 sm:px-3">
+                                  <LabServiceChecks
+                                    services={
+                                      servicesByLab[
+                                        lineLabId(line, assignAllToLab, billLabId) ?? ''
+                                      ] ?? []
+                                    }
+                                    selected={reading.labServiceIds ?? []}
+                                    showPrices={false}
+                                    collapsible
+                                    title={
+                                      lineSlotCount(line) > 1
+                                        ? `Prescription ${slot + 1} jobs`
+                                        : 'Lab services'
+                                    }
+                                    onToggle={(serviceId) =>
+                                      onToggleLabService(line.lineId, slot, serviceId)
+                                    }
+                                  />
+                                </td>
+                              </tr>
+                            ) : null,
+                          )
+                        : null}
+                      {lineHasLabJobs(
+                        line,
+                        ownLab && ownLabChecked && Boolean(onToggleShopService),
+                        assignAllToLab,
+                        billLabId,
+                      ) ? (
+                        <tr className="border-b border-action-soft">
+                          <td colSpan={5} className="px-2 pb-2 sm:px-3">
+                            <LineActions
+                              line={line}
+                              prescriptionLineId={prescriptionLineId}
+                              prescriptionSlot={prescriptionSlot}
+                              onLinePrescription={onLinePrescription}
+                              onRemove={onRemove}
+                            />
+                          </td>
+                        </tr>
+                      ) : null}
                       {prescriptionLineId === line.lineId ? (
                         <tr className="border-b border-action-soft">
                           <td colSpan={5} className="px-3 pb-3">
@@ -647,6 +694,75 @@ export function BillingPad({
   );
 }
 
+function lineSlotCount(line: CartLine): number {
+  return billPrescriptionSlotCount(line.quantity, line.repeatPrescriptionAndLab === true);
+}
+
+function lineShowsRepeat(line: CartLine): boolean {
+  if (line.quantity <= 1) {
+    return false;
+  }
+  return needsPrescription(line.category, line.productName, line.prescriptionRequired);
+}
+
+function lineHasLabJobs(
+  line: CartLine,
+  ownLabJobs: boolean,
+  assignAll: boolean,
+  billLabId: string,
+): boolean {
+  if (
+    ownLabJobs &&
+    line.prescriptions.some((reading) => reading && hasFilledPrescription(reading))
+  ) {
+    return true;
+  }
+  return Boolean(lineLabId(line, assignAll, billLabId));
+}
+
+function LineActions({
+  line,
+  prescriptionLineId,
+  prescriptionSlot,
+  onLinePrescription,
+  onRemove,
+}: {
+  line: CartLine;
+  prescriptionLineId: string | null;
+  prescriptionSlot: number;
+  onLinePrescription: (id: string | null, slot?: number) => void;
+  onRemove: (id: string) => void;
+}): ReactElement {
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2">
+      {needsPrescription(line.category, line.productName, line.prescriptionRequired) ? (
+        <PrescriptionActions
+          addSlot={nextOpenPrescriptionSlot(
+            line.prescriptions,
+            lineSlotCount(line),
+            hasFilledPrescription,
+          )}
+          line={line}
+          openSlot={prescriptionLineId === line.lineId ? prescriptionSlot : null}
+          onToggle={(slot) => {
+            const open = prescriptionLineId === line.lineId && prescriptionSlot === slot;
+            onLinePrescription(open ? null : line.lineId, slot);
+          }}
+        />
+      ) : null}
+      <button
+        type="button"
+        aria-label={`Remove ${line.productName}`}
+        onClick={() => onRemove(line.lineId)}
+        className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-[12px] font-medium text-danger sm:text-xs"
+      >
+        <Trash2 size={14} aria-hidden="true" />
+        Remove
+      </button>
+    </div>
+  );
+}
+
 function PrescriptionActions({
   line,
   addSlot,
@@ -666,7 +782,7 @@ function PrescriptionActions({
       {filled.map((slot) => {
         const open = openSlot === slot;
         const label =
-          line.quantity > 1
+          lineSlotCount(line) > 1
             ? open
               ? `Hide ${slot + 1}`
               : `Prescription ${slot + 1}`

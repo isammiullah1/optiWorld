@@ -1,5 +1,6 @@
 export const colors = {
   navy: '#003153',
+  navySoft: '#D9E4EC',
   blue: '#016795',
   blueSoft: '#E5F2F7',
   teal: '#367588',
@@ -8,6 +9,10 @@ export const colors = {
   amberSoft: '#FEF3E2',
   red: '#C93535',
   redSoft: '#FDEAEA',
+  work: '#2C6B45',
+  workSoft: '#E3F2E8',
+  sent: '#5A4336',
+  sentSoft: '#F6EFE8',
   purp: '#6D28D9',
   purpSoft: '#F5F0FF',
   ink: '#1A1E2E',

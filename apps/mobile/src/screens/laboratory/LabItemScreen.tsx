@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { format } from 'date-fns';
-import type { LabInventoryItem } from '@optiworld/shared';
+import { AdjustLabStockSchema, type LabInventoryItem } from '@optiworld/shared';
 
 import { AppHeader, SkeletonCard } from '../../components/shared';
 import { adjustLabStock } from '../../services/feature-api';
 import { loadMobileLabInventory } from '../../services/mobile-directory';
 import { colors } from '../../theme/colors';
+import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
 
 export function LabItemScreen({
   itemId,
@@ -49,8 +50,8 @@ export function LabItemScreen({
 
   return (
     <View style={styles.screen}>
-      <AppHeader title={item?.name ?? 'Stock'} onBack={onBack} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <AppHeader title={item?.name ?? 'Stock'} onBack={onBack} icon="inventory" />
+      <RevealScrollView contentContainerStyle={styles.content}>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {item ? (
           <>
@@ -79,7 +80,7 @@ export function LabItemScreen({
               style={styles.input}
               value={quantity}
             />
-            {kind === 'RECEIVED' ? (
+            <RevealSection open={kind === 'RECEIVED'}>
               <TextInput
                 keyboardType="decimal-pad"
                 onChangeText={setUnitCost}
@@ -88,13 +89,12 @@ export function LabItemScreen({
                 style={styles.input}
                 value={unitCost}
               />
-            ) : null}
+            </RevealSection>
             <Pressable
               accessibilityRole="button"
               disabled={busy}
               style={styles.button}
               onPress={() => {
-                setBusy(true);
                 const today = format(new Date(), 'yyyy-MM-dd');
                 const input =
                   kind === 'RECEIVED'
@@ -105,7 +105,13 @@ export function LabItemScreen({
                         unitCost: unitCost.trim(),
                       }
                     : { kind: 'USAGE' as const, quantity };
-                void adjustLabStock(item.id, input)
+                const parsed = AdjustLabStockSchema.safeParse(input);
+                if (!parsed.success) {
+                  setNotice(parsed.error.issues[0]?.message ?? 'Enter a quantity');
+                  return;
+                }
+                setBusy(true);
+                void adjustLabStock(item.id, parsed.data)
                   .then((next) => {
                     setItem(next);
                     setNotice('Stock updated.');
@@ -123,13 +129,13 @@ export function LabItemScreen({
             {notice ? <Text style={styles.meta}>{notice}</Text> : null}
           </>
         ) : null}
-      </ScrollView>
+      </RevealScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.canvas, flex: 1 },
+  screen: { backgroundColor: 'transparent', flex: 1 },
   pad: { padding: 12 },
   content: { gap: 12, padding: 12, paddingBottom: 32 },
   meta: { color: colors.ink2, fontSize: 15 },

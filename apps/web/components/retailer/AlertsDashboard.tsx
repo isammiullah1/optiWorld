@@ -16,6 +16,7 @@ import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+import { PageHeading } from '@/components/PageHeading';
 import { alertHref, alertIcon, stockMark } from './alert-lanes';
 
 import { loadAgingReport, sendPaymentReminders } from './ledger-api';
@@ -138,10 +139,11 @@ export function AlertsDashboard({
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Alerts</h1>
-          <p className="text-sm text-ink2">Notices for stock, payments, lab jobs, and orders.</p>
-        </div>
+        <PageHeading
+          icon={Bell}
+          title="Alerts"
+          subtitle="Notices for stock, payments, lab jobs, and orders."
+        />
         <button
           type="button"
           disabled={!token || !unread}

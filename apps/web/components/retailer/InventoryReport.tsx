@@ -6,6 +6,7 @@ import {
   ArrowLeftRight,
   Calendar,
   Layers,
+  Package,
   PackagePlus,
   Search,
   ShoppingBag,
@@ -18,6 +19,7 @@ import Link from 'next/link';
 import { shopPagePath, isShopOwnerRole } from '@/lib/shop-scope';
 import { useEffect, useMemo, useState } from 'react';
 
+import { PageHeading } from '@/components/PageHeading';
 import { formatRupee, formatShortDate } from './dashboard-format';
 import { InventorySections } from './InventorySections';
 import { defaultReportRange, downloadReport, loadInventoryReport } from './reports-api';
@@ -181,7 +183,7 @@ export function InventoryReport({
         {embedded ? (
           <h2 className="text-lg font-semibold text-ink">Movement</h2>
         ) : (
-          <h1 className="text-xl font-semibold text-ink">Inventory movement</h1>
+          <PageHeading icon={Package} title="Inventory movement" />
         )}
         <p className="text-sm text-ink2">
           Items sold, stock added, and low-stock events for this shop.

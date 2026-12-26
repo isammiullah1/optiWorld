@@ -1,5 +1,8 @@
+export { ActionNotice } from './ActionNotice';
 export { AppIcon, type AppIconName } from './AppIcon';
 export { AppHeader } from './AppHeader';
+export { headingIconForTitle } from './heading-icon';
+export { BrandMark } from './BrandMark';
 export { ConfirmSheet } from './ConfirmSheet';
 export { EmptyState } from './EmptyState';
 export { ErrorBoundary } from './ErrorBoundary';
@@ -8,6 +11,7 @@ export { OfflineBanner } from './OfflineBanner';
 export { RecordCard, type RecordTone } from './RecordCard';
 export { SearchBar } from './SearchBar';
 export { ShopIdentity } from './ShopIdentity';
+export { ShopPhoneField } from './ShopPhoneField';
 export { SkeletonCard } from './SkeletonCard';
 export { StatusBadge } from './StatusBadge';
 export { SyncStatusIcon } from './SyncStatusIcon';

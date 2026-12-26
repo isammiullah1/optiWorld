@@ -8,13 +8,20 @@ import {
   Text,
   View,
 } from 'react-native';
-import type { DashboardStats, RetailerAlert, RetailerInvoiceRow } from '@optiworld/shared';
+import type {
+  AlertCategory,
+  DashboardStats,
+  RetailerAlert,
+  RetailerInvoiceRow,
+} from '@optiworld/shared';
 import { format, formatDistanceToNow } from 'date-fns';
 
 import { ShopIdentity } from '../../components/shared';
 import { AppIcon, type AppIconName } from '../../components/shared/AppIcon';
+import { PastelWash } from '../../components/shared/PastelGlass';
 import { loadMobileDashboard } from '../../services/retailer-dashboard';
 import { colors } from '../../theme/colors';
+import { glass } from '../../theme/glass';
 
 export type DashboardTarget =
   | 'new-invoice'
@@ -40,6 +47,7 @@ export function DashboardScreen({ userName, onOpen }: DashboardScreenProps): Rea
   const [unread, setUnread] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const phoneShortcutTones = shortcutToneIndexes(PHONE_SHORTCUTS.length, [1, 2]);
 
   const load = useCallback(async (): Promise<void> => {
     const next = await loadMobileDashboard();
@@ -57,125 +65,162 @@ export function DashboardScreen({ userName, onOpen }: DashboardScreenProps): Rea
   }, [load]);
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              void load()
-                .catch((reason: unknown) => {
-                  setError(
-                    reason instanceof Error ? reason.message : 'The dashboard could not be loaded.',
-                  );
-                })
-                .finally(() => setRefreshing(false));
-            }}
-          />
-        }
-      >
-        {error ? (
-          <Text style={styles.error} accessibilityRole="alert">
-            {error}
-          </Text>
-        ) : null}
-        <ShopIdentity />
-        <View style={styles.hero}>
-          <Text style={styles.greeting}>
-            {greeting(new Date())}, {firstName(userName)}
-          </Text>
-          <View style={styles.heroRow}>
-            <HeroStat label="Today's sales" value={stats ? formatMoney(stats.todaySales) : '—'} />
-            <HeroStat
-              label="Outstanding"
-              value={stats ? formatMoney(stats.outstandingDues) : '—'}
+    <PastelWash>
+      <SafeAreaView style={styles.safe}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              tintColor={colors.navy}
+              onRefresh={() => {
+                setRefreshing(true);
+                void load()
+                  .catch((reason: unknown) => {
+                    setError(
+                      reason instanceof Error
+                        ? reason.message
+                        : 'The dashboard could not be loaded.',
+                    );
+                  })
+                  .finally(() => setRefreshing(false));
+              }}
             />
-          </View>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          style={styles.primary}
-          onPress={() => onOpen('new-invoice')}
+          }
         >
-          <AppIcon color={colors.white} name="billing" size={20} />
-          <Text style={styles.primaryText}>New bill</Text>
-        </Pressable>
-        <Text style={styles.section}>Shortcuts</Text>
-        <View style={styles.grid}>
-          <QuickAction
-            icon="customers"
-            label="Customers"
-            tone="blue"
-            onPress={() => onOpen('customers')}
-          />
-          <QuickAction icon="sales" label="Sales" tone="teal" onPress={() => onOpen('sales')} />
-          <QuickAction
-            icon="inventory"
-            label="Inventory"
-            tone="navy"
-            onPress={() => onOpen('inventory')}
-          />
-          <QuickAction icon="orders" label="Orders" tone="amber" onPress={() => onOpen('orders')} />
-          <QuickAction
-            icon="alerts"
-            label="Alerts"
-            tone="amber"
-            badge={unread}
-            onPress={() => onOpen('alerts')}
-          />
-          <QuickAction icon="labJobs" label="Lab jobs" tone="blue" onPress={() => onOpen('jobs')} />
-          <QuickAction
-            icon="laboratories"
-            label="Laboratories"
-            tone="teal"
-            onPress={() => onOpen('laboratories')}
-          />
-          <QuickAction
-            icon="wholesalers"
-            label="Wholesalers"
-            tone="navy"
-            onPress={() => onOpen('wholesalers')}
-          />
-        </View>
-        <Text style={styles.section}>Recent alerts</Text>
-        {alerts.length === 0 ? <Text style={styles.muted}>No unread alerts.</Text> : null}
-        {alerts.map((alert) => (
-          <View
-            key={alert.id}
-            style={[styles.card, { borderLeftColor: dotColor(alert.type), borderLeftWidth: 5 }]}
-          >
-            <Text style={styles.body}>{alert.title}</Text>
-            <Text style={styles.muted}>
-              {formatDistanceToNow(new Date(alert.createdAt), { addSuffix: true })}
+          {error ? (
+            <Text style={styles.error} accessibilityRole="alert">
+              {error}
             </Text>
-          </View>
-        ))}
-        <Text style={styles.section}>Recent invoices</Text>
-        {invoices.length === 0 ? <Text style={styles.muted}>No invoices yet.</Text> : null}
-        {invoices.map((invoice) => (
-          <Pressable
-            key={invoice.id}
-            accessibilityRole="button"
-            style={[
-              styles.card,
-              styles.invoiceRow,
-              { borderLeftColor: colors.teal, borderLeftWidth: 5 },
-            ]}
-            onPress={() => onOpen({ invoiceId: invoice.id })}
-          >
-            <View style={styles.alertCopy}>
-              <Text style={styles.body}>{invoice.customerName}</Text>
-              <Text style={styles.muted}>
-                #{invoice.invoiceNumber} · {format(new Date(invoice.issuedAt), 'd MMM yyyy')}
-              </Text>
+          ) : null}
+          <ShopIdentity glassLook />
+          <View style={styles.hero}>
+            <View pointerEvents="none" style={styles.heroSheen} />
+            <Text style={styles.greeting}>
+              {greeting(new Date())}, {firstName(userName)}
+            </Text>
+            <View style={styles.heroRow}>
+              <HeroStat label="Today's sales" value={stats ? formatMoney(stats.todaySales) : '—'} />
+              <HeroStat
+                label="Outstanding"
+                value={stats ? formatMoney(stats.outstandingDues) : '—'}
+              />
             </View>
-            <Text style={styles.body}>{formatMoney(invoice.amount)}</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            style={styles.primary}
+            onPress={() => onOpen('new-invoice')}
+          >
+            <AppIcon color={colors.white} name="billing" size={20} />
+            <Text style={styles.primaryText}>New bill</Text>
           </Pressable>
-        ))}
-      </ScrollView>
-    </SafeAreaView>
+          <View style={styles.shortcutSection}>
+            <DashboardSectionHeading icon="more" title="Shortcuts" inset />
+            <View style={styles.grid}>
+              {PHONE_SHORTCUTS.map((item, index) => (
+                <QuickAction
+                  key={item.label}
+                  icon={item.icon}
+                  label={item.label}
+                  tone={phoneShortcutTones[index] ?? 0}
+                  badge={item.target === 'alerts' ? unread : 0}
+                  onPress={() => onOpen(item.target)}
+                />
+              ))}
+            </View>
+          </View>
+          <View style={styles.alertSection}>
+            <DashboardSectionHeading icon="alerts" title="Recent alerts" />
+            {alerts.length === 0 ? <Text style={styles.muted}>No unread alerts.</Text> : null}
+            {alerts.map((alert) => {
+              const look = alertCategoryLook(alert.type);
+              return (
+                <View
+                  key={alert.id}
+                  style={[
+                    styles.card,
+                    styles.alertCard,
+                    { borderLeftColor: look.edge, borderLeftWidth: 4 },
+                  ]}
+                >
+                  <View style={styles.alertRow}>
+                    <View style={[styles.alertIcon, { backgroundColor: look.fill }]}>
+                      <AppIcon color={look.edge} name={look.icon} size={18} />
+                    </View>
+                    <View style={styles.alertCopy}>
+                      <Text style={styles.body}>{alert.title}</Text>
+                      <Text style={styles.muted}>
+                        {formatDistanceToNow(new Date(alert.createdAt), { addSuffix: true })}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+          <View style={styles.invoiceSection}>
+            <DashboardSectionHeading icon="billing" title="Recent invoices" />
+            {invoices.length === 0 ? <Text style={styles.muted}>No invoices yet.</Text> : null}
+            {invoices.map((invoice) => {
+              const look = invoiceCategoryLook(invoice);
+              return (
+                <Pressable
+                  key={invoice.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${look.label} invoice ${invoice.invoiceNumber}, ${invoice.customerName}`}
+                  style={[
+                    styles.card,
+                    styles.invoiceRow,
+                    {
+                      borderLeftColor: look.edge,
+                      borderLeftWidth: 4,
+                    },
+                  ]}
+                  onPress={() => onOpen({ invoiceId: invoice.id })}
+                >
+                  <View style={styles.invoiceLead}>
+                    <View style={[styles.invoiceIcon, { backgroundColor: look.fill }]}>
+                      <AppIcon color={look.edge} name={look.icon} size={18} />
+                    </View>
+                    <View style={styles.alertCopy}>
+                      <Text style={styles.body} numberOfLines={1}>
+                        {invoice.customerName}
+                      </Text>
+                      <Text style={styles.muted} numberOfLines={1}>
+                        #{invoice.invoiceNumber} ·{' '}
+                        {format(new Date(invoice.issuedAt), 'd MMM yyyy')}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.invoiceAmount}>{formatMoney(invoice.amount)}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </PastelWash>
+  );
+}
+
+function DashboardSectionHeading({
+  icon,
+  title,
+  inset = false,
+}: {
+  icon: AppIconName;
+  title: string;
+  inset?: boolean;
+}): React.ReactElement {
+  return (
+    <View
+      accessibilityRole="header"
+      style={[styles.sectionHeading, inset ? styles.sectionHeadingInset : null]}
+    >
+      <AppIcon color={colors.ink} name={icon} size={18} />
+      <Text style={styles.sectionHeadingText}>{title}</Text>
+    </View>
   );
 }
 
@@ -188,6 +233,59 @@ function HeroStat({ label, value }: { label: string; value: string }): React.Rea
   );
 }
 
+const PHONE_SHORTCUTS: readonly {
+  icon: AppIconName;
+  label: string;
+  target: Exclude<DashboardTarget, { invoiceId: string }>;
+}[] = [
+  { icon: 'customers', label: 'Customers', target: 'customers' },
+  { icon: 'sales', label: 'Sales', target: 'sales' },
+  { icon: 'inventory', label: 'Inventory', target: 'inventory' },
+  { icon: 'orders', label: 'Orders', target: 'orders' },
+  { icon: 'alerts', label: 'Alerts', target: 'alerts' },
+  { icon: 'labJobs', label: 'Lab jobs', target: 'jobs' },
+  { icon: 'laboratories', label: 'Laboratories', target: 'laboratories' },
+  { icon: 'wholesalers', label: 'Wholesalers', target: 'wholesalers' },
+];
+
+function shortcutToneIndexes(count: number, columnSets: readonly number[]): number[] {
+  const neighbors = Array.from({ length: count }, () => new Set<number>());
+  for (const columns of columnSets) {
+    for (let index = 0; index < count; index += 1) {
+      const column = index % columns;
+      if (column + 1 < columns && index + 1 < count) {
+        neighbors[index]?.add(index + 1);
+        neighbors[index + 1]?.add(index);
+      }
+      if (index + columns < count) {
+        neighbors[index]?.add(index + columns);
+        neighbors[index + columns]?.add(index);
+      }
+    }
+  }
+  const assigned = Array.from({ length: count }, () => -1);
+  for (let index = 0; index < count; index += 1) {
+    const used = new Set(
+      [...(neighbors[index] ?? [])]
+        .map((neighbor) => assigned[neighbor] ?? -1)
+        .filter((tone) => tone >= 0),
+    );
+    let tone = 0;
+    while (used.has(tone)) {
+      tone += 1;
+    }
+    assigned[index] = tone;
+  }
+  return assigned;
+}
+
+const SHORTCUT_TONES = [
+  { fill: colors.blueSoft, edge: colors.blue },
+  { fill: colors.amberSoft, edge: colors.amber },
+  { fill: colors.workSoft, edge: colors.work },
+  { fill: colors.sentSoft, edge: colors.sent },
+] as const;
+
 function QuickAction({
   icon,
   label,
@@ -197,36 +295,25 @@ function QuickAction({
 }: {
   icon: AppIconName;
   label: string;
-  tone: 'blue' | 'teal' | 'amber' | 'navy';
+  tone: number;
   badge?: number;
   onPress: () => void;
 }): React.ReactElement {
-  const wash =
-    tone === 'teal'
-      ? colors.tealSoft
-      : tone === 'amber'
-        ? colors.amberSoft
-        : tone === 'navy'
-          ? colors.canvas
-          : colors.blueSoft;
-  const ink =
-    tone === 'teal'
-      ? colors.teal
-      : tone === 'amber'
-        ? colors.amber
-        : tone === 'navy'
-          ? colors.navy
-          : colors.blue;
+  const look = SHORTCUT_TONES[tone % SHORTCUT_TONES.length] ?? SHORTCUT_TONES[0];
+  const wash = look.fill;
+  const ink = look.edge;
   return (
     <Pressable
       accessibilityRole="button"
-      style={[styles.action, { backgroundColor: wash, borderColor: ink }]}
+      style={[styles.action, { borderColor: glass.edge }]}
       onPress={onPress}
     >
-      <View style={[styles.actionMark, { backgroundColor: colors.white }]}>
+      <View style={[styles.actionMark, { backgroundColor: wash }]}>
         <AppIcon color={ink} name={icon} size={20} />
       </View>
-      <Text style={styles.body}>{label}</Text>
+      <Text style={styles.body} numberOfLines={2}>
+        {label}
+      </Text>
       {badge > 0 ? (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{badge > 99 ? '99+' : String(badge)}</Text>
@@ -263,31 +350,93 @@ function firstName(name: string): string {
   return first && first.length > 0 ? first : 'there';
 }
 
-function dotColor(type: RetailerAlert['type']): string {
-  if (type === 'PAYMENT_OVERDUE') {
-    return colors.red;
+const ALERT_CATEGORY_LOOK: Record<
+  Exclude<AlertCategory, 'ALL'>,
+  { fill: string; edge: string; icon: AppIconName }
+> = {
+  ORDERS: { fill: colors.blueSoft, edge: colors.blue, icon: 'orders' },
+  LAB_JOBS: { fill: colors.tealSoft, edge: colors.teal, icon: 'laboratories' },
+  PAYMENTS: { fill: colors.redSoft, edge: colors.red, icon: 'ledger' },
+  LOW_STOCK: { fill: colors.amberSoft, edge: colors.amber, icon: 'inventory' },
+  REVIEWS: { fill: colors.navySoft, edge: colors.navy, icon: 'billing' },
+};
+
+function alertCategory(type: RetailerAlert['type']): Exclude<AlertCategory, 'ALL'> {
+  if (type === 'LOW_STOCK') {
+    return 'LOW_STOCK';
   }
-  if (type === 'LOW_STOCK' || type === 'PAYMENT_DUE' || type === 'INVOICE_REVIEW') {
-    return colors.amber;
+  if (type === 'PAYMENT_DUE' || type === 'PAYMENT_OVERDUE') {
+    return 'PAYMENTS';
   }
-  if (type === 'LAB_JOB_READY' || type === 'ORDER_DELIVERED' || type === 'ORDER_DISPATCHED') {
-    return colors.teal;
+  if (type === 'LAB_JOB_STATUS' || type === 'LAB_JOB_READY' || type === 'CONNECTION_REQUEST') {
+    return 'LAB_JOBS';
   }
-  return colors.blue;
+  if (type === 'INVOICE_REVIEW') {
+    return 'REVIEWS';
+  }
+  return 'ORDERS';
+}
+
+function alertCategoryLook(type: RetailerAlert['type']): {
+  fill: string;
+  edge: string;
+  icon: AppIconName;
+} {
+  return ALERT_CATEGORY_LOOK[alertCategory(type)];
+}
+
+const INVOICE_CATEGORY_LOOK: Record<
+  'PAID' | 'CREDIT' | 'CANCELLED',
+  { fill: string; edge: string; icon: AppIconName; label: string }
+> = {
+  PAID: { fill: colors.tealSoft, edge: colors.teal, icon: 'sales', label: 'Paid' },
+  CREDIT: { fill: colors.blueSoft, edge: colors.blue, icon: 'ledger', label: 'Credit' },
+  CANCELLED: { fill: colors.redSoft, edge: colors.red, icon: 'alerts', label: 'Cancelled' },
+};
+
+function invoiceCategory(invoice: RetailerInvoiceRow): 'PAID' | 'CREDIT' | 'CANCELLED' {
+  if (invoice.cancelled) {
+    return 'CANCELLED';
+  }
+  return invoice.status;
+}
+
+function invoiceCategoryLook(invoice: RetailerInvoiceRow): {
+  fill: string;
+  edge: string;
+  icon: AppIconName;
+  label: string;
+} {
+  return INVOICE_CATEGORY_LOOK[invoiceCategory(invoice)];
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.canvas },
-  content: { padding: 16, gap: 12 },
-  hero: { backgroundColor: colors.navy, borderRadius: 12, padding: 16 },
-  greeting: { color: 'rgba(255,255,255,0.75)', fontSize: 15 },
+  safe: { flex: 1, backgroundColor: 'transparent' },
+  content: { padding: 16, gap: 14 },
+  hero: {
+    backgroundColor: glass.cardStrong,
+    borderColor: glass.edge,
+    borderRadius: glass.radius,
+    borderWidth: 1,
+    overflow: 'hidden',
+    padding: 16,
+  },
+  heroSheen: {
+    backgroundColor: glass.sheen,
+    height: '48%',
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+  },
+  greeting: { color: glass.muted, fontSize: 16 },
   heroRow: { flexDirection: 'row', marginTop: 12 },
   heroStat: { flex: 1 },
-  heroLabel: { color: 'rgba(255,255,255,0.6)', fontSize: 13, textTransform: 'uppercase' },
-  heroValue: { color: colors.white, fontSize: 24, fontWeight: '600', marginTop: 4 },
+  heroLabel: { color: glass.muted, fontSize: 13, textTransform: 'uppercase' },
+  heroValue: { color: colors.ink, fontSize: 24, fontWeight: '600', marginTop: 4 },
   primary: {
     minHeight: 52,
-    borderRadius: 12,
+    borderRadius: 18,
     backgroundColor: colors.blue,
     alignItems: 'center',
     justifyContent: 'center',
@@ -295,14 +444,26 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryText: { color: colors.white, fontSize: 16, fontWeight: '600' },
+  shortcutSection: {
+    backgroundColor: glass.card,
+    borderColor: glass.edge,
+    borderRadius: glass.radius,
+    borderWidth: 1,
+    gap: 12,
+    padding: 14,
+  },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   action: {
-    width: '47%',
+    flexBasis: '46%',
+    flexGrow: 1,
+    maxWidth: '100%',
     minHeight: 88,
-    borderRadius: 12,
+    minWidth: 0,
+    overflow: 'hidden',
+    borderRadius: glass.radiusInner,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
+    borderColor: glass.edge,
+    backgroundColor: glass.chip,
     padding: 12,
     justifyContent: 'center',
     gap: 8,
@@ -310,7 +471,7 @@ const styles = StyleSheet.create({
   actionMark: {
     alignItems: 'center',
     backgroundColor: colors.blueSoft,
-    borderRadius: 10,
+    borderRadius: 12,
     height: 36,
     justifyContent: 'center',
     width: 36,
@@ -319,6 +480,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     right: 10,
+    maxWidth: '46%',
     backgroundColor: colors.blue,
     borderRadius: 99,
     paddingHorizontal: 6,
@@ -326,24 +488,76 @@ const styles = StyleSheet.create({
   },
   badgeText: { color: colors.white, fontSize: 12, fontWeight: '600' },
   section: { color: colors.ink, fontSize: 18, fontWeight: '600', marginTop: 4 },
-  card: {
-    backgroundColor: colors.white,
-    borderRadius: 12,
+  sectionInCard: { color: colors.ink, fontSize: 18, fontWeight: '600' },
+  sectionHeading: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+    minWidth: 0,
+  },
+  sectionHeadingInset: { marginTop: 4 },
+  sectionHeadingText: {
+    color: colors.ink,
+    flexShrink: 1,
+    fontSize: 18,
+    fontWeight: '600',
+    minWidth: 0,
+  },
+  alertSection: {
+    backgroundColor: glass.card,
+    borderColor: glass.edge,
+    borderRadius: glass.radius,
     borderWidth: 1,
-    borderColor: colors.line,
+    gap: 12,
+    padding: 14,
+  },
+  invoiceSection: {
+    backgroundColor: glass.card,
+    borderColor: glass.edge,
+    borderRadius: glass.radius,
+    borderWidth: 1,
+    gap: 12,
+    padding: 14,
+  },
+  card: {
+    backgroundColor: glass.cardStrong,
+    borderRadius: glass.radiusInner,
+    borderWidth: 1,
+    borderColor: glass.edge,
     padding: 12,
     gap: 10,
   },
-  alertRow: { flexDirection: 'row', gap: 8 },
-  alertCopy: { flex: 1 },
+  alertCard: { overflow: 'hidden' },
+  alertRow: { alignItems: 'flex-start', flexDirection: 'row', gap: 10 },
+  alertIcon: {
+    alignItems: 'center',
+    borderRadius: 12,
+    height: 32,
+    justifyContent: 'center',
+    marginTop: 2,
+    width: 32,
+  },
+  alertCopy: { flex: 1, minWidth: 0 },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 5 },
   invoiceRow: {
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
+    overflow: 'hidden',
   },
+  invoiceLead: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  invoiceIcon: {
+    alignItems: 'center',
+    borderRadius: 12,
+    height: 32,
+    justifyContent: 'center',
+    marginTop: 2,
+    width: 32,
+  },
+  invoiceAmount: { color: colors.ink, fontSize: 15, fontWeight: '600', flexShrink: 0 },
   body: { color: colors.ink, fontSize: 15 },
-  muted: { color: colors.ink3, fontSize: 14, marginTop: 2 },
+  muted: { color: glass.muted, fontSize: 14, marginTop: 2 },
   error: { color: colors.red, fontSize: 15 },
 });

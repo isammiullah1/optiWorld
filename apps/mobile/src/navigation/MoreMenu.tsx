@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AppHeader, ShopIdentity } from '../components/shared';
 import { AppIcon, type AppIconName } from '../components/shared/AppIcon';
 import { colors } from '../theme/colors';
+import { glass } from '../theme/glass';
 
 export type MoreItem = {
   label: string;
@@ -53,7 +54,7 @@ export function MoreMenu({ items }: { items: MoreItem[] }): React.ReactElement {
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.canvas, flex: 1 },
+  screen: { backgroundColor: 'transparent', flex: 1 },
   content: { padding: 16, paddingBottom: 28, gap: 16 },
   block: { gap: 8 },
   section: {
@@ -64,9 +65,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   card: {
-    backgroundColor: colors.white,
-    borderColor: colors.line,
-    borderRadius: 12,
+    backgroundColor: glass.cardStrong,
+    borderColor: glass.edge,
+    borderRadius: glass.radius,
     borderWidth: 1,
     overflow: 'hidden',
   },

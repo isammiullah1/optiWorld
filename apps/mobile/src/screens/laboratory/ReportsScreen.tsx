@@ -3,22 +3,25 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { LabJobActivity } from '@optiworld/shared';
 
 import { AppHeader, SkeletonCard } from '../../components/shared';
+import { downloadLabHistoryFile } from '../../services/download-file';
 import { loadMobileLabActivity, recentUtcRange } from '../../services/mobile-directory';
 import { colors } from '../../theme/colors';
+import { ExportButtons } from '../shared/ExportButtons';
 
 export function ReportsScreen(): React.ReactElement {
   const [data, setData] = useState<LabJobActivity | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const range = recentUtcRange(30);
 
   const refresh = useCallback(async (): Promise<void> => {
-    const range = recentUtcRange(30);
     try {
       setData(await loadMobileLabActivity(range.from, range.to));
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Job activity could not be loaded');
     }
-  }, []);
+  }, [range.from, range.to]);
 
   useEffect(() => {
     void refresh();
@@ -31,6 +34,20 @@ export function ReportsScreen(): React.ReactElement {
     <View style={styles.screen}>
       <AppHeader title="Reports" />
       <ScrollView contentContainerStyle={styles.content}>
+        <ExportButtons
+          busy={exporting}
+          onExport={(format) => {
+            setExporting(true);
+            setError(null);
+            void downloadLabHistoryFile(range.from, range.to, format)
+              .catch((caught: unknown) =>
+                setError(
+                  caught instanceof Error ? caught.message : 'The file could not be downloaded',
+                ),
+              )
+              .finally(() => setExporting(false));
+          }}
+        />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {!data && !error ? <SkeletonCard /> : null}
         {data ? (
@@ -57,7 +74,7 @@ function Count({ label, value }: { label: string; value: number }): React.ReactE
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.canvas, flex: 1 },
+  screen: { backgroundColor: 'transparent', flex: 1 },
   content: { gap: 8, padding: 12 },
   error: { color: colors.red, fontSize: 14 },
   grid: { flexDirection: 'row', gap: 8 },

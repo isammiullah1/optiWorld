@@ -126,6 +126,7 @@ export function createRetailerRouter(): Router {
   router.get('/lab-orders', ...retailer, billing, shopLabs.list);
   router.get('/lab-orders/:orderId', ...retailer, billing, shopLabs.detail);
   router.post('/lab-orders/:orderId/status', ...retailer, billing, shopLabs.update);
+  router.patch('/lab-orders/:orderId/notes', ...retailer, billing, shopLabs.notes);
   router.get('/invoices', ...retailer, billing, dashboard.invoices);
   router.post('/invoices', ...retailer, billing, pos.createInvoice);
   router.get('/invoices/:invoiceId/receipt', ...retailer, billing, pos.receipt);

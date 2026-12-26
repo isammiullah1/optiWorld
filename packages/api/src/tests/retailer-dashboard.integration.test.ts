@@ -81,6 +81,7 @@ describe('retailer dashboard', () => {
         total: '100.00',
         paymentType: 'CASH',
         issuedAt: today,
+        reviewReason: null,
       },
     });
     await prisma.invoice.create({
@@ -92,6 +93,40 @@ describe('retailer dashboard', () => {
         total: '50.00',
         paymentType: 'CASH',
         issuedAt: yesterday,
+        reviewReason: null,
+      },
+    });
+    await prisma.invoice.create({
+      data: {
+        orgId,
+        customerId: dueCustomer.id,
+        invoiceNumber: 4,
+        status: 'CREDIT',
+        total: '25.00',
+        paymentType: 'CREDIT',
+        issuedAt: today,
+        reviewReason: 'Opening credit',
+        payments: {
+          create: {
+            orgId,
+            customerId: dueCustomer.id,
+            amount: '25.00',
+            method: 'CASH',
+          },
+        },
+      },
+    });
+    await prisma.invoice.create({
+      data: {
+        orgId,
+        customerId: customer.id,
+        invoiceNumber: 5,
+        status: 'PAID',
+        total: '40.00',
+        paymentType: 'CASH',
+        issuedAt: new Date(today.getTime() - 60_000),
+        cancelledAt: today,
+        reviewReason: null,
       },
     });
     const credit = await prisma.invoice.create({
@@ -103,6 +138,7 @@ describe('retailer dashboard', () => {
         total: '80.00',
         paymentType: 'CREDIT',
         issuedAt: yesterday,
+        reviewReason: null,
         items: {
           create: {
             productName: 'Lens',
@@ -178,7 +214,13 @@ describe('retailer dashboard', () => {
     assert.equal(invoices.status, 200);
     assert.equal(invoices.body.data[0].id, paid.id);
     assert.equal(invoices.body.data[0].customerName, 'Sana Ali');
-    assert.equal(invoices.body.meta.total, 3);
+    assert.equal(invoices.body.data[0].status, 'PAID');
+    assert.equal(invoices.body.data[0].cancelled, false);
+    assert.equal(invoices.body.meta.total, 4);
+    assert.equal(
+      invoices.body.data.some((row: { invoiceNumber: number }) => row.invoiceNumber === 4),
+      false,
+    );
 
     const detail = await request(app)
       .get(`/api/v1/retailer/invoices/${credit.id}`)

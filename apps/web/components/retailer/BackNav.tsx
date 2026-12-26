@@ -70,7 +70,7 @@ function fallbackPath(pathname: string): string | null {
     return `${root}/billing/${receipt[1]}`;
   }
   if (new RegExp(`^${root}/billing/local/[^/]+/receipt$`).test(pathname)) {
-    return `${root}/billing/new`;
+    return `${root}/dashboard`;
   }
   if (root === '/retailer' && /^\/retailer\/billing\/(?!new$)[^/]+$/.test(pathname)) {
     return '/retailer/reports/sales';
@@ -81,8 +81,46 @@ function fallbackPath(pathname: string): string | null {
   return null;
 }
 
+function pathOnly(location: string): string {
+  return location.split('?')[0] ?? location;
+}
+
+function isNewBillPath(pathname: string): boolean {
+  return pathname === '/retailer/billing/new' || pathname === '/wholesaler/billing/new';
+}
+
+function isReceiptPath(pathname: string): boolean {
+  const root = pathname.startsWith('/wholesaler') ? '/wholesaler' : '/retailer';
+  return (
+    new RegExp(`^${root}/billing/[^/]+/receipt$`).test(pathname) ||
+    new RegExp(`^${root}/billing/local/[^/]+/receipt$`).test(pathname)
+  );
+}
+
+function dashboardPath(): string {
+  return shopScope() === 'wholesaler' ? '/wholesaler/dashboard' : '/retailer/dashboard';
+}
+
+function checkoutReceiptKey(): string {
+  return shopScope() === 'wholesaler'
+    ? 'ow-wholesaler-checkout-receipt'
+    : 'ow-retailer-checkout-receipt';
+}
+
+export function markCheckoutReceipt(): void {
+  sessionStorage.setItem(checkoutReceiptKey(), '1');
+}
+
+export function clearCheckoutReceipt(): void {
+  sessionStorage.removeItem(checkoutReceiptKey());
+}
+
+function checkoutReceiptPending(): boolean {
+  return sessionStorage.getItem(checkoutReceiptKey()) === '1';
+}
+
 function remember(location: string): string | null {
-  const pathname = location.split('?')[0] ?? location;
+  const pathname = pathOnly(location);
   const stack = readStack();
   if (stack[stack.length - 1] !== location) {
     if (stack.length >= 2 && stack[stack.length - 2] === location) {
@@ -91,6 +129,17 @@ function remember(location: string): string | null {
       stack.push(location);
     }
     writeStack(stack);
+  }
+  if (isReceiptPath(pathname)) {
+    const earlier = stack.length > 1 ? stack[stack.length - 2] : undefined;
+    if ((earlier && isNewBillPath(pathOnly(earlier))) || checkoutReceiptPending()) {
+      if (earlier && isNewBillPath(pathOnly(earlier))) {
+        stack.splice(stack.length - 2, 1);
+        writeStack(stack);
+      }
+      markCheckoutReceipt();
+      return dashboardPath();
+    }
   }
   const earlier = stack.length > 1 ? stack[stack.length - 2] : undefined;
   return earlier ?? fallbackPath(pathname);
@@ -104,8 +153,30 @@ export function BackNav(): React.ReactElement | null {
   const location = search ? `${pathname}?${search}` : pathname;
 
   useEffect(() => {
+    if (isNewBillPath(pathname) && checkoutReceiptPending()) {
+      clearCheckoutReceipt();
+      writeStack([dashboardPath()]);
+      router.replace(dashboardPath());
+      return;
+    }
+    if (!isReceiptPath(pathname) && !isNewBillPath(pathname)) {
+      clearCheckoutReceipt();
+    }
     setPrevious(remember(location));
-  }, [location]);
+  }, [location, pathname, router]);
+
+  useEffect(() => {
+    function onPopState(): void {
+      const path = window.location.pathname;
+      if (isNewBillPath(path) && checkoutReceiptPending()) {
+        clearCheckoutReceipt();
+        writeStack([dashboardPath()]);
+        router.replace(dashboardPath());
+      }
+    }
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [router]);
 
   if (isDashboard(pathname) || !previous) {
     return null;
@@ -115,6 +186,12 @@ export function BackNav(): React.ReactElement | null {
     <button
       type="button"
       onClick={() => {
+        if (isReceiptPath(pathname) && checkoutReceiptPending()) {
+          clearCheckoutReceipt();
+          writeStack([dashboardPath()]);
+          router.push(dashboardPath());
+          return;
+        }
         const stack = readStack();
         if (stack.length > 1 && stack[stack.length - 2] === previous) {
           stack.pop();

@@ -2,15 +2,16 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '../../theme/colors';
+import { glass } from '../../theme/glass';
 
 export type RecordTone = 'blue' | 'teal' | 'amber' | 'red' | 'navy';
 
 const TONE: Record<RecordTone, { bar: string; wash: string }> = {
-  blue: { bar: colors.blue, wash: colors.blueSoft },
-  teal: { bar: colors.teal, wash: colors.tealSoft },
-  amber: { bar: colors.amber, wash: colors.amberSoft },
-  red: { bar: colors.red, wash: colors.redSoft },
-  navy: { bar: colors.navy, wash: colors.canvas },
+  blue: { bar: colors.blue, wash: 'rgba(229, 242, 247, 0.82)' },
+  teal: { bar: colors.teal, wash: 'rgba(231, 243, 244, 0.82)' },
+  amber: { bar: colors.amber, wash: 'rgba(254, 243, 226, 0.84)' },
+  red: { bar: colors.red, wash: 'rgba(253, 234, 234, 0.84)' },
+  navy: { bar: colors.navy, wash: glass.tileNavy },
 };
 
 export function RecordCard({
@@ -62,7 +63,7 @@ export function RecordCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 12,
+    borderRadius: glass.radiusInner,
     borderWidth: 1,
     flexDirection: 'row',
     overflow: 'hidden',
@@ -73,7 +74,7 @@ const styles = StyleSheet.create({
   title: { color: colors.ink, flex: 1, fontSize: 16, fontWeight: '700' },
   line: { color: colors.ink2, fontSize: 14 },
   badge: {
-    backgroundColor: colors.white,
+    backgroundColor: glass.cardStrong,
     borderRadius: 999,
     borderWidth: 1,
     paddingHorizontal: 8,

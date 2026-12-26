@@ -387,7 +387,9 @@ export async function updateInvoicePrescription(
     );
   }
   const directTargets = targets.filter((item) => !heldItemIds.has(item.id));
+  const details = prescriptionChangeDetails(targets, byId, heldItemIds);
   if (directTargets.length === 0 && directJobs.length === 0) {
+    await recordPrescriptionAudit(orgId, auth.userId, invoice.id, invoice.invoiceNumber, details);
     return {
       id: invoice.id,
       sent: false,
@@ -447,33 +449,14 @@ export async function updateInvoicePrescription(
         },
       });
     }
-    const changes = directTargets.flatMap((item) => {
-      const next = byId.get(item.id);
-      if (!next) {
-        return [];
-      }
-      const before = describeReading(item.prescription);
-      const after = describeReading(next);
-      if (before === after) {
-        return [];
-      }
-      return before.length === 0
-        ? [`Added a prescription on ${item.productName}: ${after}.`]
-        : [`Updated the prescription on ${item.productName} from ${before} to ${after}.`];
-    });
-    await tx.auditLog.create({
-      data: {
-        orgId,
-        userId: auth.userId,
-        action: 'INVOICE_PRESCRIPTION_UPDATED',
-        entityType: 'Invoice',
-        entityId: invoice.id,
-        metadata: {
-          invoiceNumber: invoice.invoiceNumber,
-          details: changes.length > 0 ? changes : ['Updated the prescription.'],
-        },
-      },
-    });
+    await recordPrescriptionAudit(
+      orgId,
+      auth.userId,
+      invoice.id,
+      invoice.invoiceNumber,
+      details,
+      tx,
+    );
   });
   const reference = active[0]?.referenceNumber ?? `Invoice #${invoice.invoiceNumber}`;
   const shopName = invoice.org.name;
@@ -578,6 +561,19 @@ export async function finalizeInvoiceLabEdit(
     active.length === 1 && canReleaseLabJob(active[0]?.status ?? '')
       ? (active[0]?.labOrgId ?? null)
       : null;
+  const prescriptionDetails = input.prescriptions.flatMap((change) => {
+    const current = byId.get(change.itemId);
+    if (!current) {
+      return [];
+    }
+    const line = prescriptionHistoryLine(
+      current.productName,
+      current.prescription,
+      change.prescription,
+      false,
+    );
+    return line ? [line] : [];
+  });
   await prisma.$transaction(async (tx) => {
     for (const change of input.prescriptions) {
       await tx.invoiceItem.update({
@@ -719,7 +715,17 @@ export async function finalizeInvoiceLabEdit(
           added: createdLines.map((line) => line.productName),
           total: centsToMoney(total),
           details: [
-            ...createdLines.map((line) => `Added ${line.quantity} × ${line.productName}.`),
+            ...prescriptionDetails,
+            ...createdLines.flatMap((line) => {
+              const added = [`Added ${line.quantity} × ${line.productName}.`];
+              if (!line.prescription) {
+                return added;
+              }
+              const reading = describeReading(line.prescription);
+              return reading.length > 0
+                ? [...added, `Added a prescription on ${line.productName}: ${reading}.`]
+                : added;
+            }),
             `Total is now ${rupees(total)}.`,
           ],
         },
@@ -1265,6 +1271,73 @@ function customerPhone(customer: { phone: string | null; whatsappNumber: string 
   return (customer.whatsappNumber ?? customer.phone ?? '').replace(/\D/g, '');
 }
 
+async function recordPrescriptionAudit(
+  orgId: string,
+  userId: string,
+  invoiceId: string,
+  invoiceNumber: number,
+  details: readonly string[],
+  tx: Pick<typeof prisma, 'auditLog'> = prisma,
+): Promise<void> {
+  if (details.length === 0) {
+    return;
+  }
+  await tx.auditLog.create({
+    data: {
+      orgId,
+      userId,
+      action: 'INVOICE_PRESCRIPTION_UPDATED',
+      entityType: 'Invoice',
+      entityId: invoiceId,
+      metadata: {
+        invoiceNumber,
+        details: [...details],
+      },
+    },
+  });
+}
+
+function prescriptionChangeDetails(
+  targets: readonly { id: string; productName: string; prescription: unknown }[],
+  byId: ReadonlyMap<string, ReceiptPrescription>,
+  heldItemIds: ReadonlySet<string>,
+): string[] {
+  return targets.flatMap((item) => {
+    const next = byId.get(item.id);
+    if (!next) {
+      return [];
+    }
+    const line = prescriptionHistoryLine(
+      item.productName,
+      item.prescription,
+      next,
+      heldItemIds.has(item.id),
+    );
+    return line ? [line] : [];
+  });
+}
+
+function prescriptionHistoryLine(
+  productName: string,
+  beforeValue: unknown,
+  afterValue: unknown,
+  proposed: boolean,
+): string | null {
+  const before = describeReading(beforeValue);
+  const after = describeReading(afterValue);
+  if (before === after) {
+    return null;
+  }
+  if (proposed) {
+    return before.length === 0
+      ? `Proposed a prescription on ${productName}: ${after}. Waiting for the laboratory.`
+      : `Proposed a prescription change on ${productName} from ${before} to ${after}. Waiting for the laboratory.`;
+  }
+  return before.length === 0
+    ? `Added a prescription on ${productName}: ${after}.`
+    : `Updated the prescription on ${productName} from ${before} to ${after}.`;
+}
+
 function describeReading(value: unknown): string {
   const reading = storedReading(value);
   if (!reading) {
@@ -1272,12 +1345,17 @@ function describeReading(value: unknown): string {
   }
   const rightAdd = eyeAdd(reading.right, reading.add);
   const leftAdd = eyeAdd(reading.left, reading.add);
-  const parts = [
-    `R ${eyeLine(reading.right, rightAdd, leftAdd)} · L ${eyeLine(reading.left, leftAdd, rightAdd)}`,
-  ];
+  const parts: string[] = [];
+  if (reading.title.trim()) {
+    parts.push(reading.title.trim());
+  }
   if (rightAdd && rightAdd === leftAdd) {
-    parts[0] = `R ${eyeLine(reading.right)} · L ${eyeLine(reading.left)}`;
+    parts.push(`R ${eyeLine(reading.right)} · L ${eyeLine(reading.left)}`);
     parts.push(`Add ${rightAdd}`);
+  } else {
+    parts.push(
+      `R ${eyeLine(reading.right, rightAdd, leftAdd)} · L ${eyeLine(reading.left, leftAdd, rightAdd)}`,
+    );
   }
   if (reading.pd.trim()) {
     parts.push(`PD ${reading.pd.trim()}`);
@@ -1307,6 +1385,7 @@ function eyeAdd(eye: { add?: string }, shared: string): string {
 }
 
 function storedReading(value: unknown): {
+  title: string;
   right: ReceiptPrescription['right'];
   left: ReceiptPrescription['left'];
   add: string;
@@ -1318,6 +1397,7 @@ function storedReading(value: unknown): {
   }
   const record = value as Record<string, unknown>;
   const reading = {
+    title: typeof record.title === 'string' ? record.title : '',
     right: storedEye(record.right),
     left: storedEye(record.left),
     add: typeof record.add === 'string' ? record.add : '',

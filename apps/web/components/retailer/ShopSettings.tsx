@@ -2,8 +2,9 @@
 
 import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
+import { Settings, SlidersHorizontal } from 'lucide-react';
 
+import { PageHeading } from '@/components/PageHeading';
 import { WhatsAppMark } from '@/components/WhatsAppMark';
 
 import { loadRetailerSettings, saveRetailerSettings } from './inventory-api';
@@ -38,11 +39,12 @@ export function ShopSettings(): React.ReactElement {
   }, [token]);
 
   return (
-    <section className="mx-auto grid w-full min-w-0 max-w-6xl gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Settings</h1>
-        <p className="text-sm text-ink2">Shop preferences and WhatsApp configuration.</p>
-      </div>
+    <section className="grid w-full min-w-0 max-w-full gap-4">
+      <PageHeading
+        icon={Settings}
+        title="Settings"
+        subtitle="Shop preferences and WhatsApp configuration."
+      />
       <SettingsPanel
         title="Shop preferences"
         description="The username other businesses use, and the default low-stock alert."

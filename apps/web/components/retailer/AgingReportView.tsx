@@ -3,6 +3,8 @@
 import { useSession } from 'next-auth/react';
 import { useCallback, useEffect, useState } from 'react';
 
+import { Clock } from 'lucide-react';
+import { PageHeading } from '@/components/PageHeading';
 import { AgingChart } from './AgingChart';
 import { AgingTable } from './AgingTable';
 import { CreditReportSection } from './CreditReportSection';
@@ -56,10 +58,11 @@ export function AgingReportView(): React.ReactElement {
 
   return (
     <section className="grid gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Aging report</h1>
-        <p className="text-sm text-ink2">Outstanding customer balances by age.</p>
-      </div>
+      <PageHeading
+        icon={Clock}
+        title="Aging report"
+        subtitle="Outstanding customer balances by age."
+      />
       {loading ? (
         <div className="h-40 rounded-xl bg-white" aria-busy="true" />
       ) : error ? (

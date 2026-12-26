@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { useShopScope } from '@/lib/shop-scope';
 import { SignOutButton } from '@/components/auth/SignOutButton';
 
+import { isAppGlassPath } from '@/components/PastelGlass';
 import { BackNav } from '@/components/retailer/BackNav';
 import { loadWholesalerAccess } from './wholesaler-account-api';
 import { WHOLESALER_ORDERS_CHANGED, loadWholesalerShell } from './wholesaler-api';
@@ -18,6 +19,7 @@ import {
   WHOLESALER_NAV,
   canSeeWholesalerNav,
   isWholesalerNavActive,
+  wholesalerPageIcon,
   wholesalerPageTitle,
 } from './wholesaler-nav';
 
@@ -72,9 +74,15 @@ export function WholesalerShell({
 
   const allowed = (feature: WholesalerFeature | null): boolean =>
     canSeeWholesalerNav(feature, role, features);
+  const PageIcon = wholesalerPageIcon(pathname);
+  const dashboardGlass = isAppGlassPath(pathname);
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div
+      className={
+        dashboardGlass ? 'ow-pastel-wash min-h-screen text-ink' : 'min-h-screen bg-canvas text-ink'
+      }
+    >
       <WholesalerSidebar
         userName={userName}
         role={role}
@@ -83,17 +91,26 @@ export function WholesalerShell({
         pendingOrderCount={pendingOrderCount}
         features={features}
       />
-      <div className="md:pl-16 lg:pl-[280px]">
-        <header className="flex h-14 items-center border-b border-line bg-white px-3 md:px-5">
-          <h1 className="text-lg font-semibold text-ink">{wholesalerPageTitle(pathname)}</h1>
+      <div className="min-w-0 md:pl-16 lg:pl-[280px]">
+        <header
+          className={`flex h-14 items-center px-3 md:px-5 ${
+            dashboardGlass ? 'ow-glass-header' : 'border-b border-line bg-white'
+          }`}
+        >
+          <h1 className="flex min-w-0 items-center gap-2 text-lg font-semibold text-ink">
+            <PageIcon size={20} className="shrink-0 text-navy" aria-hidden="true" />
+            <span className="truncate">{wholesalerPageTitle(pathname)}</span>
+          </h1>
         </header>
-        <div className="px-3 py-3 pb-24 md:px-5 md:py-4 md:pb-4">
+        <div className="min-w-0 px-3 py-3 pb-24 md:px-5 md:py-4 md:pb-4">
           <BackNav />
           {children}
         </div>
       </div>
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 border-t border-line bg-white md:hidden"
+        className={`fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 md:hidden ${
+          dashboardGlass ? 'ow-glass-header' : 'border-t border-line bg-white'
+        }`}
         aria-label="Wholesaler"
       >
         <Tab

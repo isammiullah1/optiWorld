@@ -36,6 +36,13 @@ export async function loadMobileCustomers(query: CustomerListQuery): Promise<Cus
   return response.data;
 }
 
+export async function loadMobileCustomerPage(
+  query: CustomerListQuery,
+): Promise<{ rows: CustomerListItem[]; total: number }> {
+  const response = await getJson(customerPagePath(query), customerPageSchema);
+  return { rows: response.data, total: response.meta.total };
+}
+
 export async function loadAllMobileCustomers(
   query: CustomerListQuery,
 ): Promise<CustomerListItem[]> {
@@ -65,6 +72,21 @@ function customerPagePath(query: CustomerListQuery): string {
     page: String(query.page),
     limit: String(query.limit),
   });
+  if (query.gender) {
+    params.set('gender', query.gender);
+  }
+  if (query.minAge !== undefined) {
+    params.set('minAge', String(query.minAge));
+  }
+  if (query.maxAge !== undefined) {
+    params.set('maxAge', String(query.maxAge));
+  }
+  if (query.minOutstanding) {
+    params.set('minOutstanding', query.minOutstanding);
+  }
+  if (query.maxOutstanding) {
+    params.set('maxOutstanding', query.maxOutstanding);
+  }
   return `${shopApi('/customers')}?${params.toString()}`;
 }
 
@@ -153,6 +175,19 @@ export async function recordMobilePayment(
     z.object({ success: z.literal(true), data: RecordPaymentResultSchema }),
   );
   return response.data;
+}
+
+export async function deleteMobileCustomer(customerId: string): Promise<void> {
+  const token = await requiredToken();
+  const response = await fetch(`${API_BASE}${shopApi('/customers')}/${customerId}`, {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${token}` },
+  });
+  const payload: unknown = await response.json();
+  const parsed = z.object({ success: z.literal(true) }).safeParse(payload);
+  if (!response.ok || !parsed.success) {
+    throw new Error('The customer could not be deleted.');
+  }
 }
 
 async function getJson<T>(path: string, schema: z.ZodType<T>): Promise<T> {

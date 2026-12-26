@@ -1,7 +1,11 @@
 'use client';
 
-import type { CustomerLedger, CustomerProfile as CustomerProfileData } from '@optiworld/shared';
-import { Banknote, Clock, Receipt, Wallet } from 'lucide-react';
+import {
+  moneyToCents,
+  type CustomerLedger,
+  type CustomerProfile as CustomerProfileData,
+} from '@optiworld/shared';
+import { Banknote, Clock, Receipt, Users, Wallet } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -31,6 +35,7 @@ export function CustomerProfile({ customerId }: { customerId: string }): React.R
   const [tab, setTab] = useState<Tab>('Overview');
   const [error, setError] = useState<string | null>(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [noBalanceOpen, setNoBalanceOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
 
@@ -87,7 +92,10 @@ export function CustomerProfile({ customerId }: { customerId: string }): React.R
     <section className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink">{profile.name}</h1>
+          <div className="flex min-w-0 items-center gap-2">
+            <Users size={22} className="shrink-0 text-navy" aria-hidden="true" />
+            <h1 className="text-xl font-semibold text-ink">{profile.name}</h1>
+          </div>
           <p className="text-sm text-ink2">{profile.phone ?? 'No phone'}</p>
           <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink2">
             {profile.whatsappNumber ? (
@@ -137,12 +145,19 @@ export function CustomerProfile({ customerId }: { customerId: string }): React.R
         <Ledger
           ledger={ledger}
           onPay={() => {
+            const outstanding = ledger?.outstanding ?? profile.outstanding;
+            if (moneyToCents(outstanding) <= 0) {
+              setPaymentOpen(false);
+              setNoBalanceOpen(true);
+              return;
+            }
             setPaymentError(null);
             setPaymentOpen(true);
           }}
         />
       ) : null}
       {tab === 'Activity' ? <Activity profile={profile} /> : null}
+      <NoOutstandingBalancePrompt open={noBalanceOpen} onClose={() => setNoBalanceOpen(false)} />
       <PaymentDialog
         open={paymentOpen}
         outstanding={profile.outstanding}
@@ -174,6 +189,69 @@ export function CustomerProfile({ customerId }: { customerId: string }): React.R
         }}
       />
     </section>
+  );
+}
+
+function NoOutstandingBalancePrompt({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}): React.ReactElement | null {
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    function onKey(event: KeyboardEvent): void {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+  if (!open) {
+    return null;
+  }
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40 sm:items-center"
+      role="presentation"
+    >
+      <button
+        type="button"
+        className="absolute inset-0"
+        aria-label="Close no outstanding balance prompt"
+        onClick={onClose}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="no-outstanding-balance-title"
+        aria-describedby="no-outstanding-balance-copy"
+        className="relative grid w-full max-w-md overflow-hidden rounded-t-xl border-2 border-solid border-navy bg-white sm:rounded-xl"
+      >
+        <h2
+          id="no-outstanding-balance-title"
+          className="bg-navy px-4 py-3 text-lg font-semibold text-white"
+        >
+          No Outstanding Balance
+        </h2>
+        <div className="grid gap-3 p-4">
+          <p id="no-outstanding-balance-copy" className="text-sm text-ink2">
+            This customer has nothing due, so a payment cannot be recorded.
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] rounded-lg bg-action px-4 text-sm font-medium text-white"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -243,6 +321,12 @@ function Overview({ profile }: { profile: CustomerProfileData }): React.ReactEle
   );
 }
 
+const INVOICE_ROW_BACKGROUNDS = [
+  'var(--ow-glass-tile-amber)',
+  'var(--ow-glass-tile-work)',
+  'var(--ow-glass-tile-navy)',
+] as const;
+
 function Invoices({ profile }: { profile: CustomerProfileData }): React.ReactElement {
   if (profile.invoices.length === 0) {
     return (
@@ -252,44 +336,52 @@ function Invoices({ profile }: { profile: CustomerProfileData }): React.ReactEle
     );
   }
   return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-white">
-      <table className="w-full border-collapse text-left">
-        <thead>
-          <tr className="border-b border-line">
-            {['Invoice', 'Date', 'Status', 'Total'].map((heading) => (
-              <th
-                key={heading}
-                className="px-3 py-2 text-xs font-medium uppercase tracking-wide text-ink3"
-              >
-                {heading}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {profile.invoices.map((invoice) => (
-            <tr key={invoice.id} className="border-b border-line last:border-0 hover:bg-canvas">
-              <td className="px-3 py-3 text-sm">
-                <Link
-                  href={shopPagePath(`/retailer/billing/${invoice.id}`)}
-                  className="text-action"
+    <div className="overflow-hidden rounded-xl border border-line bg-white">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[520px] border-collapse text-left">
+          <thead>
+            <tr className="bg-navy text-left">
+              {['Invoice number', 'Date', 'Status', 'Total'].map((heading) => (
+                <th
+                  key={heading}
+                  className="px-3 py-2 text-xs font-medium uppercase tracking-wide text-white"
                 >
-                  #{invoice.invoiceNumber}
-                </Link>
-              </td>
-              <td className="px-3 py-3 text-sm text-ink2">{formatShortDate(invoice.issuedAt)}</td>
-              <td className="px-3 py-3 text-sm">
-                <span
-                  className={`rounded-full px-2 py-1 text-sm ${invoice.status === 'PAID' ? 'bg-teal-soft text-teal' : 'bg-amber-soft text-amber'}`}
-                >
-                  {invoiceStatusLabel(invoice.status)}
-                </span>
-              </td>
-              <td className="px-3 py-3 text-sm text-ink">{formatRupee(invoice.total)}</td>
+                  {heading}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {profile.invoices.map((invoice, index) => (
+              <tr
+                key={invoice.id}
+                className="border-b border-line last:border-0"
+                style={{
+                  backgroundColor: INVOICE_ROW_BACKGROUNDS[index % INVOICE_ROW_BACKGROUNDS.length],
+                }}
+              >
+                <td className="px-3 py-3 text-sm">
+                  <Link
+                    href={shopPagePath(`/retailer/billing/${invoice.id}`)}
+                    className="text-action"
+                  >
+                    #{invoice.invoiceNumber}
+                  </Link>
+                </td>
+                <td className="px-3 py-3 text-sm text-ink2">{formatShortDate(invoice.issuedAt)}</td>
+                <td className="px-3 py-3 text-sm">
+                  <span
+                    className={`rounded-full px-2 py-1 text-sm ${invoiceStatusClass(invoice.status)}`}
+                  >
+                    {invoiceStatusLabel(invoice.status)}
+                  </span>
+                </td>
+                <td className="px-3 py-3 text-sm text-ink">{formatRupee(invoice.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -324,29 +416,30 @@ function Ledger({
           {ledgerDays(ledger.entries).map((day) => (
             <section
               key={day.label}
-              className="overflow-hidden rounded-xl border border-line bg-white"
+              className="overflow-hidden rounded-xl border-2 border-navy bg-white"
             >
-              <h3 className="border-b border-line bg-canvas px-3 py-2 text-sm font-medium text-ink">
-                {day.label}
-              </h3>
-              <ul>
-                {day.rows.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="grid gap-1 border-b border-line px-3 py-3 text-sm last:border-b-0"
-                  >
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                      <span className="font-medium text-ink">{entry.label}</span>
-                      <span className={entry.kind === 'DEBIT' ? 'text-amber' : 'text-teal'}>
-                        {entry.kind === 'DEBIT' ? 'Debit' : 'Credit'} {formatRupee(entry.amount)}
-                      </span>
-                    </div>
-                    <p className="text-ink2">
-                      {formatDateTime(entry.at)} · Handled by {entry.handledBy ?? '—'}
-                    </p>
-                    <p className="text-ink2">Balance {formatRupee(entry.balance)}</p>
-                  </li>
-                ))}
+              <h3 className="bg-navy px-3 py-2 text-sm font-medium text-white">{day.label}</h3>
+              <ul className="grid gap-2 p-2">
+                {day.rows.map((entry, index) => {
+                  const look = ledgerEntryLook(index);
+                  return (
+                    <li
+                      key={entry.id}
+                      className={`grid gap-1 rounded-lg border px-3 py-3 text-sm ${look.edge} ${look.fill}`}
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <span className="font-medium text-ink">{entry.label}</span>
+                        <span className={entry.kind === 'DEBIT' ? 'text-amber' : 'text-teal'}>
+                          {entry.kind === 'DEBIT' ? 'Debit' : 'Credit'} {formatRupee(entry.amount)}
+                        </span>
+                      </div>
+                      <p className="text-ink2">
+                        {formatDateTime(entry.at)} · Handled by {entry.handledBy ?? '—'}
+                      </p>
+                      <p className="text-ink2">Balance {formatRupee(entry.balance)}</p>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ))}
@@ -354,6 +447,19 @@ function Ledger({
       )}
     </div>
   );
+}
+
+const LEDGER_ENTRY_LOOK = [
+  { fill: 'bg-action-soft', edge: 'border-action' },
+  { fill: 'bg-teal-soft', edge: 'border-teal' },
+  { fill: 'bg-amber-soft', edge: 'border-amber' },
+  { fill: 'bg-[var(--ow-navy-soft)]', edge: 'border-navy' },
+  { fill: 'bg-[var(--ow-work-soft)]', edge: 'border-[var(--ow-work)]' },
+  { fill: 'bg-[var(--ow-sent-soft)]', edge: 'border-[var(--ow-sent)]' },
+] as const;
+
+function ledgerEntryLook(index: number): (typeof LEDGER_ENTRY_LOOK)[number] {
+  return LEDGER_ENTRY_LOOK[index % LEDGER_ENTRY_LOOK.length] ?? LEDGER_ENTRY_LOOK[0];
 }
 
 function ledgerDays(
@@ -382,14 +488,38 @@ function Activity({ profile }: { profile: CustomerProfileData }): React.ReactEle
   }
   return (
     <ol className="grid gap-2">
-      {profile.activity.map((event) => (
-        <li key={event.id} className="rounded-xl border border-line bg-white px-3 py-3">
-          <p className="text-sm font-medium text-ink">{event.title}</p>
-          <p className="text-xs text-ink2">
-            {formatShortDate(event.at)} · {event.detail}
-          </p>
-        </li>
-      ))}
+      {profile.activity.map((event, index) => {
+        const look = activityTileLook(index);
+        return (
+          <li key={event.id} className={`rounded-xl border px-3 py-3 ${look.edge} ${look.fill}`}>
+            <p className="text-sm font-medium text-ink">{event.title}</p>
+            <p className="text-xs text-ink2">
+              {formatShortDate(event.at)} · {event.detail}
+            </p>
+          </li>
+        );
+      })}
     </ol>
   );
+}
+
+const ACTIVITY_TILE_LOOK = [
+  { fill: 'bg-action-soft', edge: 'border-action' },
+  { fill: 'bg-teal-soft', edge: 'border-teal' },
+  { fill: 'bg-amber-soft', edge: 'border-amber' },
+  { fill: 'bg-[var(--ow-navy-soft)]', edge: 'border-navy' },
+] as const;
+
+function activityTileLook(index: number): (typeof ACTIVITY_TILE_LOOK)[number] {
+  return ACTIVITY_TILE_LOOK[index % ACTIVITY_TILE_LOOK.length] ?? ACTIVITY_TILE_LOOK[0];
+}
+
+function invoiceStatusClass(status: CustomerProfileData['invoices'][number]['status']): string {
+  if (status === 'PAID') {
+    return 'bg-teal-soft text-teal';
+  }
+  if (status === 'CREDIT') {
+    return 'bg-danger-soft text-danger';
+  }
+  return 'bg-amber-soft text-amber';
 }

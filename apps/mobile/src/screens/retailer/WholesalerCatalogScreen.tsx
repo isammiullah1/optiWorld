@@ -71,7 +71,7 @@ export function WholesalerCatalogScreen({
 
   return (
     <View style={styles.screen}>
-      <AppHeader title={catalog?.wholesaler.name ?? 'Catalog'} onBack={onBack} />
+      <AppHeader title={catalog?.wholesaler.name ?? 'Catalog'} onBack={onBack} icon="catalog" />
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <Text style={styles.meta}>{catalog?.wholesaler.city ?? 'City not set'}</Text>
         <Text style={styles.meta}>{catalog?.wholesaler.phone ?? 'No contact number'}</Text>
@@ -178,9 +178,9 @@ export function WholesalerCatalogScreen({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 16, gap: 12 },
-  pad: { flex: 1, backgroundColor: colors.canvas, padding: 16 },
+  pad: { flex: 1, backgroundColor: 'transparent', padding: 16 },
   back: { minHeight: 44, justifyContent: 'center' },
   title: { color: colors.ink, fontSize: 20, fontWeight: '600' },
   name: { color: colors.ink, fontSize: 16, fontWeight: '600' },

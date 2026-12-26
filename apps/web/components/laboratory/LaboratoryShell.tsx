@@ -20,6 +20,7 @@ import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
 import { SignOutButton } from '@/components/auth/SignOutButton';
+import { isAppGlassPath } from '@/components/PastelGlass';
 
 import { loadLabProfile } from './lab-account-api';
 import { LAB_NOTIFICATIONS_CHANGED, loadUnreadNotificationCount } from './lab-notifications-api';
@@ -76,7 +77,10 @@ export function LaboratoryShell({
   const [unread, setUnread] = useState(0);
   const [features, setFeatures] = useState<LabFeature[] | null>(null);
   const [labName, setLabName] = useState('');
-  const title = NAV.find((item) => pathname.startsWith(item.href))?.label ?? 'Laboratory';
+  const pageNav = NAV.find((item) => pathname.startsWith(item.href));
+  const title = pageNav?.label ?? 'Laboratory';
+  const PageIcon = pageNav?.icon ?? LayoutDashboard;
+  const dashboardGlass = isAppGlassPath(pathname);
 
   useEffect(() => {
     const token = session?.accessToken;
@@ -133,7 +137,11 @@ export function LaboratoryShell({
   }, [session?.accessToken]);
 
   return (
-    <div className="h-dvh overflow-hidden bg-canvas text-ink lg:grid lg:grid-cols-[200px_1fr]">
+    <div
+      className={`h-dvh overflow-hidden text-ink lg:grid lg:grid-cols-[200px_1fr] ${
+        dashboardGlass ? 'ow-pastel-wash' : 'bg-canvas'
+      }`}
+    >
       <aside className="hidden min-h-0 bg-navy text-white lg:flex lg:h-dvh lg:flex-col">
         <div className="flex items-center gap-2 border-b border-white/10 px-3 py-4">
           <span
@@ -219,8 +227,15 @@ export function LaboratoryShell({
         </div>
       </aside>
       <div className="flex h-dvh min-h-0 min-w-0 flex-col overflow-hidden">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-4 py-3 lg:px-5">
-          <h1 className="text-lg font-semibold">{title}</h1>
+        <header
+          className={`flex shrink-0 items-center justify-between gap-3 px-4 py-3 lg:px-5 ${
+            dashboardGlass ? 'ow-glass-header' : 'border-b border-line bg-white'
+          }`}
+        >
+          <h1 className="flex min-w-0 items-center gap-2 text-lg font-semibold">
+            <PageIcon size={20} className="shrink-0 text-navy" aria-hidden="true" />
+            <span className="truncate">{title}</span>
+          </h1>
           <div className="flex flex-wrap items-center justify-end gap-2 lg:hidden">
             <nav className="flex flex-wrap justify-end gap-2" aria-label="Laboratory">
               {visibleNav.map((item) => (
@@ -236,7 +251,9 @@ export function LaboratoryShell({
             <SignOutButton variant="header" />
           </div>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 lg:px-5 lg:py-4">{children}</div>
+        <div className="min-h-0 min-w-0 max-w-full flex-1 overflow-y-auto px-3 py-3 lg:px-5 lg:py-4">
+          {children}
+        </div>
       </div>
     </div>
   );

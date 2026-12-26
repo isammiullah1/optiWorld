@@ -28,7 +28,7 @@ export function SetupFrame({ children }: { children: React.ReactNode }): React.R
   );
 
   return (
-    <main className="min-h-screen bg-canvas px-4 py-8">
+    <main className="ow-pastel-wash min-h-screen px-4 py-8">
       <div className="mx-auto w-full max-w-3xl">
         <p className="text-xs uppercase tracking-wide text-ink3">OptiWorld</p>
         <ol className="mt-3 flex flex-wrap gap-2" aria-label="Setup progress">

@@ -30,6 +30,7 @@ export const RetailerInvoiceRowSchema = z.object({
   customerName: z.string(),
   amount: z.string(),
   status: z.enum(INVOICE_STATUSES),
+  cancelled: z.boolean(),
   issuedAt: z.string().datetime(),
 });
 

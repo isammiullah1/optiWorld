@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppIcon, type AppIconName } from '../components/shared/AppIcon';
 import { colors } from '../theme/colors';
+import { glass } from '../theme/glass';
 
 const TAB_TONE: Partial<Record<AppIconName, { solid: string; soft: string }>> = {
   dashboard: { solid: colors.navy, soft: '#D6E4EC' },
@@ -26,8 +27,8 @@ export const tabScreenOptions = {
   tabBarActiveTintColor: colors.navy,
   tabBarInactiveTintColor: colors.ink2,
   tabBarStyle: {
-    backgroundColor: colors.white,
-    borderTopColor: colors.line,
+    backgroundColor: glass.header,
+    borderTopColor: glass.edgeSoft,
     borderTopWidth: 1,
     minHeight: 72,
     paddingBottom: 6,

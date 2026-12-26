@@ -1,6 +1,7 @@
 'use client';
 
 import { centsToMoney, moneyToCents } from '@optiworld/shared';
+import { useState } from 'react';
 
 import { formatRupee } from './dashboard-format';
 
@@ -37,6 +38,7 @@ export function LabServiceChecks({
   chargeLabel = 'Lab charge',
   note,
   emptyMessage = 'This laboratory has not priced a service yet.',
+  collapsible = false,
 }: {
   services: readonly LabServiceOption[];
   selected: readonly string[];
@@ -48,14 +50,40 @@ export function LabServiceChecks({
   chargeLabel?: string;
   note?: string;
   emptyMessage?: string;
+  collapsible?: boolean;
 }): React.ReactElement {
+  const [open, setOpen] = useState(true);
   if (services.length === 0) {
     return <p className="text-xs text-amber">{emptyMessage}</p>;
   }
   const charge = labServiceChargeCents(services, selected, prices);
   const editable = onPriceChange !== undefined;
+  const chosenNames = services
+    .filter((service) => selected.includes(service.id))
+    .map((service) => service.name);
+  const summary =
+    chosenNames.length === 0
+      ? 'No lab jobs selected'
+      : showPrices || editable
+        ? `${chosenNames.join(', ')} · ${chargeLabel} ${formatRupee(centsToMoney(charge))}`
+        : chosenNames.join(', ');
+
+  if (collapsible && !open) {
+    return (
+      <button
+        type="button"
+        aria-label="Open lab jobs"
+        onClick={() => setOpen(true)}
+        className="mt-1 flex min-h-11 w-full min-w-0 items-center gap-2 rounded-lg border border-line bg-action-soft px-3 text-left"
+      >
+        <span className="min-w-0 flex-1 break-words text-xs text-ink">{summary}</span>
+        <span className="shrink-0 text-xs font-medium text-action">Open</span>
+      </button>
+    );
+  }
+
   return (
-    <div className="mt-2 grid min-w-0 gap-1 rounded-lg border border-line bg-white px-3 py-2">
+    <div className="mt-1 grid w-full min-w-0 gap-1 rounded-lg border border-line bg-white px-3 py-2">
       <p className="text-xs font-medium uppercase tracking-wide text-ink3">{title}</p>
       {services.map((service) => (
         <div key={service.id} className="flex min-h-11 min-w-0 items-center gap-2 text-xs text-ink">
@@ -94,6 +122,15 @@ export function LabServiceChecks({
             {note ? <p className="text-xs text-ink3">{note}</p> : null}
           </>
         )
+      ) : null}
+      {collapsible ? (
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="mt-1 h-11 w-full rounded-lg bg-action text-sm font-medium text-white"
+        >
+          Done
+        </button>
       ) : null}
     </div>
   );

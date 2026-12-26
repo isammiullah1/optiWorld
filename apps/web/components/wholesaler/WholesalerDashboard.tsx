@@ -32,29 +32,29 @@ const PIPELINE = [
     status: 'PENDING',
     label: 'Pending',
     icon: Clock,
-    card: 'border-amber bg-amber-soft',
-    mark: 'bg-white text-amber',
+    card: 'ow-glass-card-strong',
+    mark: 'bg-amber-soft text-amber',
   },
   {
     status: 'CONFIRMED',
     label: 'Confirmed',
     icon: Check,
-    card: 'border-action bg-action-soft',
-    mark: 'bg-white text-action',
+    card: 'ow-glass-card-strong',
+    mark: 'bg-action-soft text-action',
   },
   {
     status: 'DISPATCHED',
     label: 'Dispatched',
     icon: Truck,
-    card: 'border-teal bg-teal-soft',
-    mark: 'bg-white text-teal',
+    card: 'ow-glass-card-strong',
+    mark: 'bg-teal-soft text-teal',
   },
   {
     status: 'DELIVERED',
     label: 'Delivered',
     icon: PackageCheck,
-    card: 'border-navy bg-[color-mix(in_srgb,var(--ow-navy)_10%,white)]',
-    mark: 'bg-white text-navy',
+    card: 'ow-glass-card-strong',
+    mark: 'bg-[var(--ow-navy-soft)] text-navy',
   },
 ] as const;
 
@@ -88,7 +88,7 @@ export function WholesalerDashboard(): React.ReactElement {
   }
   if (error || !data) {
     return (
-      <div className="rounded-xl border border-line bg-white p-6" role="alert">
+      <div className="ow-glass-card p-6" role="alert">
         <p className="text-md font-medium text-ink">Dashboard unavailable</p>
         <p className="mt-1 text-sm text-ink2">{error || 'Try again in a moment.'}</p>
         <button
@@ -107,13 +107,13 @@ export function WholesalerDashboard(): React.ReactElement {
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink2">
+        <p className="ow-glass-card-strong px-4 py-3 text-sm text-ink2">
           {userName ? `${greeting(new Date())}, ${firstName(userName)}` : greeting(new Date())}
         </p>
         <div className="flex flex-wrap gap-2">
           <Link
             href="/wholesaler/orders?new=1"
-            className="inline-flex min-h-16 items-center gap-3 rounded-xl border-2 border-amber bg-amber px-3 pr-5 text-md font-semibold text-white"
+            className="inline-flex min-h-16 items-center gap-3 rounded-[18px] bg-amber px-3 pr-5 text-md font-semibold text-white"
           >
             <span className="grid h-12 w-12 place-items-center rounded-lg bg-white text-amber">
               <ClipboardList size={22} aria-hidden="true" />
@@ -123,7 +123,7 @@ export function WholesalerDashboard(): React.ReactElement {
           </Link>
           <Link
             href="/wholesaler/billing/new"
-            className="inline-flex min-h-16 items-center gap-3 rounded-xl border-2 border-navy bg-navy px-3 pr-5 text-md font-semibold text-white"
+            className="inline-flex min-h-16 items-center gap-3 rounded-[18px] bg-navy px-3 pr-5 text-md font-semibold text-white"
           >
             <span className="grid h-12 w-12 place-items-center rounded-lg bg-white text-navy">
               <Receipt size={22} aria-hidden="true" />
@@ -142,14 +142,14 @@ export function WholesalerDashboard(): React.ReactElement {
                 key={stage.status}
                 type="button"
                 onClick={() => router.push(`/wholesaler/orders?status=${stage.status}`)}
-                className={`flex min-h-[5.25rem] items-center gap-3 rounded-xl border px-3 py-3 text-left ${stage.card}`}
+                className={`${stage.card} flex min-h-[5.25rem] min-w-0 items-center gap-3 px-3 py-3 text-left`}
               >
                 <span
-                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${stage.mark}`}
+                  className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-xl ${stage.mark}`}
                 >
                   <Icon size={20} aria-hidden="true" />
                 </span>
-                <span className="min-w-0">
+                <span className="relative min-w-0">
                   <span className="block text-2xl font-semibold leading-none text-navy">
                     {data.pipeline[stage.status]}
                   </span>
@@ -167,7 +167,7 @@ export function WholesalerDashboard(): React.ReactElement {
             label="Retailers"
             value={String(data.activeConnections)}
             icon={Users}
-            card="border-action bg-white"
+            card="ow-glass-card"
             mark="bg-action-soft text-action"
             onClick={() => router.push('/wholesaler/retailers')}
           />
@@ -175,8 +175,8 @@ export function WholesalerDashboard(): React.ReactElement {
             label="Catalog"
             value={String(data.catalogProducts)}
             icon={Tags}
-            card="border-teal bg-[color-mix(in_srgb,var(--ow-teal)_16%,white)]"
-            mark="bg-white text-teal"
+            card="ow-glass-card"
+            mark="bg-teal-soft text-teal"
             note={
               data.outOfStockProducts > 0 ? `${data.outOfStockProducts} out of stock` : undefined
             }
@@ -186,8 +186,8 @@ export function WholesalerDashboard(): React.ReactElement {
             label="Today"
             value={String(data.ordersToday)}
             icon={Calendar}
-            card="border-amber bg-[color-mix(in_srgb,var(--ow-amber)_14%,white)]"
-            mark="bg-white text-amber"
+            card="ow-glass-card"
+            mark="bg-amber-soft text-amber"
             delta={data.ordersTodayDelta}
             onClick={() => router.push('/wholesaler/orders')}
           />
@@ -237,12 +237,12 @@ function LedgerLink({
     <button
       type="button"
       onClick={onClick}
-      className={`flex min-h-[4.5rem] items-center gap-3 rounded-xl border px-3 py-2.5 text-left ${card}`}
+      className={`${card} flex min-h-[4.5rem] min-w-0 items-center gap-3 px-3 py-2.5 text-left`}
     >
-      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${mark}`}>
+      <span className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-xl ${mark}`}>
         <Icon size={18} aria-hidden="true" />
       </span>
-      <span className="min-w-0">
+      <span className="relative min-w-0">
         <span className="block text-xl font-semibold leading-none text-navy">{value}</span>
         <span className="mt-1 flex items-center gap-1.5 text-sm text-ink2">
           {label}
@@ -349,8 +349,8 @@ function noticeTone(type: AlertType): {
 
 function NoticeBoard({ notices }: { notices: DashboardData['notices'] }): React.ReactElement {
   return (
-    <section className="overflow-hidden rounded-xl border border-line bg-white">
-      <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+    <section className="ow-glass-card">
+      <header className="relative flex items-center justify-between gap-3 border-b border-[var(--ow-glass-edge-soft)] px-4 py-3">
         <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-navy">
           <Bell size={16} aria-hidden="true" />
           Notifications
@@ -364,17 +364,14 @@ function NoticeBoard({ notices }: { notices: DashboardData['notices'] }): React.
         </Link>
       </header>
       {notices.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-ink2">No new notifications.</p>
+        <p className="relative px-4 py-6 text-sm text-ink2">No new notifications.</p>
       ) : (
-        <ul className="grid gap-2 p-3">
+        <ul className="relative grid gap-2 p-3">
           {notices.map((notice) => {
             const tone = noticeTone(notice.type);
             const Icon = tone.icon;
             return (
-              <li
-                key={notice.id}
-                className={`flex items-start gap-3 rounded-xl border border-line px-3 py-3 ${tone.row}`}
-              >
+              <li key={notice.id} className="ow-glass-chip flex items-start gap-3 px-3 py-3">
                 <span
                   className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${tone.mark}`}
                 >
@@ -400,8 +397,8 @@ function NoticeBoard({ notices }: { notices: DashboardData['notices'] }): React.
 
 function StockBoard({ notes }: { notes: DashboardData['stockNotes'] }): React.ReactElement {
   return (
-    <section className="overflow-hidden rounded-xl border border-line bg-white">
-      <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+    <section className="ow-glass-card">
+      <header className="relative flex items-center justify-between gap-3 border-b border-[var(--ow-glass-edge-soft)] px-4 py-3">
         <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-navy">
           <Package size={16} aria-hidden="true" />
           Stock
@@ -411,15 +408,13 @@ function StockBoard({ notes }: { notes: DashboardData['stockNotes'] }): React.Re
         </Link>
       </header>
       {notes.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-ink2">Stock levels look steady.</p>
+        <p className="relative px-4 py-6 text-sm text-ink2">Stock levels look steady.</p>
       ) : (
-        <ul>
+        <ul className="relative">
           {notes.map((note) => (
             <li
               key={`${note.kind}-${note.id}`}
-              className={`flex items-center justify-between gap-3 border-b border-line px-4 py-3 last:border-0 ${
-                note.kind === 'LOW' ? 'bg-amber-soft' : 'bg-teal-soft'
-              }`}
+              className="flex items-center justify-between gap-3 border-b border-[var(--ow-glass-edge-soft)] px-4 py-3 last:border-0"
             >
               <span className="min-w-0">
                 <span className="block truncate text-sm font-medium text-ink">
@@ -446,10 +441,10 @@ function DashboardSkeleton(): React.ReactElement {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.25fr)_22.5rem]">
-        <div className="h-96 animate-pulse rounded-2xl border border-line bg-white" />
-        <div className="h-64 animate-pulse rounded-xl border border-line bg-white" />
+        <div className="ow-glass-card h-96 animate-pulse" />
+        <div className="ow-glass-card h-64 animate-pulse" />
       </div>
-      <div className="h-48 animate-pulse rounded-xl border border-line bg-white" />
+      <div className="ow-glass-card h-48 animate-pulse" />
     </div>
   );
 }

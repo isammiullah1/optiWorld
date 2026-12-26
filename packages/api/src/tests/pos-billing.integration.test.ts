@@ -14,6 +14,14 @@ const app = createApp();
 const password = 'OptiWorld123!';
 const email = 'pos-retailer@example.com';
 const precisionLabId = '10000000-0000-4000-8000-000000000004';
+const lineReading = {
+  right: { sphere: '-1.25', cylinder: '-0.50', axis: '90' },
+  left: { sphere: '-1.00', cylinder: '', axis: '' },
+  add: '1.50',
+  pd: '62',
+  notes: 'Plastic frame',
+  remember: false,
+};
 
 describe('retailer POS billing', () => {
   after(async () => {
@@ -29,10 +37,16 @@ describe('retailer POS billing', () => {
       select: { id: true },
     });
     if (stale.length > 0) {
-      await prisma.labJobStatusHistory.deleteMany({
-        where: { labJobId: { in: stale.map((job) => job.id) } },
+      const staleIds = stale.map((job) => job.id);
+      await prisma.labBillLine.deleteMany({ where: { labBill: { labJobId: { in: staleIds } } } });
+      await prisma.labBillAdjustment.deleteMany({
+        where: { labBill: { labJobId: { in: staleIds } } },
       });
-      await prisma.labJob.deleteMany({ where: { id: { in: stale.map((job) => job.id) } } });
+      await prisma.labBill.deleteMany({ where: { labJobId: { in: staleIds } } });
+      await prisma.labJobStatusHistory.deleteMany({
+        where: { labJobId: { in: staleIds } },
+      });
+      await prisma.labJob.deleteMany({ where: { id: { in: staleIds } } });
     }
     const created = await request(app).post('/api/v1/onboarding/complete').send({
       orgType: 'RETAILER',
@@ -120,6 +134,18 @@ describe('retailer POS billing', () => {
     assert.equal(labs.status, 200);
     assert.equal(labs.body.data[0].id, precisionLabId);
 
+    const missingRx = await request(app)
+      .post('/api/v1/retailer/invoices')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        localId: randomUUID(),
+        customerId: customer.id,
+        paymentType: 'CASH',
+        discount: '50.00',
+        items: [{ inventoryBatchId: batch.id, quantity: 2, unitPrice: '500.00' }],
+      });
+    assert.equal(missingRx.status, 422);
+
     const localId = randomUUID();
     const sale = await request(app)
       .post('/api/v1/retailer/invoices')
@@ -129,7 +155,15 @@ describe('retailer POS billing', () => {
         customerId: customer.id,
         paymentType: 'CASH',
         discount: '50.00',
-        items: [{ inventoryBatchId: batch.id, quantity: 2, unitPrice: '500.00' }],
+        items: [
+          {
+            inventoryBatchId: batch.id,
+            quantity: 2,
+            unitPrice: '500.00',
+            prescription: lineReading,
+            repeatPrescriptionAndLab: true,
+          },
+        ],
         labPrescription: {
           labOrgId: precisionLabId,
           referenceNumber: 'OW-LAB-2026-ABCDE',
@@ -156,7 +190,15 @@ describe('retailer POS billing', () => {
         customerId: customer.id,
         paymentType: 'CASH',
         discount: '50.00',
-        items: [{ inventoryBatchId: batch.id, quantity: 2, unitPrice: '500.00' }],
+        items: [
+          {
+            inventoryBatchId: batch.id,
+            quantity: 2,
+            unitPrice: '500.00',
+            prescription: lineReading,
+            repeatPrescriptionAndLab: true,
+          },
+        ],
       });
     assert.equal(replay.status, 201);
     assert.equal(replay.body.data.invoiceNumber, sale.body.data.invoiceNumber);
@@ -164,7 +206,13 @@ describe('retailer POS billing', () => {
     const stock = await prisma.inventoryBatch.findUnique({ where: { id: batch.id } });
     assert.equal(stock?.stockQty, 6);
 
-    const lineSale = await request(app)
+    const labService = await prisma.labService.findFirst({
+      where: { labOrgId: precisionLabId, isActive: true, price: { gt: 0 } },
+      select: { id: true, name: true },
+    });
+    assert.ok(labService);
+
+    const missingJobs = await request(app)
       .post('/api/v1/retailer/invoices')
       .set('Authorization', `Bearer ${token}`)
       .send({
@@ -188,24 +236,113 @@ describe('retailer POS billing', () => {
               remember: false,
             },
           },
+        ],
+      });
+    assert.equal(missingJobs.status, 422);
+
+    const lineSale = await request(app)
+      .post('/api/v1/retailer/invoices')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        localId: randomUUID(),
+        customerId: customer.id,
+        paymentType: 'CASH',
+        discount: '0.00',
+        assignAllToLab: true,
+        billLabOrgId: precisionLabId,
+        items: [
           {
             inventoryBatchId: batch.id,
             quantity: 1,
             unitPrice: '500.00',
+            prescription: {
+              right: { sphere: '-2.00', cylinder: '-0.75', axis: '180' },
+              left: { sphere: '-1.75', cylinder: '-0.50', axis: '170' },
+              add: '',
+              pd: '64',
+              notes: 'Line lens',
+              remember: false,
+              labServiceIds: [labService.id],
+            },
+          },
+          {
+            inventoryBatchId: batch.id,
+            quantity: 1,
+            unitPrice: '500.00',
+            prescription: {
+              right: { sphere: '-1.00', cylinder: '', axis: '' },
+              left: { sphere: '-1.25', cylinder: '', axis: '' },
+              add: '',
+              pd: '62',
+              notes: 'Second lens',
+              remember: false,
+              labServiceIds: [labService.id],
+            },
           },
         ],
       });
     assert.equal(lineSale.status, 201);
-    assert.match(lineSale.body.data.labReference, /^OW-\d{4}-\d{3}$/);
+    assert.match(lineSale.body.data.labReference, /OW-\d{4}-\d{3}/);
     const sentJobs = await prisma.labJob.findMany({
       where: { retailerInvoiceId: lineSale.body.data.id },
     });
-    assert.equal(sentJobs.length, 1);
-    assert.equal(sentJobs[0]?.labOrgId, precisionLabId);
-    assert.equal(sentJobs[0]?.status, 'SUBMITTED');
-    assert.equal(sentJobs[0]?.patientName, 'Sana Ali');
-    const sentReading = sentJobs[0]?.prescription as { right?: { sphere?: string } };
-    assert.equal(sentReading.right?.sphere, '-2.00');
+    assert.equal(sentJobs.length, 2);
+    assert.equal(
+      sentJobs.every((job) => job.labOrgId === precisionLabId),
+      true,
+    );
+    assert.equal(
+      sentJobs.every((job) => job.status === 'SUBMITTED'),
+      true,
+    );
+    assert.equal(
+      sentJobs.every((job) => job.patientName === 'Sana Ali'),
+      true,
+    );
+    const spheres = sentJobs.map(
+      (job) => (job.prescription as { right?: { sphere?: string } }).right?.sphere,
+    );
+    assert.equal(spheres.includes('-2.00'), true);
+    assert.equal(spheres.includes('-1.00'), true);
+    const receipt = await request(app)
+      .get(`/api/v1/retailer/invoices/${lineSale.body.data.id}/receipt`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(receipt.status, 200);
+    const receiptItems = receipt.body.data.items as Array<{
+      prescriptionLabJobs: string[][];
+    }>;
+    assert.equal(receiptItems.length, 2);
+    assert.deepEqual(receiptItems[0]?.prescriptionLabJobs, [[labService.name]]);
+    assert.deepEqual(receiptItems[1]?.prescriptionLabJobs, [[labService.name]]);
+
+    const shortLab = await request(app)
+      .post('/api/v1/retailer/invoices')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        localId: randomUUID(),
+        customerId: customer.id,
+        paymentType: 'CASH',
+        discount: '0.00',
+        assignAllToLab: true,
+        billLabOrgId: precisionLabId,
+        items: [
+          {
+            inventoryBatchId: batch.id,
+            quantity: 2,
+            unitPrice: '500.00',
+            prescription: {
+              right: { sphere: '-2.00', cylinder: '-0.75', axis: '180' },
+              left: { sphere: '-1.75', cylinder: '-0.50', axis: '170' },
+              add: '',
+              pd: '64',
+              notes: 'Only one reading',
+              remember: false,
+              labServiceIds: [labService.id],
+            },
+          },
+        ],
+      });
+    assert.equal(shortLab.status, 422);
 
     const whatsapp = await request(app)
       .post('/api/v1/whatsapp/send-receipt')
@@ -239,8 +376,12 @@ async function removeOrg(address: string): Promise<void> {
     where: { retailerOrgId: orgId },
     select: { id: true },
   });
+  const jobIds = jobs.map((job) => job.id);
+  await prisma.labBillLine.deleteMany({ where: { labBill: { labJobId: { in: jobIds } } } });
+  await prisma.labBillAdjustment.deleteMany({ where: { labBill: { labJobId: { in: jobIds } } } });
+  await prisma.labBill.deleteMany({ where: { labJobId: { in: jobIds } } });
   await prisma.labJobStatusHistory.deleteMany({
-    where: { labJobId: { in: jobs.map((job) => job.id) } },
+    where: { labJobId: { in: jobIds } },
   });
   await prisma.labJob.deleteMany({ where: { retailerOrgId: orgId } });
   await prisma.labClient.deleteMany({ where: { linkedOrgId: orgId } });

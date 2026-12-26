@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { BackHandler } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
@@ -31,6 +31,7 @@ import { LabJobScreen } from '../screens/retailer/LabJobScreen';
 import { LabJobsScreen } from '../screens/retailer/LabJobsScreen';
 import { ShopLabOrdersScreen } from '../screens/retailer/ShopLabOrdersScreen';
 import { ShopLabServicesScreen } from '../screens/retailer/ShopLabServicesScreen';
+import { AgingReportScreen, CustomerReportScreen } from '../screens/shop/ShopReports';
 import { POSScreen } from '../screens/retailer/POSScreen';
 import { ReceiptScreen } from '../screens/retailer/ReceiptScreen';
 import { RetailerOrderScreen } from '../screens/retailer/RetailerOrderScreen';
@@ -53,7 +54,7 @@ import {
 } from '../screens/shop/ShopFeatureScreens';
 
 export type BillsStackParamList = {
-  POS: { draftId?: string };
+  POS: { draftId?: string; customerId?: string };
   Receipt: { invoiceId?: string; localId?: string; localRef?: string };
 };
 
@@ -75,9 +76,12 @@ export type RetailerMoreParamList = {
   LabJob: { jobId: string };
   Sales: undefined;
   SalesReports: undefined;
+  CustomerReport: undefined;
+  Aging: undefined;
   LabOrders: undefined;
   LabServices: undefined;
-  Sale: { invoiceId: string };
+  Sale: { invoiceId: string; intent?: 'view' | 'edit' | 'pay' | 'cancel' };
+  SaleReceipt: { invoiceId: string };
   Batch: { batchId: string };
   Ledger: undefined;
   Stock: undefined;
@@ -238,7 +242,7 @@ function BillsStack(): ReactElement {
   return (
     <Bills.Navigator screenOptions={stackOptions}>
       <Bills.Screen name="POS" component={PosRoute} />
-      <Bills.Screen name="Receipt" component={ReceiptRoute} />
+      <Bills.Screen name="Receipt" component={ReceiptRoute} options={{ gestureEnabled: false }} />
     </Bills.Navigator>
   );
 }
@@ -251,20 +255,20 @@ function PosRoute(): ReactElement {
     tabs?.navigate('Home');
     navigation.setParams({ draftId: freshDraftId() });
   }, [navigation, tabs]);
-  useFocusEffect(
-    useCallback(() => {
-      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        leaveBill();
-        return true;
-      });
-      return () => subscription.remove();
-    }, [leaveBill]),
-  );
   return (
     <POSScreen
-      key={route.params?.draftId ?? 'bill'}
+      key={`${route.params?.draftId ?? 'bill'}-${route.params?.customerId ?? ''}`}
+      presetCustomerId={route.params?.customerId}
       onBack={leaveBill}
-      onReceipt={(receipt) => navigation.navigate('Receipt', receipt)}
+      onReceipt={(receipt) =>
+        navigation.reset({
+          index: 1,
+          routes: [
+            { name: 'POS', params: { draftId: freshDraftId() } },
+            { name: 'Receipt', params: receipt },
+          ],
+        })
+      }
     />
   );
 }
@@ -273,10 +277,26 @@ function ReceiptRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<BillsStackParamList, 'Receipt'>>();
   const tabs = navigation.getParent<BottomTabNavigationProp<RetailerTabParamList>>();
   const route = useRoute<RouteProp<BillsStackParamList, 'Receipt'>>();
+  const leavingReceipt = useRef(false);
   const goHome = useCallback((): void => {
+    leavingReceipt.current = true;
     tabs?.navigate('Home');
     navigation.reset({ index: 0, routes: [{ name: 'POS', params: { draftId: freshDraftId() } }] });
   }, [navigation, tabs]);
+  const startNewInvoice = useCallback((): void => {
+    leavingReceipt.current = true;
+    navigation.reset({ index: 0, routes: [{ name: 'POS', params: { draftId: freshDraftId() } }] });
+  }, [navigation]);
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', (event) => {
+      if (leavingReceipt.current) {
+        return;
+      }
+      event.preventDefault();
+      goHome();
+    });
+    return unsubscribe;
+  }, [goHome, navigation]);
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -292,7 +312,7 @@ function ReceiptRoute(): ReactElement {
       localId={route.params?.localId}
       localRef={route.params?.localRef}
       onBack={goHome}
-      onNewInvoice={() => navigation.navigate('POS', { draftId: freshDraftId() })}
+      onNewInvoice={startNewInvoice}
     />
   );
 }
@@ -312,8 +332,11 @@ function CustomerListRoute(): ReactElement {
   return (
     <CustomerListScreen
       onBack={() => tabs?.navigate('Home')}
-      onNewInvoice={() =>
-        tabs?.navigate('Bills', { screen: 'POS', params: { draftId: freshDraftId() } })
+      onNewInvoice={(customerId) =>
+        tabs?.navigate('Bills', {
+          screen: 'POS',
+          params: { draftId: freshDraftId(), customerId },
+        })
       }
       onOpen={(customerId) => navigation.navigate('Profile', { customerId })}
     />
@@ -331,7 +354,13 @@ function CustomerProfileRoute(): ReactElement {
       isOwner={user.role === 'OWNER'}
       onBack={() => navigation.goBack()}
       onNewInvoice={() =>
-        tabs?.navigate('Bills', { screen: 'POS', params: { draftId: freshDraftId() } })
+        tabs?.navigate('Bills', {
+          screen: 'POS',
+          params: { draftId: freshDraftId(), customerId: route.params.customerId },
+        })
+      }
+      onOpenInvoice={(invoiceId) =>
+        tabs?.navigate('More', { screen: 'Sale', params: { invoiceId, intent: 'view' } })
       }
     />
   );
@@ -354,7 +383,10 @@ function MoreStack(): ReactElement {
       <More.Screen name="LabOrders" component={LabOrdersRoute} />
       <More.Screen name="LabServices" component={LabServicesRoute} />
       <More.Screen name="SalesReports" component={SalesReportsRoute} />
+      <More.Screen name="CustomerReport" component={CustomerReportRoute} />
+      <More.Screen name="Aging" component={AgingRoute} />
       <More.Screen name="Sale" component={SaleRoute} />
+      <More.Screen name="SaleReceipt" component={SaleReceiptRoute} />
       <More.Screen name="Ledger" component={LedgerRoute} />
       <More.Screen name="Stock" component={StockRoute} />
       <More.Screen name="Batch" component={StockBatchRoute} />
@@ -425,6 +457,22 @@ function MoreMenuRoute(): ReactElement {
           icon: 'reports' as const,
           label: 'Reports',
           onPress: () => navigation.navigate('SalesReports'),
+        }
+      : null,
+    show('reports')
+      ? {
+          section: 'Reports',
+          icon: 'customers' as const,
+          label: 'Customer report',
+          onPress: () => navigation.navigate('CustomerReport'),
+        }
+      : null,
+    user.role === 'OWNER'
+      ? {
+          section: 'Reports',
+          icon: 'ledger' as const,
+          label: 'Aging report',
+          onPress: () => navigation.navigate('Aging'),
         }
       : null,
     show('billing')
@@ -580,6 +628,16 @@ function InventoryBatchRoute(): ReactElement {
   );
 }
 
+function CustomerReportRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<RetailerMoreParamList>>();
+  return <CustomerReportScreen onBack={() => navigation.goBack()} />;
+}
+
+function AgingRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<RetailerMoreParamList>>();
+  return <AgingReportScreen onBack={() => navigation.goBack()} />;
+}
+
 function SalesReportsRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<RetailerMoreParamList>>();
   return <SalesReportScreen onBack={() => navigation.goBack()} />;
@@ -595,14 +653,7 @@ function LabServicesRoute(): ReactElement {
 
 function LabOrdersRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<RetailerMoreParamList>>();
-  const user = useSignedInUser();
-  return (
-    <ShopLabOrdersScreen
-      canEdit={user.role === 'OWNER'}
-      onBack={() => navigation.goBack()}
-      onEdit={(invoiceId) => navigation.navigate('Sale', { invoiceId })}
-    />
-  );
+  return <ShopLabOrdersScreen onBack={() => navigation.goBack()} />;
 }
 
 function SalesRoute(): ReactElement {
@@ -612,7 +663,8 @@ function SalesRoute(): ReactElement {
     <SalesScreen
       canEdit={user.role === 'OWNER'}
       onBack={() => navigation.goBack()}
-      onOpenInvoice={(invoiceId) => navigation.navigate('Sale', { invoiceId })}
+      onOpenInvoice={(invoiceId, intent) => navigation.navigate('Sale', { invoiceId, intent })}
+      onOpenReceipt={(invoiceId) => navigation.navigate('SaleReceipt', { invoiceId })}
     />
   );
 }
@@ -624,9 +676,27 @@ function SaleRoute(): ReactElement {
   return (
     <SaleRecordScreen
       canEdit={user.role === 'OWNER'}
+      intent={route.params.intent}
       invoiceId={route.params.invoiceId}
       onBack={() => navigation.goBack()}
       onChanged={() => undefined}
+      onOpenEdit={() =>
+        navigation.push('Sale', { invoiceId: route.params.invoiceId, intent: 'edit' })
+      }
+      onOpenReceipt={(invoiceId) => navigation.navigate('SaleReceipt', { invoiceId })}
+    />
+  );
+}
+
+function SaleReceiptRoute(): ReactElement {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RetailerMoreParamList, 'SaleReceipt'>>();
+  const route = useRoute<RouteProp<RetailerMoreParamList, 'SaleReceipt'>>();
+  return (
+    <ReceiptScreen
+      invoiceId={route.params.invoiceId}
+      onBack={() => navigation.goBack()}
+      onNewInvoice={() => navigation.goBack()}
     />
   );
 }
@@ -671,7 +741,14 @@ function DeliveriesRoute(): ReactElement {
 
 function LabBillsRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<RetailerMoreParamList>>();
-  return <BillsScreen kind="retailer" onBack={() => navigation.goBack()} />;
+  const user = useSignedInUser();
+  return (
+    <BillsScreen
+      canExport={user.role === 'OWNER'}
+      kind="retailer"
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
 
 function ShopProfileRoute(): ReactElement {

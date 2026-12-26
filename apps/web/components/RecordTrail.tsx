@@ -15,8 +15,10 @@ const VERB = {
 
 export function RecordTrail({
   activity,
+  compact = false,
 }: {
   activity: readonly RecordActivity[] | undefined;
+  compact?: boolean;
 }): React.ReactElement | null {
   const rows = activity ?? [];
   const [open, setOpen] = useState(false);
@@ -33,11 +35,13 @@ export function RecordTrail({
           setOpen((current) => !current);
           setOpenRow(null);
         }}
-        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-action bg-action-soft px-3 py-2 text-left text-sm font-medium text-action"
+        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-action bg-action-soft text-left font-medium text-action ${
+          compact ? 'px-2 py-1.5 text-xs' : 'px-3 py-2 text-sm'
+        }`}
       >
-        <span className="inline-flex items-center gap-2">
-          <History size={16} aria-hidden="true" />
-          Order history
+        <span className="inline-flex min-w-0 items-center gap-2">
+          <History size={compact ? 14 : 16} aria-hidden="true" />
+          <span className="min-w-0">Order history</span>
         </span>
         <ChevronDown
           size={16}
@@ -48,7 +52,7 @@ export function RecordTrail({
       {open ? (
         <ul className="grid gap-1">
           {rows.map((row, index) => {
-            const expanded = openRow === index;
+            const expanded = !compact || openRow === index;
             const details =
               row.details && row.details.length > 0
                 ? row.details
@@ -58,22 +62,29 @@ export function RecordTrail({
                 key={`${row.kind}-${row.at}-${index}`}
                 className="rounded-lg border border-line bg-white"
               >
-                <button
-                  type="button"
-                  aria-expanded={expanded}
-                  onClick={() => setOpenRow(expanded ? null : index)}
-                  className="flex min-h-11 w-full items-center justify-between gap-2 px-2 text-left text-xs text-ink2"
-                >
-                  <span>
+                {compact ? (
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    onClick={() => setOpenRow(expanded ? null : index)}
+                    className="flex min-h-11 w-full items-center justify-between gap-2 px-2 text-left text-xs text-ink2"
+                  >
+                    <span>
+                      {VERB[row.kind]}
+                      {row.userName ? ` by ${row.userName}` : ''} · {formatDateTime(row.at)}
+                    </span>
+                    <ChevronDown
+                      size={14}
+                      aria-hidden="true"
+                      className={`shrink-0 text-ink3 transition ${expanded ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                ) : (
+                  <p className="px-2 py-2 text-xs text-ink2">
                     {VERB[row.kind]}
                     {row.userName ? ` by ${row.userName}` : ''} · {formatDateTime(row.at)}
-                  </span>
-                  <ChevronDown
-                    size={14}
-                    aria-hidden="true"
-                    className={`shrink-0 text-ink3 transition ${expanded ? 'rotate-180' : ''}`}
-                  />
-                </button>
+                  </p>
+                )}
                 {expanded ? (
                   <ul className="grid gap-1 border-t border-line px-2 py-2">
                     {details.map((detail, detailIndex) => (

@@ -64,6 +64,7 @@ export const SalesReportSchema = z.object({
   averageValue: money,
   cashTotal: money,
   creditTotal: money,
+  toReceive: money,
   daily: z.array(z.object({ date: day, total: money })),
   topProducts: z.array(
     z.object({

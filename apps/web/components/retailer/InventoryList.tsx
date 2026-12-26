@@ -17,6 +17,7 @@ import {
   Search,
   Trash2,
   TrendingUp,
+  Package,
   Trophy,
   type LucideIcon,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ import { useEffect, useState } from 'react';
 import { CategoryTag, categoryLook } from './category-mark';
 import { formatRupee } from './dashboard-format';
 import { shopPagePath, isShopOwnerRole } from '@/lib/shop-scope';
+import { PageHeading } from '@/components/PageHeading';
 import { InventoryDrawer } from './InventoryDrawer';
 import {
   createInventoryBatch,
@@ -222,12 +224,11 @@ export function InventoryList(): React.ReactElement {
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Inventory</h1>
-          <p className="text-sm text-ink2">
-            Product codes, stock, and low-stock thresholds for this shop.
-          </p>
-        </div>
+        <PageHeading
+          icon={Package}
+          title="Inventory"
+          subtitle="Product codes, stock, and low-stock thresholds for this shop."
+        />
         <button
           type="button"
           className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-action px-4 text-sm font-medium text-white"
@@ -242,7 +243,7 @@ export function InventoryList(): React.ReactElement {
         </button>
       </div>
       <form
-        className="grid gap-2 rounded-xl border border-action-soft bg-white px-3 py-3"
+        className="ow-glass-card grid gap-2 px-3 py-3"
         onSubmit={(event) => {
           event.preventDefault();
           setPage(1);
@@ -360,12 +361,9 @@ export function InventoryList(): React.ReactElement {
         </p>
       ) : null}
       {loading ? (
-        <div
-          className="h-40 animate-pulse rounded-xl border border-line bg-white"
-          aria-busy="true"
-        />
+        <div className="ow-glass-card h-40 animate-pulse" aria-busy="true" />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-line bg-white">
+        <div className="ow-glass-card-strong overflow-hidden">
           {rows.length === 0 ? (
             <div className="p-6">
               <h2 className="text-md font-semibold text-ink">

@@ -78,7 +78,22 @@ describe('retailer customers', () => {
         customerId,
         paymentType: 'CREDIT',
         discount: '0.00',
-        items: [{ inventoryBatchId: batch.id, quantity: 2, unitPrice: '500.00' }],
+        items: [
+          {
+            inventoryBatchId: batch.id,
+            quantity: 2,
+            unitPrice: '500.00',
+            prescription: {
+              right: { sphere: '-1.00', cylinder: '', axis: '' },
+              left: { sphere: '-1.00', cylinder: '', axis: '' },
+              add: '',
+              pd: '62',
+              notes: '',
+              remember: false,
+            },
+            repeatPrescriptionAndLab: true,
+          },
+        ],
       });
     assert.equal(sale.status, 201);
 

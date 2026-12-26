@@ -25,40 +25,32 @@ const STATUS_BAR: Record<OrderStatus, string> = {
   CANCELLED: 'bg-danger',
 };
 
-const STATUS_FILL: Record<OrderStatus, string> = {
-  PENDING: 'bg-amber-soft',
-  CONFIRMED: 'bg-action-soft',
-  DISPATCHED: 'bg-teal-soft',
-  DELIVERED: 'bg-[color-mix(in_srgb,var(--ow-navy)_7%,white)]',
-  CANCELLED: 'bg-danger-soft',
-};
-
 export function OrderTable({ orders, onChanged }: OrderTableProps): React.ReactElement {
   const visible = orders.slice(0, LEDGER_LIMIT);
 
   return (
-    <section className="overflow-hidden rounded-xl border border-line bg-white">
-      <header className="flex items-center justify-between gap-3 border-b border-line px-3 py-2.5">
+    <section className="ow-glass-card">
+      <header className="relative flex items-center justify-between gap-3 border-b border-[var(--ow-glass-edge-soft)] px-3 py-2.5">
         <h2 className="text-sm font-semibold text-navy">Recent orders</h2>
         <Link href="/wholesaler/orders" className="text-xs font-medium text-action">
           All orders
         </Link>
       </header>
       {orders.length === 0 ? (
-        <p className="px-3 py-6 text-sm text-ink2">
+        <p className="relative px-3 py-6 text-sm text-ink2">
           Orders from connected retailers will show up here.
         </p>
       ) : (
-        <ul className="grid gap-2 p-3">
+        <ul className="relative grid gap-2 p-3">
           {visible.map((order) => (
-            <li key={order.id} className="overflow-hidden rounded-xl border border-line">
+            <li key={order.id} className="ow-glass-chip overflow-hidden">
               <OrderCard order={order} onChanged={onChanged} />
             </li>
           ))}
         </ul>
       )}
       {orders.length > LEDGER_LIMIT ? (
-        <p className="border-t border-line px-3 py-2 text-xs text-ink3">
+        <p className="relative border-t border-[var(--ow-glass-edge-soft)] px-3 py-2 text-xs text-ink2">
           {orders.length - LEDGER_LIMIT} more in the order book
         </p>
       ) : null}
@@ -96,7 +88,7 @@ function OrderCard({
   }
 
   return (
-    <article className={`grid grid-cols-[4px_minmax(0,1fr)] ${STATUS_FILL[order.status]}`}>
+    <article className="grid grid-cols-[4px_minmax(0,1fr)]">
       <span className={STATUS_BAR[order.status]} aria-hidden="true" />
       <div className="grid gap-1 px-3 py-2.5">
         <div className="flex items-start justify-between gap-2">
@@ -142,7 +134,7 @@ function OrderCard({
             ) : null}
             <Link
               href={`/wholesaler/orders/${order.id}`}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-ink"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--ow-glass-edge)] bg-[rgba(255,255,255,0.7)] px-2.5 text-xs font-medium text-ink"
             >
               <Eye size={14} aria-hidden="true" />
               View

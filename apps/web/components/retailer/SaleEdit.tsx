@@ -776,6 +776,7 @@ function LineRows({
             <input
               inputMode="numeric"
               aria-label={`${name} quantity`}
+              maxLength={String(max).length}
               value={String(quantity)}
               onChange={(event) => onQuantity(parseQuantity(event.target.value, max))}
               className="w-20 min-h-[44px] rounded-lg border border-line px-2 text-sm text-ink outline-none focus:border-action"

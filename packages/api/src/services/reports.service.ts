@@ -64,35 +64,48 @@ export async function getSalesReport(
 ): Promise<SalesReport> {
   const orgId = requiredRetailerOrgId(auth);
   const range = parseRange(from, to);
-  const invoices = await prisma.invoice.findMany({
-    where: {
-      orgId,
-      issuedAt: { gte: range.start, lt: range.end },
-      ...excludeOpeningCredit,
-    },
-    select: {
-      id: true,
-      invoiceNumber: true,
-      status: true,
-      paymentType: true,
-      total: true,
-      discount: true,
-      issuedAt: true,
-      customer: { select: { id: true, name: true, gender: true } },
-      payments: { select: { amount: true } },
-      cancelledAt: true,
-      items: {
-        select: {
-          productName: true,
-          quantity: true,
-          unitPrice: true,
-          prescription: true,
-          inventoryBatch: { select: { costPrice: true, category: true } },
+  const [invoices, creditInvoices] = await Promise.all([
+    prisma.invoice.findMany({
+      where: {
+        orgId,
+        issuedAt: { gte: range.start, lt: range.end },
+        ...excludeOpeningCredit,
+      },
+      select: {
+        id: true,
+        invoiceNumber: true,
+        status: true,
+        paymentType: true,
+        total: true,
+        discount: true,
+        issuedAt: true,
+        customer: { select: { id: true, name: true, gender: true } },
+        payments: { select: { amount: true } },
+        cancelledAt: true,
+        items: {
+          select: {
+            productName: true,
+            quantity: true,
+            unitPrice: true,
+            prescription: true,
+            inventoryBatch: { select: { costPrice: true, category: true } },
+          },
         },
       },
-    },
-    orderBy: { issuedAt: 'desc' },
-  });
+      orderBy: { issuedAt: 'desc' },
+    }),
+    prisma.invoice.findMany({
+      where: { orgId, status: 'CREDIT', cancelledAt: null },
+      select: {
+        total: true,
+        payments: { select: { amount: true } },
+      },
+    }),
+  ]);
+  const toReceive = creditInvoices.reduce((sum, invoice) => {
+    const paid = invoice.payments.reduce((paidSum, payment) => paidSum + cents(payment.amount), 0);
+    return sum + Math.max(0, cents(invoice.total) - paid);
+  }, 0);
   const activity = await invoiceActivityMap(
     orgId,
     invoices.map((invoice) => invoice.id),
@@ -240,6 +253,7 @@ export async function getSalesReport(
     ),
     cashTotal: centsToMoney(cash),
     creditTotal: centsToMoney(credit),
+    toReceive: centsToMoney(toReceive),
     daily: [...byDay.entries()].map(([date, total]) => ({ date, total: centsToMoney(total) })),
     topProducts,
     invoices: invoices.map((invoice) => ({
@@ -585,6 +599,7 @@ export async function exportReportWorkbook(
       { item: 'Average bill', value: report.averageValue },
       { item: 'Cash', value: report.cashTotal },
       { item: 'Credit', value: report.creditTotal },
+      { item: 'To receive', value: report.toReceive },
     ]);
     const invoices = workbook.addWorksheet('Invoices');
     invoices.columns = [
@@ -717,6 +732,7 @@ export async function exportReportPdf(
               ['Average bill', report.averageValue],
               ['Cash', report.cashTotal],
               ['Credit', report.creditTotal],
+              ['To receive', report.toReceive],
             ],
           },
           {

@@ -4,6 +4,8 @@ import type { LabServiceRow } from '@optiworld/shared';
 import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
+import { Tags } from 'lucide-react';
+import { PageHeading } from '@/components/PageHeading';
 import { loadOwnLabServices, saveOwnLabService } from './lab-api';
 import { labServiceLook } from './service-look';
 
@@ -36,13 +38,11 @@ export function LabRateCard(): React.ReactElement {
 
   return (
     <section className="grid gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Our Services</h1>
-        <p className="text-sm text-ink2">
-          Prices for the services a shop can tick on a job. A price already copied onto a bill does
-          not change.
-        </p>
-      </div>
+      <PageHeading
+        icon={Tags}
+        title="Our Services"
+        subtitle="Prices for the services a shop can tick on a job. A price already copied onto a bill does not change."
+      />
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}

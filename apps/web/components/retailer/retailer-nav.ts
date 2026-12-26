@@ -13,7 +13,9 @@ import {
   Package,
   Receipt,
   ScrollText,
+  Settings,
   Store,
+  Tags,
   Truck,
   UserRound,
   Users,
@@ -197,6 +199,46 @@ export function retailerPageTitle(pathname: string): string {
     return 'Profile';
   }
   return 'Retailer';
+}
+
+export function retailerPageIcon(pathname: string): LucideIcon {
+  if (pathname.includes('/receipt')) {
+    return Receipt;
+  }
+  if (
+    /^\/retailer\/customers\/[^/]+$/.test(pathname) ||
+    pathname.startsWith('/retailer/customers')
+  ) {
+    return Users;
+  }
+  if (pathname.startsWith('/retailer/inventory')) {
+    return Package;
+  }
+  if (/^\/retailer\/wholesalers\/[^/]+\/catalog$/.test(pathname)) {
+    return Tags;
+  }
+  if (pathname.startsWith('/retailer/orders')) {
+    return ClipboardList;
+  }
+  if (pathname.startsWith('/retailer/lab-jobs')) {
+    return ListChecks;
+  }
+  if (pathname.startsWith('/retailer/billing')) {
+    return Receipt;
+  }
+  const match = RETAILER_SECTIONS.flatMap((section) => [...section.items]).find((item) =>
+    isRetailerNavActive(pathname, item.href),
+  );
+  if (match) {
+    return match.icon;
+  }
+  if (pathname.startsWith('/retailer/settings')) {
+    return Settings;
+  }
+  if (pathname.startsWith('/retailer/profile')) {
+    return UserRound;
+  }
+  return LayoutDashboard;
 }
 
 export function roleLabel(role: string): string {

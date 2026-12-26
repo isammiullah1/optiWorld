@@ -13,6 +13,7 @@ import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+import { PageHeading } from '@/components/PageHeading';
 import { NoticeBoards, NoticeList, type NoticeBoardDef } from '@/components/notices/NoticeBoards';
 
 import {
@@ -106,12 +107,12 @@ export function LabNotifications({ category = 'ALL' }: { category?: string }): R
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold text-ink">Notifications</h2>
-          <p className="text-sm text-ink2">
-            New jobs, shop requests, and updates from connected shops.
-          </p>
-        </div>
+        <PageHeading
+          icon={Bell}
+          title="Notifications"
+          subtitle="New jobs, shop requests, and updates from connected shops."
+          as="h2"
+        />
         <button
           type="button"
           disabled={!token || !unread}

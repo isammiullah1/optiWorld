@@ -70,7 +70,7 @@ export function LabJobsScreen({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 16, gap: 12 },
   labs: { justifyContent: 'center', minHeight: 44, paddingHorizontal: 4 },
   labsText: { color: colors.navy, fontSize: 15, fontWeight: '700' },

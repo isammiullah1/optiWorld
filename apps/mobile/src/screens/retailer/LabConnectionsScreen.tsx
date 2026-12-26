@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { ConnectionStatus, LabConnection, LabSearchHit } from '@optiworld/shared';
 
 import { connectLab, loadLabConnections, searchLabs } from '../../services/lab-jobs';
 import { AppHeader } from '../../components/shared';
 import { colors } from '../../theme/colors';
+import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
   APPROVED: 'Accepted',
@@ -51,7 +52,7 @@ export function LabConnectionsScreen({ onBack }: { onBack: () => void }): React.
   return (
     <View style={styles.screen}>
       <AppHeader title="Laboratories" onBack={onBack} />
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <RevealScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <Text style={styles.meta}>
           A laboratory receives jobs only after it accepts the request.
         </Text>
@@ -71,63 +72,106 @@ export function LabConnectionsScreen({ onBack }: { onBack: () => void }): React.
           <Text style={styles.actionText}>Find laboratory</Text>
         </Pressable>
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        {hits.map((hit) => (
-          <View key={hit.id} style={styles.card}>
-            <Text style={styles.name}>{hit.name}</Text>
-            <Text style={styles.meta}>{hit.city ?? 'Location not set'}</Text>
-            {hit.connectionStatus === 'PENDING' || hit.connectionStatus === 'APPROVED' ? (
-              <Text style={styles.meta}>{STATUS_LABEL[hit.connectionStatus]}</Text>
-            ) : (
-              <Pressable
-                style={styles.back}
-                onPress={() => {
-                  void connectLab(hit.id)
-                    .then(() => loadLabConnections())
-                    .then((next) => {
-                      setLabs(next);
-                      setHits((current) =>
-                        current.map((row) =>
-                          row.id === hit.id ? { ...row, connectionStatus: 'PENDING' } : row,
+        <RevealSection open={hits.length > 0 || (lookedUp && hits.length === 0)}>
+          {hits.map((hit) => (
+            <View key={hit.id} style={styles.card}>
+              <Text style={styles.name}>{hit.name}</Text>
+              <Text style={styles.meta}>{hit.city ?? 'Location not set'}</Text>
+              {hit.connectionStatus === 'PENDING' || hit.connectionStatus === 'APPROVED' ? (
+                <Text style={styles.meta}>{STATUS_LABEL[hit.connectionStatus]}</Text>
+              ) : (
+                <Pressable
+                  style={styles.back}
+                  onPress={() => {
+                    void connectLab(hit.id)
+                      .then(() => loadLabConnections())
+                      .then((next) => {
+                        setLabs(next);
+                        setHits((current) =>
+                          current.map((row) =>
+                            row.id === hit.id ? { ...row, connectionStatus: 'PENDING' } : row,
+                          ),
+                        );
+                      })
+                      .catch((caught: unknown) =>
+                        setError(
+                          caught instanceof Error
+                            ? caught.message
+                            : 'The request could not be sent',
                         ),
                       );
-                    })
-                    .catch((caught: unknown) =>
-                      setError(
-                        caught instanceof Error ? caught.message : 'The request could not be sent',
-                      ),
-                    );
-                }}
-              >
-                <Text style={styles.link}>Send request</Text>
-              </Pressable>
-            )}
-          </View>
-        ))}
-        {lookedUp && hits.length === 0 ? (
-          <Text style={styles.meta}>No laboratory matches that username or ID.</Text>
-        ) : null}
-        {labs.map((lab) => (
-          <View key={lab.id} style={styles.card}>
-            <Text style={styles.name}>{lab.name}</Text>
-            <Text style={styles.meta}>{lab.city ?? 'Location not set'}</Text>
-            <Text style={styles.meta}>{STATUS_LABEL[lab.status]}</Text>
-            {lab.status === 'APPROVED' ? (
-              <Text style={styles.meta}>
-                {lab.activeJobs} active ·{' '}
-                {lab.averageTurnaroundDays === null
-                  ? 'No turnaround yet'
-                  : `${lab.averageTurnaroundDays} days`}
-              </Text>
-            ) : null}
-          </View>
-        ))}
-      </ScrollView>
+                  }}
+                >
+                  <Text style={styles.link}>Send request</Text>
+                </Pressable>
+              )}
+            </View>
+          ))}
+          {lookedUp && hits.length === 0 ? (
+            <Text style={styles.meta}>No laboratory matches that username or ID.</Text>
+          ) : null}
+        </RevealSection>
+        <LabGroup
+          labs={labs.filter((lab) => lab.status === 'PENDING' && lab.incoming)}
+          title="Connection requests"
+          tone="requests"
+        />
+        <LabGroup
+          labs={labs.filter((lab) => lab.status === 'PENDING' && !lab.incoming)}
+          title="Waiting for a laboratory"
+          tone="waiting"
+        />
+        <LabGroup
+          labs={labs.filter((lab) => lab.status === 'APPROVED')}
+          title="Connected"
+          tone="connected"
+        />
+        <LabGroup
+          labs={labs.filter((lab) => lab.status === 'REJECTED')}
+          title="Declined"
+          tone="declined"
+        />
+      </RevealScrollView>
+    </View>
+  );
+}
+
+function LabGroup({
+  labs,
+  title,
+  tone,
+}: {
+  labs: LabConnection[];
+  title: string;
+  tone: 'requests' | 'waiting' | 'connected' | 'declined';
+}): React.ReactElement | null {
+  if (labs.length === 0) {
+    return null;
+  }
+  return (
+    <View style={[styles.group, styles[tone]]}>
+      <Text style={styles.section}>{title}</Text>
+      {labs.map((lab) => (
+        <View key={lab.id} style={styles.card}>
+          <Text style={styles.name}>{lab.name}</Text>
+          <Text style={styles.meta}>{lab.city ?? 'Location not set'}</Text>
+          <Text style={styles.meta}>{STATUS_LABEL[lab.status]}</Text>
+          {lab.status === 'APPROVED' ? (
+            <Text style={styles.meta}>
+              {lab.activeJobs} active ·{' '}
+              {lab.averageTurnaroundDays === null
+                ? 'No turnaround yet'
+                : `${lab.averageTurnaroundDays} days`}
+            </Text>
+          ) : null}
+        </View>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 16, gap: 12 },
   back: { minHeight: 44, justifyContent: 'center' },
   title: { color: colors.ink, fontSize: 20, fontWeight: '600' },
@@ -155,6 +199,17 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     padding: 12,
   },
+  group: {
+    borderRadius: 12,
+    borderWidth: 2,
+    gap: 8,
+    padding: 12,
+  },
+  requests: { backgroundColor: colors.amberSoft, borderColor: colors.amber },
+  waiting: { backgroundColor: colors.amberSoft, borderColor: colors.line },
+  connected: { backgroundColor: colors.tealSoft, borderColor: colors.teal },
+  declined: { backgroundColor: colors.redSoft, borderColor: colors.red },
+  section: { color: colors.ink, fontSize: 16, fontWeight: '600' },
   name: { color: colors.ink, fontSize: 16, fontWeight: '600' },
   meta: { color: colors.ink3, fontSize: 14, marginTop: 4 },
   link: { color: colors.blue, fontSize: 16 },

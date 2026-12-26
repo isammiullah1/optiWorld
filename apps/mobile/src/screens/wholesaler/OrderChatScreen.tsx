@@ -713,7 +713,7 @@ const styles = StyleSheet.create({
   jumpText: { color: colors.ink, fontSize: 14 },
   system: {
     alignSelf: 'center',
-    backgroundColor: colors.canvas,
+    backgroundColor: 'transparent',
     color: colors.ink3,
     fontSize: 13,
     borderRadius: 999,
@@ -727,7 +727,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: colors.canvas,
+    backgroundColor: 'transparent',
     color: colors.ink2,
     fontSize: 12,
     fontWeight: '600',
@@ -771,7 +771,7 @@ const styles = StyleSheet.create({
   chips: { maxHeight: 52, borderTopWidth: 1, borderTopColor: colors.line },
   chipRow: { alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   chipLabel: { color: colors.ink3, fontSize: 12 },
-  skeleton: { width: 96, height: 28, borderRadius: 999, backgroundColor: colors.canvas },
+  skeleton: { width: 96, height: 28, borderRadius: 999, backgroundColor: 'transparent' },
   chip: {
     borderWidth: 1,
     borderColor: colors.line,

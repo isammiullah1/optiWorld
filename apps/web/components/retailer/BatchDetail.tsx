@@ -12,6 +12,7 @@ import {
 import { isShopOwnerRole } from '@/lib/shop-scope';
 import {
   ArchiveRestore,
+  ArrowLeftRight,
   BadgeIndianRupee,
   Boxes,
   CircleDollarSign,
@@ -25,7 +26,6 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
-import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
 import { formatRupee, formatShortDate } from './dashboard-format';
@@ -111,7 +111,10 @@ export function BatchDetail({ batchId }: { batchId: string }): React.ReactElemen
     <section className="grid gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink">{batch.productName}</h1>
+          <div className="flex min-w-0 items-center gap-2">
+            <Package size={22} className="shrink-0 text-navy" aria-hidden="true" />
+            <h1 className="text-xl font-semibold text-ink">{batch.productName}</h1>
+          </div>
           <p className="text-sm text-ink2">
             {batch.priceCode}
             {batch.brand ? ` · ${batch.brand}` : ''} · {batch.category}
@@ -309,22 +312,10 @@ export function BatchDetail({ batchId }: { batchId: string }): React.ReactElemen
           </dl>
         </section>
       </div>
-      {detail.wholesalers.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
-          {detail.wholesalers.map((wholesaler) => (
-            <Link
-              key={wholesaler.orgId}
-              href={`/retailer/wholesalers/${wholesaler.orgId}/catalog`}
-              className="inline-flex min-h-[44px] items-center rounded-lg border border-line bg-white px-4 text-sm text-action"
-            >
-              Reorder from {wholesaler.name}
-            </Link>
-          ))}
-        </div>
-      ) : null}
       {showMovement ? (
         <div className="overflow-hidden rounded-xl border border-line bg-white">
-          <h2 className="border-b border-line px-4 py-3 text-md font-semibold text-ink">
+          <h2 className="flex items-center gap-2 bg-navy px-4 py-3 text-md font-semibold text-white">
+            <ArrowLeftRight size={18} className="shrink-0 text-white" aria-hidden="true" />
             Stock movement
           </h2>
           {detail.movements.length === 0 ? (
@@ -332,12 +323,12 @@ export function BatchDetail({ batchId }: { batchId: string }): React.ReactElemen
           ) : (
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-line">
+                <tr className="border-b border-line bg-teal-soft">
                   {['Date', 'Type', 'Changed by', 'Qty change', 'Running balance'].map(
                     (heading) => (
                       <th
                         key={heading}
-                        className="px-3 py-2 text-xs font-medium uppercase tracking-wide text-ink3"
+                        className="bg-teal-soft px-3 py-2 text-xs font-medium uppercase tracking-wide text-ink2"
                       >
                         {heading}
                       </th>

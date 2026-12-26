@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+import { PageHeading } from '@/components/PageHeading';
 import { shopPagePath } from '@/lib/shop-scope';
 
 import { CustomerDrawer, type CustomerFormValues } from './CustomerDrawer';
@@ -146,7 +147,7 @@ export function CustomerList(): React.ReactElement {
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-ink">Customers</h1>
+        <PageHeading icon={Users} title="Customers" />
         <button
           type="button"
           onClick={() => {
@@ -161,7 +162,7 @@ export function CustomerList(): React.ReactElement {
         </button>
       </div>
       <form
-        className="grid gap-2 rounded-xl border border-action-soft bg-white px-3 py-3"
+        className="ow-glass-card grid gap-2 px-3 py-3"
         onSubmit={(event) => {
           event.preventDefault();
           setPage(1);
@@ -381,7 +382,7 @@ function CustomerTable({
   onRemove: (id: string) => void;
 }): React.ReactElement {
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-white">
+    <div className="ow-glass-card-strong overflow-hidden">
       {rows.length === 0 ? (
         <div className="p-6">
           <h2 className="text-md font-semibold text-ink">No customers</h2>

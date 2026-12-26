@@ -1,11 +1,14 @@
 import { prisma } from '@optiworld/db';
 import {
   centsToMoney,
+  isShopLabOrderMoveBack,
+  isShopLabOrderStatusMove,
   moneyToCents,
   type AuthSessionUser,
   type SaveLabServiceRequest,
   type ShopLabOrderDetail,
   type ShopLabOrderList,
+  type ShopLabOrderStatus,
   type ShopLabService,
   type UpdateShopLabOrderRequest,
 } from '@optiworld/shared';
@@ -47,11 +50,11 @@ export async function openShopLabOrder(
     data: {
       orgId: input.orgId,
       invoiceId: input.invoiceId,
-      status: 'IN_LAB',
+      status: 'NEW',
       events: {
         create: {
-          status: 'IN_LAB',
-          note: 'Sent from the shop',
+          status: 'NEW',
+          note: 'Order created at the shop',
           changedByUserId: input.userId,
         },
       },
@@ -265,6 +268,7 @@ export async function listShopLabOrders(auth: AuthSessionUser): Promise<ShopLabO
   });
   const today = karachiDayKey(new Date());
   let creditCents = 0;
+  let newOrders = 0;
   let inLab = 0;
   let received = 0;
   let deliveredToday = 0;
@@ -272,6 +276,9 @@ export async function listShopLabOrders(auth: AuthSessionUser): Promise<ShopLabO
     const due = outstandingCents(row.invoice.total.toFixed(2), row.invoice.payments);
     if (!row.invoice.cancelledAt && due > 0) {
       creditCents += due;
+    }
+    if (row.status === 'NEW') {
+      newOrders += 1;
     }
     if (row.status === 'IN_LAB') {
       inLab += 1;
@@ -295,11 +302,13 @@ export async function listShopLabOrders(auth: AuthSessionUser): Promise<ShopLabO
       paymentType: billPayment(row.invoice.paymentType),
       services: expense.services,
       labExpense: expense.labExpense,
+      notes: row.notes,
     };
   });
   return {
     summary: {
       creditDue: centsToMoney(creditCents),
+      newOrders,
       inLab,
       received,
       deliveredToday,
@@ -341,20 +350,12 @@ export async function updateShopLabOrder(
     if (row.invoice.cancelledAt) {
       throw new AppError(409, 'ORDER_LOCKED', 'This bill is cancelled');
     }
-    const expected =
-      row.status === 'IN_LAB' ? 'RECEIVED' : row.status === 'RECEIVED' ? 'DELIVERED' : null;
-    if (!expected || input.status !== expected) {
-      throw new AppError(
-        422,
-        'VALIDATION_ERROR',
-        row.status === 'IN_LAB'
-          ? 'Mark this order received before it can be delivered'
-          : 'This order is already delivered',
-      );
+    if (!isShopLabOrderStatusMove(row.status, input.status)) {
+      throw new AppError(422, 'VALIDATION_ERROR', nextStatusMessage(row.status));
     }
+    const movingBack = isShopLabOrderMoveBack(row.status, input.status);
     const due = outstandingCents(row.invoice.total.toFixed(2), row.invoice.payments);
-    let note =
-      input.status === 'RECEIVED' ? 'Marked received at the shop' : 'Handed to the customer';
+    let note = movingBack ? undoNote(input.status) : statusNote(input.status);
     if (input.status === 'DELIVERED' && input.amountReceived !== undefined) {
       const requested = moneyToCents(input.amountReceived);
       if (requested > 0) {
@@ -384,11 +385,18 @@ export async function updateShopLabOrder(
         note = `Handed to the customer. Received ${centsToMoney(requested)}. Balance left ${centsToMoney(left)}.`;
       }
     }
+    const now = new Date();
     await tx.shopLabOrder.update({
       where: { id: row.id },
       data: {
         status: input.status,
-        ...(input.status === 'RECEIVED' ? { receivedAt: new Date() } : { deliveredAt: new Date() }),
+        ...(!movingBack && input.status === 'IN_LAB' ? { sentAt: now } : {}),
+        ...(!movingBack && input.status === 'RECEIVED' ? { receivedAt: now } : {}),
+        ...(!movingBack && input.status === 'DELIVERED' ? { deliveredAt: now } : {}),
+        ...(movingBack && (input.status === 'NEW' || input.status === 'IN_LAB')
+          ? { receivedAt: null }
+          : {}),
+        ...(movingBack ? { deliveredAt: null } : {}),
         events: {
           create: {
             status: input.status,
@@ -417,6 +425,43 @@ export async function updateShopLabOrder(
     }
     return toDetail(next);
   });
+}
+
+export async function updateShopLabOrderNotes(
+  auth: AuthSessionUser,
+  orderId: string,
+  notes: string,
+): Promise<{ notes: string | null }> {
+  const orgId = requiredShopOrgId(auth);
+  const row = await prisma.shopLabOrder.findFirst({
+    where: { id: orderId, orgId },
+    select: {
+      id: true,
+      invoice: { select: { cancelledAt: true } },
+    },
+  });
+  if (!row) {
+    throw new AppError(404, 'NOT_FOUND', 'This lab order was not found');
+  }
+  if (row.invoice.cancelledAt) {
+    throw new AppError(409, 'ORDER_LOCKED', 'This bill is cancelled');
+  }
+  const saved = notes.trim().length > 0 ? notes.trim() : null;
+  await prisma.shopLabOrder.update({
+    where: { id: row.id },
+    data: { notes: saved },
+  });
+  await prisma.auditLog.create({
+    data: {
+      orgId,
+      userId: auth.userId,
+      action: 'SHOP_LAB_ORDER_NOTES',
+      entityType: 'ShopLabOrder',
+      entityId: row.id,
+      metadata: { notes: saved },
+    },
+  });
+  return { notes: saved };
 }
 
 type OrderRow = NonNullable<Awaited<ReturnType<typeof loadOrder>>>;
@@ -484,6 +529,7 @@ function toDetail(row: OrderRow): ShopLabOrderDetail {
     paymentType: billPayment(row.invoice.paymentType),
     services: expense.services,
     labExpense: expense.labExpense,
+    notes: row.notes,
     timeline: row.events.map((event) => ({
       status: event.status,
       note: event.note,
@@ -515,6 +561,48 @@ function summarizeExpenses(
 
 function billPayment(value: string): 'CASH' | 'CREDIT' {
   return value === 'CREDIT' ? 'CREDIT' : 'CASH';
+}
+
+function nextStatusMessage(status: ShopLabOrderStatus): string {
+  if (status === 'NEW') {
+    return 'Send this order to the lab first';
+  }
+  if (status === 'IN_LAB') {
+    return 'Move this order to Received, or back to New Order';
+  }
+  if (status === 'RECEIVED') {
+    return 'Mark this order completed, or move it back to In Lab';
+  }
+  if (status === 'COMPLETED') {
+    return 'This order is completed and can be marked delivered or moved back to Received';
+  }
+  return 'This order is delivered and can only be moved back to Received';
+}
+
+function statusNote(status: ShopLabOrderStatus): string {
+  if (status === 'NEW') {
+    return 'Order created at the shop';
+  }
+  if (status === 'IN_LAB') {
+    return 'Sent to the lab';
+  }
+  if (status === 'RECEIVED') {
+    return 'Marked received at the shop';
+  }
+  if (status === 'COMPLETED') {
+    return 'Marked completed';
+  }
+  return 'Handed to the customer';
+}
+
+function undoNote(status: ShopLabOrderStatus): string {
+  if (status === 'NEW') {
+    return 'Moved back to New Order';
+  }
+  if (status === 'IN_LAB') {
+    return 'Moved back to In Lab';
+  }
+  return 'Moved back to Received';
 }
 
 function outstandingCents(

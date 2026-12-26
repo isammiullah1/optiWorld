@@ -2,12 +2,14 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '../../theme/colors';
+import { glass } from '../../theme/glass';
 
 type ConfirmSheetProps = {
   visible: boolean;
   title: string;
   message: string;
   confirmLabel: string;
+  cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -17,6 +19,7 @@ export function ConfirmSheet({
   title,
   message,
   confirmLabel,
+  cancelLabel = 'Cancel',
   onConfirm,
   onCancel,
 }: ConfirmSheetProps): React.ReactElement | null {
@@ -44,7 +47,7 @@ export function ConfirmSheet({
           <Text style={styles.confirmText}>{confirmLabel}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onCancel} style={styles.cancel}>
-          <Text style={styles.cancelText}>Cancel</Text>
+          <Text style={styles.cancelText}>{cancelLabel}</Text>
         </Pressable>
       </Animated.View>
     </View>
@@ -61,9 +64,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15, 32, 64, 0.4)',
   },
   sheet: {
-    backgroundColor: colors.white,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    backgroundColor: glass.cardStrong,
+    borderColor: glass.edge,
+    borderTopLeftRadius: glass.radius,
+    borderTopRightRadius: glass.radius,
+    borderWidth: 1,
     padding: 16,
     paddingBottom: 28,
   },

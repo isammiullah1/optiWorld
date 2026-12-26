@@ -121,7 +121,7 @@ export function ReportTable({
                 key={rowKey(row, index)}
                 className={
                   paint
-                    ? `${index % 2 === 0 ? 'bg-white' : paint.alt} hover:bg-white`
+                    ? `${index % 2 === 0 ? 'ow-glass-row-odd' : paint.alt} hover:bg-white/80`
                     : 'hover:bg-canvas'
                 }
               >

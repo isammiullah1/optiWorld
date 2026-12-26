@@ -43,7 +43,7 @@ export function LabJobScreen({
 
   return (
     <View style={styles.screen}>
-      <AppHeader title={job?.referenceNumber ?? 'Lab job'} onBack={onBack} />
+      <AppHeader title={job?.referenceNumber ?? 'Lab job'} onBack={onBack} icon="labJobs" />
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {job ? (
@@ -97,7 +97,7 @@ export function LabJobScreen({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 16, gap: 8 },
   back: { minHeight: 44, justifyContent: 'center' },
   reference: { color: colors.ink, fontSize: 24, fontWeight: '600' },

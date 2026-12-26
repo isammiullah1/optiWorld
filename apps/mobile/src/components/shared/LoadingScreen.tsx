@@ -19,7 +19,7 @@ export function LoadingScreen({ message = 'Loading' }: LoadingScreenProps): Reac
 const styles = StyleSheet.create({
   screen: {
     alignItems: 'center',
-    backgroundColor: colors.canvas,
+    backgroundColor: 'transparent',
     flex: 1,
     justifyContent: 'center',
     padding: 24,

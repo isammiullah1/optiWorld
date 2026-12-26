@@ -1,13 +1,31 @@
 import { useEffect, useState, type ReactElement } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { format } from 'date-fns';
-import { moneyToCents, type ItemPrescription, type PosReceipt } from '@optiworld/shared';
+import * as Print from 'expo-print';
+import {
+  labJobNamesForIds,
+  moneyToCents,
+  receiptContactNumber,
+  receiptPrescriptionLines,
+  type ItemPrescription,
+  type LinePrescriptionInput,
+  type PosReceipt,
+} from '@optiworld/shared';
 
-import { AppHeader } from '../../components/shared';
-import { loadMobileReceipt, sendMobileReceipt } from '../../services/pos-billing';
+import { ActionNotice, AppHeader } from '../../components/shared';
+import { RevealScrollView } from '../../utils/reveal-section';
+import { restoreSession } from '../../services/auth-service';
+import { loadShopLabServices } from '../../services/feature-api';
+import {
+  loadMobileLabRateCard,
+  loadMobileLabs,
+  loadMobileReceipt,
+  sendMobileReceipt,
+} from '../../services/pos-billing';
 import { readLocalReceipt } from '../../services/syncService';
 import { useConnectivityStore } from '../../store/connectivity.store';
 import { colors } from '../../theme/colors';
+import { glass } from '../../theme/glass';
 import { prescriptionLabel } from './BillPrescription';
 
 type ReceiptScreenProps = {
@@ -25,7 +43,7 @@ type ReceiptLine = {
   quantity: number;
   unitPrice: string;
   lineTotal: string;
-  prescriptionSummary: string | null;
+  prescriptionLines: string[];
 };
 
 type ReceiptPayment = {
@@ -42,6 +60,7 @@ type ReceiptSheet = {
   dateLabel: string;
   customerName: string;
   customerPhone: string;
+  preparedByName: string | null;
   paid: boolean;
   items: ReceiptLine[];
   subtotal: string;
@@ -72,9 +91,14 @@ export function ReceiptScreen({
   const [receipt, setReceipt] = useState<PosReceipt | null>(null);
   const [local, setLocal] = useState<Awaited<ReturnType<typeof readLocalReceipt>>>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionNoticeError, setActionNoticeError] = useState(false);
+  const [actionNoticeTick, setActionNoticeTick] = useState(0);
   const [sending, setSending] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
+  const [localPreparedBy, setLocalPreparedBy] = useState<string | null>(null);
+  const [localJobNames, setLocalJobNames] = useState<Map<string, string>>(new Map());
   const pending = Boolean(localId) && !invoiceId;
 
   useEffect(() => {
@@ -87,22 +111,32 @@ export function ReceiptScreen({
     if (localId) {
       setNotice(OFFLINE_NOTICE);
       void readLocalReceipt(localId).then(setLocal);
+      void restoreSession()
+        .then((user) => setLocalPreparedBy(user.name))
+        .catch(() => setLocalPreparedBy(null));
+      void loadLocalLabJobNames().then(setLocalJobNames);
     }
   }, [invoiceId, localId]);
 
   const sheet = receipt
     ? sheetFromReceipt(receipt)
     : local
-      ? sheetFromLocal(local, localRef)
+      ? sheetFromLocal(local, localRef, localPreparedBy, localJobNames)
       : null;
   const logoUrl = sheet?.logoUrl && !logoFailed ? resolveLogo(sheet.logoUrl) : null;
   const showSettlement =
     sheet !== null && (sheet.paymentType === 'CREDIT' || moneyToCents(sheet.outstanding) > 0);
 
+  function showActionNotice(message: string, error: boolean): void {
+    setActionNotice(message);
+    setActionNoticeError(error);
+    setActionNoticeTick((current) => current + 1);
+  }
+
   return (
     <View style={styles.screen}>
       <AppHeader title="Receipt" onBack={onBack} />
-      <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
+      <RevealScrollView contentContainerStyle={styles.content} style={styles.screen}>
         {sheet ? (
           <View style={styles.card}>
             <View style={styles.header}>
@@ -136,16 +170,21 @@ export function ReceiptScreen({
                 </View>
               </View>
               <View style={styles.invoiceBox}>
-                <Text style={styles.invoiceLabel}>INVOICE</Text>
-                <Text style={styles.invoiceNo}>{sheet.invoiceLabel}</Text>
+                <Text style={styles.invoiceLine}>
+                  <Text style={styles.invoiceLabel}>INVOICE </Text>
+                  <Text style={styles.invoiceNo}>{sheet.invoiceLabel}</Text>
+                </Text>
                 <Text style={styles.invoiceDate}>{sheet.dateLabel}</Text>
+                {sheet.preparedByName ? (
+                  <Text style={styles.preparedBy}>Bill Prepared By: {sheet.preparedByName}</Text>
+                ) : null}
               </View>
             </View>
 
             <View style={styles.customer}>
-              <Text style={styles.kicker}>NAME</Text>
+              <Text style={styles.kicker}>Customer Name</Text>
               <Text style={styles.customerName}>{sheet.customerName}</Text>
-              <Text style={styles.kicker}>CONTACT</Text>
+              <Text style={styles.kicker}>Contact</Text>
               <Text style={styles.customerPhone}>{sheet.customerPhone}</Text>
               <Text style={[styles.badge, sheet.paid ? styles.paid : styles.credit]}>
                 {sheet.paid ? 'PAID' : 'ON CREDIT'}
@@ -158,9 +197,17 @@ export function ReceiptScreen({
               <Text style={[styles.head, styles.colMoney]}>PRICE</Text>
               <Text style={[styles.head, styles.colMoney]}>TOTAL</Text>
             </View>
-            {sheet.items.map((item) => (
-              <View key={item.id} style={styles.itemGroup}>
-                <View style={[styles.row, item.prescriptionSummary ? styles.rowTight : null]}>
+            {sheet.items.map((item, itemIndex) => (
+              <View
+                key={item.id}
+                style={[
+                  styles.itemGroup,
+                  itemIndex % 2 === 0 ? styles.shadeSoft : styles.shadePlain,
+                ]}
+              >
+                <View
+                  style={[styles.row, item.prescriptionLines.length > 0 ? styles.rowTight : null]}
+                >
                   <View style={styles.colItem}>
                     <Text style={styles.itemName}>{item.productName}</Text>
                     {item.priceCode ? <Text style={styles.itemCode}>{item.priceCode}</Text> : null}
@@ -169,10 +216,10 @@ export function ReceiptScreen({
                   <Text style={[styles.cell, styles.colMoney]}>{rupee(item.unitPrice)}</Text>
                   <Text style={[styles.cellStrong, styles.colMoney]}>{rupee(item.lineTotal)}</Text>
                 </View>
-                {prescriptionRows(item.prescriptionSummary).length > 0 ? (
+                {item.prescriptionLines.length > 0 ? (
                   <View style={styles.rxList}>
-                    {prescriptionRows(item.prescriptionSummary).map((line, index) => (
-                      <Text key={`${item.id}-rx-${index}`} numberOfLines={1} style={styles.itemRx}>
+                    {item.prescriptionLines.map((line, index) => (
+                      <Text key={`${item.id}-rx-${index}`} style={styles.itemRx}>
                         {line}
                       </Text>
                     ))}
@@ -182,19 +229,42 @@ export function ReceiptScreen({
             ))}
 
             <View style={styles.totals}>
-              <TotalRow label="Subtotal" value={rupee(sheet.subtotal)} />
-              <TotalRow label="Discount" value={rupee(sheet.discount)} />
+              <TotalRow index={0} label="Subtotal" value={rupee(sheet.subtotal)} />
+              <TotalRow index={1} label="Discount" value={rupee(sheet.discount)} />
               {sheet.deliveryAddress ? (
-                <TotalRow label="Delivery" value={rupee(sheet.deliveryCharge ?? '0.00')} />
+                <TotalRow
+                  index={2}
+                  label="Delivery"
+                  value={rupee(sheet.deliveryCharge ?? '0.00')}
+                />
               ) : null}
-              <TotalRow label="Total" strong value={rupee(sheet.total)} />
+              <TotalRow
+                index={sheet.deliveryAddress ? 3 : 2}
+                label="Total"
+                strong
+                value={rupee(sheet.total)}
+              />
               {showSettlement ? (
-                <View style={styles.settlement}>
-                  <View style={styles.totalRow}>
+                <View>
+                  <View
+                    style={[
+                      styles.totalRow,
+                      (sheet.deliveryAddress ? 4 : 3) % 2 === 0
+                        ? styles.shadeSoft
+                        : styles.shadePlain,
+                    ]}
+                  >
                     <Text style={styles.totalLabel}>Amount paid</Text>
                     <Text style={styles.paidValue}>{rupee(sheet.amountPaid)}</Text>
                   </View>
-                  <View style={styles.totalRow}>
+                  <View
+                    style={[
+                      styles.totalRow,
+                      (sheet.deliveryAddress ? 5 : 4) % 2 === 0
+                        ? styles.shadeSoft
+                        : styles.shadePlain,
+                    ]}
+                  >
                     <Text style={styles.strongLabel}>Balance</Text>
                     <Text
                       style={
@@ -206,18 +276,30 @@ export function ReceiptScreen({
                         : rupee('0.00')}
                     </Text>
                   </View>
-                  {sheet.payments.map((payment, index) => (
-                    <Text key={`${payment.recordedAt}-${index}`} style={styles.payment}>
-                      {shortDate(payment.recordedAt)} · {rupee(payment.amount)}
-                      {payment.notes ? ` · ${payment.notes}` : ''}
-                    </Text>
-                  ))}
+                  {sheet.payments.map((payment, index) => {
+                    const rowIndex = (sheet.deliveryAddress ? 6 : 5) + index;
+                    return (
+                      <Text
+                        key={`${payment.recordedAt}-${index}`}
+                        style={[
+                          styles.payment,
+                          rowIndex % 2 === 0 ? styles.shadeSoft : styles.shadePlain,
+                        ]}
+                      >
+                        {shortDate(payment.recordedAt)} · {rupee(payment.amount)}
+                        {payment.notes ? ` · ${payment.notes}` : ''}
+                      </Text>
+                    );
+                  })}
                 </View>
               ) : null}
             </View>
 
             {sheet.deliveryAddress ? (
-              <Text style={styles.note}>Deliver to {sheet.deliveryAddress}</Text>
+              <Text style={styles.note}>
+                Delivery Destination:{' '}
+                <Text style={styles.deliveryAddress}>{sheet.deliveryAddress}</Text>
+              </Text>
             ) : null}
             {sheet.labReference ? (
               <Text style={styles.note}>Lab reference {sheet.labReference}</Text>
@@ -243,10 +325,11 @@ export function ReceiptScreen({
               accessibilityRole="button"
               disabled={sending}
               onPress={() => {
+                setActionNotice(null);
                 setSending(true);
                 void sendMobileReceipt(invoiceId)
-                  .then((result) => setNotice(result.message))
-                  .catch(() => setNotice('The WhatsApp receipt could not be sent.'))
+                  .then((result) => showActionNotice(result.message, !result.sent))
+                  .catch(() => showActionNotice('The WhatsApp receipt could not be sent.', true))
                   .finally(() => setSending(false));
               }}
               style={[styles.whatsapp, sending ? styles.disabled : null]}
@@ -259,19 +342,17 @@ export function ReceiptScreen({
               accessibilityRole="button"
               disabled={printing}
               onPress={() => {
+                setActionNotice(null);
                 setPrinting(true);
-                void import('expo-print')
-                  .then((printer) =>
-                    printer.printAsync({
-                      html: receiptDocument(sheet),
-                      width: 1000,
-                      height: 640,
-                    }),
-                  )
+                void Print.printAsync({
+                  html: receiptDocument(sheet),
+                  width: 1000,
+                  height: 640,
+                })
                   .catch((reason: unknown) => {
                     const message = reason instanceof Error ? reason.message : '';
                     if (!/cancel|did not complete/i.test(message)) {
-                      setNotice('The receipt could not be printed.');
+                      showActionNotice('The receipt could not be printed.', true);
                     }
                   })
                   .finally(() => setPrinting(false));
@@ -285,7 +366,12 @@ export function ReceiptScreen({
             <Text style={styles.primaryText}>New Invoice</Text>
           </Pressable>
         </View>
-      </ScrollView>
+        <ActionNotice
+          error={actionNoticeError}
+          message={actionNotice}
+          revision={actionNoticeTick}
+        />
+      </RevealScrollView>
     </View>
   );
 }
@@ -293,14 +379,16 @@ export function ReceiptScreen({
 function TotalRow({
   label,
   value,
+  index,
   strong = false,
 }: {
   label: string;
   value: string;
+  index: number;
   strong?: boolean;
 }): ReactElement {
   return (
-    <View style={styles.totalRow}>
+    <View style={[styles.totalRow, index % 2 === 0 ? styles.shadeSoft : styles.shadePlain]}>
       <Text style={strong ? styles.strongLabel : styles.totalLabel}>{label}</Text>
       <Text style={strong ? styles.strongLabel : styles.totalValue}>{value}</Text>
     </View>
@@ -319,7 +407,8 @@ function sheetFromReceipt(receipt: PosReceipt): ReceiptSheet {
     invoiceLabel: receipt.invoiceNumber > 0 ? `#${receipt.invoiceNumber}` : 'Draft',
     dateLabel: shortDate(receipt.issuedAt),
     customerName: receipt.customerName,
-    customerPhone: receipt.customerPhone ?? '—',
+    customerPhone: receiptContactNumber(receipt.customerPhone, receipt.customerWhatsapp),
+    preparedByName: receipt.preparedByName?.trim() || null,
     paid: receipt.status === 'PAID',
     items: receipt.items.map((item) => ({
       id: item.id,
@@ -328,7 +417,7 @@ function sheetFromReceipt(receipt: PosReceipt): ReceiptSheet {
       quantity: item.quantity,
       unitPrice: item.unitPrice,
       lineTotal: item.lineTotal,
-      prescriptionSummary: readingLine(item.prescriptionSummary, item.prescription),
+      prescriptionLines: receiptItemPrescriptionLines(item),
     })),
     subtotal: receipt.subtotal,
     discount: receipt.discount,
@@ -348,6 +437,8 @@ function sheetFromReceipt(receipt: PosReceipt): ReceiptSheet {
 function sheetFromLocal(
   local: NonNullable<Awaited<ReturnType<typeof readLocalReceipt>>>,
   localRef: string | undefined,
+  preparedByName: string | null,
+  jobNames: ReadonlyMap<string, string>,
 ): ReceiptSheet {
   return {
     heading: 'Shop',
@@ -356,7 +447,8 @@ function sheetFromLocal(
     invoiceLabel: localRef ?? 'Draft',
     dateLabel: format(new Date(), 'd MMM yyyy'),
     customerName: local.customerName,
-    customerPhone: local.customerPhone ?? '—',
+    customerPhone: receiptContactNumber(local.customerPhone, null),
+    preparedByName: preparedByName?.trim() || null,
     paid: local.status === 'PAID',
     items: local.items.map((item) => ({
       id: item.id,
@@ -365,7 +457,7 @@ function sheetFromLocal(
       quantity: item.quantity,
       unitPrice: item.unitPrice,
       lineTotal: item.lineTotal,
-      prescriptionSummary: localLineSummary(item),
+      prescriptionLines: localReceiptLines(item, jobNames),
     })),
     subtotal: local.subtotal,
     discount: local.discount,
@@ -382,65 +474,66 @@ function sheetFromLocal(
   };
 }
 
-function prescriptionRows(summary: string | null): string[] {
-  if (!summary) {
-    return [];
-  }
-  return summary
-    .split('\n')
-    .flatMap((block) => {
-      const labeled = /^(Prescription \d+:)\s*(.*)$/.exec(block.trim());
-      const heading = labeled?.[1] ?? '';
-      const body = (labeled ? (labeled[2] ?? '') : block).trim();
-      const parts = body
-        .split(' · ')
-        .map((part) => part.trim())
-        .filter((part) => part.length > 0);
-      if (heading && parts.length > 0) {
-        return [heading, ...parts];
-      }
-      return parts;
-    })
-    .filter((line) => line.length > 0);
+function receiptItemPrescriptionLines(item: PosReceipt['items'][number]): string[] {
+  return receiptPrescriptionLines(
+    item.prescriptionSummaries,
+    item.prescriptionLabJobs,
+    item.prescriptionSummary,
+  );
 }
 
-function localLineSummary(item: {
-  prescription?: ItemPrescription | null;
-  prescriptions?: Array<ItemPrescription | null> | null;
-}): string | null {
-  const slots =
-    item.prescriptions && item.prescriptions.length > 0
-      ? item.prescriptions
-      : item.prescription
-        ? [item.prescription]
-        : [];
-  const lines = slots.flatMap((slot, index) => {
+type LocalReading = (ItemPrescription & Partial<LinePrescriptionInput>) | null;
+
+function localSlots(item: {
+  prescription?: LocalReading;
+  prescriptions?: Array<LocalReading> | null;
+}): LocalReading[] {
+  return item.prescriptions && item.prescriptions.length > 0
+    ? item.prescriptions
+    : item.prescription
+      ? [item.prescription]
+      : [];
+}
+
+function localReceiptLines(
+  item: {
+    prescription?: LocalReading;
+    prescriptions?: Array<LocalReading> | null;
+  },
+  jobNames: ReadonlyMap<string, string>,
+): string[] {
+  const slots = localSlots(item);
+  const filled = slots.flatMap((slot) => {
     const text = prescriptionLabel(slot ?? null);
     if (!text) {
       return [];
     }
     const titled = slot?.title ? `${slot.title} · ${text}` : text;
-    return [slots.length > 1 ? `Prescription ${index + 1}: ${titled}` : titled];
+    return [{ text: titled, jobs: labJobNamesForIds(slot?.labServiceIds, jobNames) }];
   });
-  return lines.length > 0 ? lines.join('\n') : null;
+  return receiptPrescriptionLines(
+    filled.map((line) => line.text),
+    filled.map((line) => line.jobs),
+  );
 }
 
-function readingLine(summary: string | null, prescription: ItemPrescription | null): string | null {
-  if (summary && summary.includes('\n')) {
-    return summary;
+async function loadLocalLabJobNames(): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  try {
+    const [shop, labs] = await Promise.all([loadShopLabServices(), loadMobileLabs()]);
+    for (const service of shop) {
+      names.set(service.id, service.name);
+    }
+    const cards = await Promise.all(labs.map((lab) => loadMobileLabRateCard(lab.id)));
+    for (const card of cards) {
+      for (const service of card) {
+        names.set(service.id, service.name);
+      }
+    }
+  } catch {
+    return names;
   }
-  if (!prescription) {
-    return summary;
-  }
-  const eyes = prescriptionLabel(prescription);
-  const title = prescription.title?.trim() ?? '';
-  const named = title && eyes ? `(${title}) ${eyes}` : title || eyes;
-  const pd = prescription.pd.trim();
-  const notes = prescription.notes.trim();
-  const parts = [named, pd ? `PD ${pd}` : null, notes || null].filter((part): part is string =>
-    Boolean(part && part.length > 0),
-  );
-  return parts.join(' · ') || summary;
+  return names;
 }
 
 function resolveLogo(path: string): string {
@@ -461,31 +554,33 @@ function initials(name: string): string {
 
 function receiptDocument(sheet: ReceiptSheet): string {
   const rows = sheet.items
-    .map((item) => {
-      const readings = prescriptionRows(item.prescriptionSummary)
+    .map((item, itemIndex) => {
+      const shade = itemIndex % 2 === 0 ? '#F5F7FB' : '#FFFFFF';
+      const readings = item.prescriptionLines
         .map(
           (line) =>
-            `<div style="color:#4A5068;font-size:12px;line-height:16px;white-space:nowrap;">${escapeHtml(line)}</div>`,
+            `<div style="color:#4A5068;font-size:12px;line-height:16px;white-space:normal;overflow-wrap:anywhere;">${escapeHtml(line)}</div>`,
         )
         .join('');
-      return `<tr>
-        <td style="padding:4px 8px 4px 0;">${escapeHtml(item.productName)}${item.priceCode ? `<span style="color:#016795;"> ${escapeHtml(item.priceCode)}</span>` : ''}${readings}</td>
+      return `<tr style="background:${shade};">
+        <td style="padding:4px 8px 4px 8px;">${escapeHtml(item.productName)}${item.priceCode ? `<span style="color:#016795;"> ${escapeHtml(item.priceCode)}</span>` : ''}${readings}</td>
         <td style="padding:4px 8px;text-align:center;">${item.quantity}</td>
         <td style="padding:4px 8px;text-align:right;white-space:nowrap;">${escapeHtml(rupee(item.unitPrice))}</td>
-        <td style="padding:4px 0 4px 8px;text-align:right;white-space:nowrap;">${escapeHtml(rupee(item.lineTotal))}</td>
+        <td style="padding:4px 8px 4px 8px;text-align:right;white-space:nowrap;">${escapeHtml(rupee(item.lineTotal))}</td>
       </tr>`;
     })
     .join('');
   const delivery = sheet.deliveryAddress
-    ? `<p style="margin:4px 0;">Deliver to ${escapeHtml(sheet.deliveryAddress)}</p>`
+    ? `<p style="margin:4px 0;">Delivery Destination: <span style="text-decoration:underline;">${escapeHtml(sheet.deliveryAddress)}</span></p>`
     : '';
   const lab = sheet.labReference
     ? `<p style="margin:4px 0;">Lab reference ${escapeHtml(sheet.labReference)}</p>`
     : '';
   const charge =
     sheet.deliveryCharge !== null
-      ? `<div class="line"><span>Delivery</span><span>${escapeHtml(rupee(sheet.deliveryCharge))}</span></div>`
+      ? `<div class="line" style="background:#F5F7FB;"><span>Delivery</span><span>${escapeHtml(rupee(sheet.deliveryCharge))}</span></div>`
       : '';
+  const totalShade = sheet.deliveryCharge !== null ? '#FFFFFF' : '#F5F7FB';
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -514,15 +609,16 @@ function receiptDocument(sheet: ReceiptSheet): string {
       ${sheet.contact ? `<p class="muted" style="color:#016795;">${escapeHtml(sheet.contact)}</p>` : ''}
     </div>
     <div class="invoice">
-      <div style="color:#016795;font-size:11px;font-weight:700;letter-spacing:0.6px;">INVOICE</div>
-      <div style="color:#003153;font-size:18px;font-weight:700;">${escapeHtml(sheet.invoiceLabel)}</div>
+      <div style="font-size:16px;font-weight:700;"><span style="color:#016795;letter-spacing:0.6px;">INVOICE</span> <span style="color:#003153;">${escapeHtml(sheet.invoiceLabel)}</span></div>
       <div class="muted">${escapeHtml(sheet.dateLabel)}</div>
+      ${sheet.preparedByName ? `<div style="color:#1A1E2E;font-size:12px;margin-top:4px;">Bill Prepared By: ${escapeHtml(sheet.preparedByName)}</div>` : ''}
     </div>
   </div>
-  <div class="row" style="margin:8px 0;">
+  <div class="row" style="margin:8px 0;background:#E5F2F7;border-radius:8px;padding:12px;">
     <div>
-      <div style="color:#8892A4;font-size:11px;font-weight:700;">NAME</div>
+      <div style="color:#8892A4;font-size:11px;font-weight:700;">Customer Name</div>
       <div>${escapeHtml(sheet.customerName)}</div>
+      <div style="color:#8892A4;font-size:11px;font-weight:700;margin-top:4px;">Contact</div>
       <div class="muted">${escapeHtml(sheet.customerPhone)}</div>
     </div>
     <div style="background:${sheet.paid ? '#E7F3F4' : '#FEF3E2'};border-radius:99px;color:${sheet.paid ? '#367588' : '#D97C10'};font-weight:700;padding:4px 10px;">${sheet.paid ? 'PAID' : 'ON CREDIT'}</div>
@@ -539,10 +635,10 @@ function receiptDocument(sheet: ReceiptSheet): string {
       <p class="muted">${escapeHtml(sheet.terms.trim() || 'No terms have been set for this shop.')}</p>
     </div>
     <div class="totals">
-      <div class="line"><span>Subtotal</span><span>${escapeHtml(rupee(sheet.subtotal))}</span></div>
-      <div class="line"><span>Discount</span><span>${escapeHtml(rupee(sheet.discount))}</span></div>
+      <div class="line" style="background:#F5F7FB;"><span>Subtotal</span><span>${escapeHtml(rupee(sheet.subtotal))}</span></div>
+      <div class="line" style="background:#FFFFFF;"><span>Discount</span><span>${escapeHtml(rupee(sheet.discount))}</span></div>
       ${charge}
-      <div class="line"><strong>Total</strong><strong>${escapeHtml(rupee(sheet.total))}</strong></div>
+      <div class="line" style="background:${totalShade};"><strong>Total</strong><strong>${escapeHtml(rupee(sheet.total))}</strong></div>
       <div class="muted" style="margin-top:12px;text-align:right;">Signature</div>
     </div>
   </div>
@@ -575,7 +671,7 @@ function shortDate(iso: string): string {
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.canvas, flex: 1 },
+  screen: { backgroundColor: 'transparent', flex: 1 },
   content: { gap: 12, padding: 16 },
   card: {
     backgroundColor: colors.white,
@@ -613,16 +709,34 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     backgroundColor: colors.white,
     borderRadius: 8,
+    maxWidth: 200,
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
-  invoiceLabel: { color: colors.blue, fontSize: 11, fontWeight: '700', letterSpacing: 0.6 },
-  invoiceNo: { color: colors.navy, fontSize: 16, fontWeight: '700' },
+  invoiceLine: { textAlign: 'right' },
+  invoiceLabel: { color: colors.blue, fontSize: 13, fontWeight: '700', letterSpacing: 0.6 },
+  invoiceNo: { color: colors.navy, fontSize: 15, fontWeight: '700' },
   invoiceDate: { color: colors.ink2, fontSize: 12 },
-  customer: { borderBottomColor: colors.line, borderBottomWidth: 1, gap: 2, padding: 12 },
+  customer: {
+    backgroundColor: colors.blueSoft,
+    borderRadius: 8,
+    gap: 2,
+    marginHorizontal: 12,
+    marginVertical: 12,
+    padding: 12,
+  },
   kicker: { color: colors.ink3, fontSize: 11, fontWeight: '700', letterSpacing: 0.6 },
   customerName: { color: colors.ink, fontSize: 15 },
   customerPhone: { color: colors.ink2, fontSize: 14 },
+  preparedBy: {
+    color: colors.ink,
+    fontSize: 11,
+    marginTop: 4,
+    textAlign: 'right',
+  },
+  shadeSoft: { backgroundColor: glass.rowEven },
+  shadePlain: { backgroundColor: glass.rowOdd },
+  deliveryAddress: { color: colors.ink, textDecorationLine: 'underline' },
   badge: {
     alignSelf: 'flex-start',
     borderRadius: 99,
@@ -659,14 +773,20 @@ const styles = StyleSheet.create({
   rxList: { gap: 2, paddingBottom: 8, paddingTop: 2 },
   itemRx: {
     color: colors.ink2,
+    flexShrink: 1,
     fontSize: 13,
     lineHeight: 20,
     paddingHorizontal: 12,
   },
   cell: { color: colors.ink2, fontSize: 13 },
   cellStrong: { color: colors.ink, fontSize: 13 },
-  totals: { gap: 6, padding: 12 },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  totals: { paddingVertical: 8 },
+  totalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
   totalLabel: { color: colors.ink2, fontSize: 14 },
   totalValue: { color: colors.ink2, fontSize: 14 },
   strongLabel: { color: colors.ink, fontSize: 15, fontWeight: '700' },
@@ -680,7 +800,7 @@ const styles = StyleSheet.create({
   paidValue: { color: colors.blue, fontSize: 14, fontWeight: '600' },
   dueValue: { color: colors.red, fontSize: 14, fontWeight: '600' },
   clearValue: { color: colors.teal, fontSize: 14, fontWeight: '600' },
-  payment: { color: colors.ink2, fontSize: 12 },
+  payment: { color: colors.ink2, fontSize: 12, paddingHorizontal: 12, paddingVertical: 4 },
   note: { color: colors.ink2, fontSize: 14, paddingHorizontal: 12 },
   terms: { borderTopColor: colors.line, borderTopWidth: 1, gap: 4, marginTop: 4, padding: 12 },
   termsTitle: { color: colors.ink, fontSize: 14, fontStyle: 'italic' },
@@ -710,14 +830,12 @@ const styles = StyleSheet.create({
   whatsappText: { color: colors.white, fontSize: 15, fontWeight: '600' },
   print: {
     alignItems: 'center',
-    backgroundColor: colors.white,
-    borderColor: colors.line,
+    backgroundColor: colors.amber,
     borderRadius: 8,
-    borderWidth: 1,
     justifyContent: 'center',
     minHeight: 44,
   },
-  printText: { color: colors.ink2, fontSize: 15, fontWeight: '600' },
+  printText: { color: colors.white, fontSize: 15, fontWeight: '600' },
   primary: {
     alignItems: 'center',
     backgroundColor: colors.blue,

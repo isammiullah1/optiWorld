@@ -8,7 +8,7 @@ import {
   type LabKanbanCard,
   type RetailerAlert,
 } from '@optiworld/shared';
-import { Plus } from 'lucide-react';
+import { LayoutDashboard, Plus } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -94,15 +94,18 @@ export function LabDashboard(): React.ReactElement {
 
   return (
     <section className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold text-ink">{labName || 'Laboratory'}</h2>
+      <div className="ow-glass-card-strong flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="relative">
+          <div className="flex min-w-0 items-center gap-2">
+            <LayoutDashboard size={22} className="shrink-0 text-navy" aria-hidden="true" />
+            <h2 className="text-xl font-semibold text-ink">{labName || 'Laboratory'}</h2>
+          </div>
           <p className="text-sm text-ink2">Jobs in progress and notices from connected shops.</p>
         </div>
         {canAdd && token ? (
           <button
             type="button"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-action px-4 text-sm font-semibold text-white"
+            className="relative inline-flex min-h-11 items-center justify-center gap-2 rounded-[18px] bg-action px-4 text-sm font-semibold text-white"
             onClick={() => setAdding(true)}
           >
             <Plus size={16} aria-hidden="true" />
@@ -115,9 +118,7 @@ export function LabDashboard(): React.ReactElement {
           {error}
         </p>
       ) : null}
-      {features === null && !error ? (
-        <div className="h-40 animate-pulse rounded-xl bg-white" />
-      ) : null}
+      {features === null && !error ? <div className="ow-glass-card h-40 animate-pulse" /> : null}
       {features ? (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="grid gap-3">
@@ -131,13 +132,15 @@ export function LabDashboard(): React.ReactElement {
                       <Link
                         key={stage.id}
                         href="/laboratory/jobs"
-                        className={`flex items-center gap-3 rounded-xl border-2 px-3 py-3 ${stage.tone}`}
+                        className="ow-glass-card-strong flex items-center gap-3 px-3 py-3"
                       >
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white">
+                        <span
+                          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${stage.tone}`}
+                        >
                           <Icon className="h-6 w-6" aria-hidden />
                         </span>
-                        <span>
-                          <p className="text-xs font-medium uppercase tracking-wide">
+                        <span className="relative">
+                          <p className="text-xs font-medium uppercase tracking-wide text-ink2">
                             {stage.label}
                           </p>
                           <p className="mt-1 text-2xl font-semibold text-ink">{count}</p>
@@ -146,20 +149,17 @@ export function LabDashboard(): React.ReactElement {
                     );
                   })}
                 </div>
-                <article className="overflow-hidden rounded-xl border-2 border-action bg-white">
-                  <header className="flex items-center justify-between gap-3 bg-action px-4 py-3 text-white">
-                    <h3 className="text-md font-semibold">Active jobs</h3>
-                    <Link
-                      href="/laboratory/jobs"
-                      className="text-sm font-medium text-white underline"
-                    >
+                <article className="ow-glass-card">
+                  <header className="relative flex items-center justify-between gap-3 border-b border-[var(--ow-glass-edge-soft)] px-4 py-3">
+                    <h3 className="text-md font-semibold text-ink">Active jobs</h3>
+                    <Link href="/laboratory/jobs" className="text-sm font-medium text-action">
                       Open board
                     </Link>
                   </header>
                   {activeJobs.length === 0 ? (
-                    <p className="px-4 py-6 text-sm text-ink2">No jobs are in progress.</p>
+                    <p className="relative px-4 py-6 text-sm text-ink2">No jobs are in progress.</p>
                   ) : (
-                    <ul className="grid max-h-[538px] content-start gap-3 overflow-y-auto overscroll-contain bg-action-soft p-3 sm:grid-cols-2">
+                    <ul className="relative grid max-h-[538px] content-start gap-3 overflow-y-auto overscroll-contain p-3 sm:grid-cols-2">
                       {activeJobs.map((job) => {
                         const stage = JOB_STAGE_LOOK.find((item) => item.match(job.status));
                         const Icon = stage?.icon;
@@ -168,7 +168,7 @@ export function LabDashboard(): React.ReactElement {
                           <li key={job.id}>
                             <Link
                               href={`/laboratory/jobs?job=${job.id}`}
-                              className="flex h-full min-h-11 items-start gap-3 rounded-xl border border-line bg-white p-3 hover:border-action"
+                              className="ow-glass-chip flex h-full min-h-11 items-start gap-3 p-3"
                             >
                               <span
                                 className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border ${tone}`}
@@ -211,32 +211,31 @@ export function LabDashboard(): React.ReactElement {
                 </article>
               </>
             ) : (
-              <article className="rounded-xl border border-line bg-white p-4">
-                <h3 className="text-md font-semibold text-ink">Jobs</h3>
-                <p className="mt-1 text-sm text-ink2">This account cannot open the job board.</p>
+              <article className="ow-glass-card p-4">
+                <h3 className="relative text-md font-semibold text-ink">Jobs</h3>
+                <p className="relative mt-1 text-sm text-ink2">
+                  This account cannot open the job board.
+                </p>
               </article>
             )}
           </div>
-          <aside className="overflow-hidden rounded-xl border-2 border-navy bg-white">
-            <header className="flex items-center justify-between gap-3 bg-navy px-4 py-3 text-white">
-              <h3 className="text-md font-semibold">Notifications</h3>
+          <aside className="ow-glass-card">
+            <header className="relative flex items-center justify-between gap-3 border-b border-[var(--ow-glass-edge-soft)] px-4 py-3">
+              <h3 className="text-md font-semibold text-ink">Notifications</h3>
               {features.includes('notifications') ? (
-                <Link
-                  href="/laboratory/notifications"
-                  className="text-sm font-medium text-white underline"
-                >
+                <Link href="/laboratory/notifications" className="text-sm font-medium text-action">
                   {unread > 0 ? `${unread} unread` : 'View all'}
                 </Link>
               ) : null}
             </header>
             {features.includes('notifications') && notices ? (
               notices.length === 0 ? (
-                <p className="px-4 py-6 text-sm text-ink2">
+                <p className="relative px-4 py-6 text-sm text-ink2">
                   No notices yet. A shop assignment will show up here.
                 </p>
               ) : (
                 <>
-                  <div className="flex flex-wrap gap-2 px-3 py-3">
+                  <div className="relative flex flex-wrap gap-2 px-3 py-3">
                     {noticeCounts(notices).map((item) => (
                       <span
                         key={item.label}
@@ -246,12 +245,20 @@ export function LabDashboard(): React.ReactElement {
                       </span>
                     ))}
                   </div>
-                  <ul>
+                  <ul className="relative">
                     {notices.slice(0, 6).map((notice) => {
                       const tone = noticeTone(notice);
                       return (
-                        <li key={notice.id} className={`border-l-4 border-t px-4 py-3 ${tone.row}`}>
-                          <p className="text-xs font-medium uppercase tracking-wide">
+                        <li
+                          key={notice.id}
+                          className="border-t border-[var(--ow-glass-edge-soft)] px-4 py-3"
+                        >
+                          <p
+                            className={`text-xs font-medium uppercase tracking-wide ${
+                              tone.row.split(' ').find((part) => part.startsWith('text-')) ??
+                              'text-ink2'
+                            }`}
+                          >
                             {tone.label}
                           </p>
                           <p
@@ -260,7 +267,7 @@ export function LabDashboard(): React.ReactElement {
                             {notice.title}
                           </p>
                           <p className="text-sm text-ink2">{notice.body}</p>
-                          <p className="mt-1 text-xs text-ink3">
+                          <p className="mt-1 text-xs text-ink2">
                             {formatRelativeTime(notice.createdAt)}
                           </p>
                         </li>
@@ -270,7 +277,9 @@ export function LabDashboard(): React.ReactElement {
                 </>
               )
             ) : (
-              <p className="px-4 py-6 text-sm text-ink2">This account cannot open notifications.</p>
+              <p className="relative px-4 py-6 text-sm text-ink2">
+                This account cannot open notifications.
+              </p>
             )}
           </aside>
         </div>

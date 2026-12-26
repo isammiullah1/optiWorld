@@ -62,7 +62,7 @@ export function RetailerOrdersScreen({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 16, gap: 12 },
   back: { minHeight: 44, justifyContent: 'center' },
   title: { color: colors.ink, fontSize: 20, fontWeight: '600' },

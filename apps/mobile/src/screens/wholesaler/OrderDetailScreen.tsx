@@ -98,7 +98,7 @@ export function OrderDetailScreen({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   action: { justifyContent: 'center', minHeight: 44, paddingHorizontal: 16 },
   bar: {
     minHeight: 44,

@@ -24,9 +24,10 @@ export type CartLine = {
   unitPrice: string;
   quantity: number;
   prescriptions: Array<LinePrescriptionInput | null>;
+  repeatPrescriptionAndLab?: boolean;
 };
 
-const MAX_QUANTITY = 10_000;
+const MAX_QUANTITY = 9999;
 
 type CartScreenProps = {
   lines: CartLine[];

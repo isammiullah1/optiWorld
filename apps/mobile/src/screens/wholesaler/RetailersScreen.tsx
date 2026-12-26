@@ -89,7 +89,7 @@ function Section({
 }
 
 const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.canvas, flex: 1 },
+  screen: { backgroundColor: 'transparent', flex: 1 },
   content: { gap: 12, padding: 12 },
   error: { color: colors.red, fontSize: 14 },
   section: { gap: 8 },

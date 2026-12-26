@@ -136,8 +136,8 @@ function ResetPasswordScreen(): React.ReactElement {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-8">
-      <section className="w-full max-w-md rounded-xl border border-line bg-white p-6">
+    <main className="ow-pastel-wash flex min-h-screen items-center justify-center px-4 py-8">
+      <section className="ow-glass-card-strong w-full max-w-md p-6">
         <Link href="/login" className="text-sm text-action">
           Back to login
         </Link>
@@ -298,7 +298,7 @@ export default function ResetPasswordPage(): React.ReactElement {
   return (
     <Suspense
       fallback={
-        <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-8">
+        <main className="ow-pastel-wash flex min-h-screen items-center justify-center px-4 py-8">
           <p className="text-sm text-ink2">Checking your reset link…</p>
         </main>
       }

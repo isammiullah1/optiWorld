@@ -75,8 +75,8 @@ function InviteForm(): React.ReactElement {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas px-3 py-8">
-      <section className="w-full max-w-md rounded-xl border border-line bg-white p-4">
+    <main className="ow-pastel-wash flex min-h-screen items-center justify-center px-3 py-8">
+      <section className="ow-glass-card-strong w-full max-w-md p-4">
         <p className="text-xs uppercase tracking-wide text-ink3">OptiWorld</p>
         <h1 className="mt-1 text-xl font-semibold text-ink">Accept invite</h1>
         {preview ? (
@@ -138,7 +138,7 @@ function InviteForm(): React.ReactElement {
 
 export default function InvitePage(): React.ReactElement {
   return (
-    <Suspense fallback={<main className="min-h-screen bg-canvas" />}>
+    <Suspense fallback={<main className="ow-pastel-wash min-h-screen" />}>
       <InviteForm />
     </Suspense>
   );

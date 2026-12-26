@@ -1,6 +1,10 @@
 import type { Request, Response } from 'express';
 
-import { SaveLabServiceSchema, UpdateShopLabOrderSchema } from '@optiworld/shared';
+import {
+  SaveLabServiceSchema,
+  UpdateShopLabOrderNotesSchema,
+  UpdateShopLabOrderSchema,
+} from '@optiworld/shared';
 
 import { asyncHandler } from '../lib/async-handler.js';
 import { AppError } from '../lib/errors.js';
@@ -10,6 +14,7 @@ import {
   listShopLabServices,
   saveShopLabService,
   updateShopLabOrder,
+  updateShopLabOrderNotes,
 } from '../services/shop-lab-orders.service.js';
 
 export function createShopLabOrdersController() {
@@ -38,6 +43,15 @@ export function createShopLabOrdersController() {
         requireSession(req),
         readParam(req.params.orderId),
         input,
+      );
+      res.status(200).json({ success: true, data });
+    }),
+    notes: asyncHandler(async (req: Request, res: Response) => {
+      const input = UpdateShopLabOrderNotesSchema.parse(req.body ?? {});
+      const data = await updateShopLabOrderNotes(
+        requireSession(req),
+        readParam(req.params.orderId),
+        input.notes,
       );
       res.status(200).json({ success: true, data });
     }),
