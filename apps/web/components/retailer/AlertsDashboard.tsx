@@ -17,7 +17,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { PageHeading } from '@/components/PageHeading';
-import { isShopOwnerRole, shopPagePath } from '@/lib/shop-scope';
+import { isShopOwnerRole, shopOrderAlertPath, shopPagePath } from '@/lib/shop-scope';
 import { alertHref, alertIcon, stockMark } from './alert-lanes';
 
 import { loadAgingReport, sendPaymentReminders } from './ledger-api';
@@ -524,7 +524,7 @@ function AlertAction({
   if (alert.type.startsWith('ORDER_') && alert.relatedEntityId) {
     return (
       <Link
-        href={shopPagePath(`/retailer/orders/${alert.relatedEntityId}`)}
+        href={shopOrderAlertPath(alert.relatedEntityId)}
         className="inline-flex min-h-[44px] items-center text-sm text-action"
       >
         View order

@@ -187,6 +187,13 @@ export function WholesalerShell({
               {item.label}
             </Link>
           ))}
+          <Link
+            href="/wholesaler/settings"
+            className="block min-h-11 py-2 text-sm"
+            onClick={() => setMoreOpen(false)}
+          >
+            Settings
+          </Link>
           <SignOutButton variant="menu" />
         </div>
       ) : null}

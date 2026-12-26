@@ -327,10 +327,7 @@ export function PosBilling({
 
   function commitProduct(product: InventorySearchHit): void {
     const lineId = crypto.randomUUID();
-    if (
-      shopScope() !== 'wholesaler' &&
-      needsPrescription(product.category, product.productName, product.prescriptionRequired)
-    ) {
+    if (needsPrescription(product.category, product.productName, product.prescriptionRequired)) {
       setRxTarget({ lineId, slot: 0 });
     }
     setLines((current) => [

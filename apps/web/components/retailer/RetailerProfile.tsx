@@ -121,14 +121,14 @@ export function RetailerProfile(): React.ReactElement {
               }}
             />
           </SettingsPanel>
-          {isOwner ? (
+          {isOwner && shopScope() !== 'wholesaler' ? (
             <SettingsPanel
               title="Team"
               description="Create owner or staff accounts. Staff can be limited to selected sections."
               icon={Users}
               tone="amber"
             >
-              {shopScope() === 'wholesaler' ? null : <RetailerTeam />}
+              <RetailerTeam />
             </SettingsPanel>
           ) : null}
         </>

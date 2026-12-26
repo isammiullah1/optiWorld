@@ -27,6 +27,7 @@ import { goBackFromMoreScreen, moreTabIsAwayFromMenu } from './more-back';
 import { OrgShell } from './OrgShell';
 import { useSignedInUser } from './session';
 import { TabIcon, tabScreenOptions, tabTone } from './tab-options';
+import { wholesalerOrderIsPurchase } from '../services/catalog-orders';
 import { loadAllowedFeatures } from '../services/feature-api';
 import { loadWholesalerShell } from '../services/mobile-directory';
 import { CatalogListScreen } from '../screens/wholesaler/CatalogListScreen';
@@ -306,11 +307,41 @@ function AlertsRoute(): ReactElement {
     <AlertsScreen
       onBack={() => goBackFromMoreScreen(navigation)}
       onAction={(alert) => {
+        if (alert.type === 'LOW_STOCK') {
+          if (alert.relatedEntityId) {
+            navigation.navigate('Batch', { batchId: alert.relatedEntityId });
+          } else {
+            navigation.navigate('Stock');
+          }
+          return;
+        }
+        if (
+          (alert.type === 'PAYMENT_DUE' || alert.type === 'PAYMENT_OVERDUE') &&
+          alert.relatedEntityType === 'Customer' &&
+          alert.relatedEntityId
+        ) {
+          navigation.navigate('Customer', { customerId: alert.relatedEntityId });
+          return;
+        }
         if (alert.type.startsWith('ORDER_') && alert.relatedEntityId) {
-          tabs?.navigate('Orders', {
-            screen: 'Detail',
-            params: { orderId: alert.relatedEntityId },
-          });
+          const orderId = alert.relatedEntityId;
+          void wholesalerOrderIsPurchase(orderId)
+            .then((purchase) => {
+              if (purchase) {
+                navigation.navigate('Purchase', { orderId });
+                return;
+              }
+              tabs?.navigate('Orders', {
+                screen: 'Detail',
+                params: { orderId },
+              });
+            })
+            .catch(() => {
+              tabs?.navigate('Orders', {
+                screen: 'Detail',
+                params: { orderId },
+              });
+            });
           return;
         }
         if (alert.type.startsWith('LAB_') && alert.relatedEntityId) {

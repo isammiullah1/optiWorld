@@ -91,23 +91,33 @@ export function createWholesalerCounterRouter(): Router {
 
   router.get('/customers', ...shop, customersFeature, customers.list);
   router.post('/customers', ...shop, customersFeature, customers.create);
-  router.get('/customers/:id/prescriptions', ...shop, customersFeature, customers.prescriptions);
+  router.get(
+    '/customers/:id/prescriptions',
+    ...shop,
+    requireWholesalerAnyFeature(['billing', 'customers']),
+    customers.prescriptions,
+  );
   router.post(
     '/customers/:id/prescriptions',
     ...shop,
-    customersFeature,
+    requireWholesalerAnyFeature(['billing', 'customers']),
     customers.createPrescription,
   );
   router.patch(
     '/customers/:id/prescriptions/:prescriptionId',
     ...shop,
-    customersFeature,
+    requireWholesalerAnyFeature(['billing', 'customers']),
     customers.updatePrescription,
   );
   router.get('/customers/:id/ledger', ...admin, customersFeature, customers.ledger);
   router.get('/customers/:id/credit-bills', ...admin, customersFeature, customers.creditBills);
   router.post('/customers/:id/payments', ...admin, customersFeature, customers.payment);
-  router.get('/customers/:id', ...shop, customersFeature, customers.get);
+  router.get(
+    '/customers/:id',
+    ...shop,
+    requireWholesalerAnyFeature(['billing', 'customers']),
+    customers.get,
+  );
   router.patch('/customers/:id', ...shop, customersFeature, customers.update);
   router.delete('/customers/:id', ...shop, customersFeature, customers.remove);
 

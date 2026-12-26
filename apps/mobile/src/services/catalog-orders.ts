@@ -74,6 +74,22 @@ export async function loadRetailerOrders(status: OrderStatus | 'ALL'): Promise<R
   return payload.data;
 }
 
+export async function wholesalerOrderIsPurchase(orderId: string): Promise<boolean> {
+  const accessToken = await getAccessToken();
+  if (!accessToken) {
+    throw new CatalogRequestError('Sign in is required', 'UNAUTHORIZED');
+  }
+  const response = await fetch(`${API_BASE}/api/v1/orders/${orderId}`, {
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  const payload: unknown = await response.json().catch(() => null);
+  const envelope = z.object({ success: z.literal(true), data: z.unknown() }).safeParse(payload);
+  if (!response.ok || !envelope.success) {
+    throw new CatalogRequestError('This order could not be opened', 'NOT_FOUND');
+  }
+  return RetailerOrderDetailSchema.safeParse(envelope.data.data).success;
+}
+
 export async function loadRetailerOrder(orderId: string): Promise<RetailerOrderDetail> {
   const payload = await getJson(
     `/api/v1/orders/${orderId}`,

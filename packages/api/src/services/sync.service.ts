@@ -28,6 +28,7 @@ import {
   recordShopLabExpenses,
 } from './shop-lab-orders.service.js';
 import { AppError } from '../lib/errors.js';
+import { isShopOwner } from '../lib/shop-org.js';
 import { logger } from '../lib/logger.js';
 
 type LockedBatch = {
@@ -221,8 +222,8 @@ export async function resolveSyncConflict(
   request: ResolveConflictRequest,
 ): Promise<ResolveConflictResponse> {
   const orgId = requiredOrgId(auth);
-  if (request.resolution !== 'ACCEPT_SERVER' && auth.role !== 'OWNER') {
-    throw new AppError(403, 'FORBIDDEN', 'Only the retailer owner can resolve a sale');
+  if (request.resolution !== 'ACCEPT_SERVER' && !isShopOwner(auth)) {
+    throw new AppError(403, 'FORBIDDEN', 'Only the shop owner can resolve a sale');
   }
 
   if (request.resolution === 'ACCEPT_SERVER') {

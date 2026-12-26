@@ -51,7 +51,7 @@ export function SettingsScreen({ onBack }: { onBack?: () => void } = {}): React.
       .catch((caught: unknown) =>
         setError(caught instanceof Error ? caught.message : 'Settings could not be loaded'),
       );
-    if (user?.orgType === 'RETAILER') {
+    if (isShop) {
       void loadRetailerSession()
         .then((profile) => {
           setWhatsappNumber(profile.shop.whatsappNumber ?? '');
@@ -63,7 +63,7 @@ export function SettingsScreen({ onBack }: { onBack?: () => void } = {}): React.
         })
         .catch(() => undefined);
     }
-  }, [isShop, user?.orgType]);
+  }, [isShop]);
 
   return (
     <View style={styles.screen}>
@@ -97,7 +97,7 @@ export function SettingsScreen({ onBack }: { onBack?: () => void } = {}): React.
               }}
               style={[styles.input, thresholdError ? styles.inputBad : null]}
               value={threshold}
-              {...nextFieldProps(user?.orgType === 'RETAILER' ? whatsappRef : undefined)}
+              {...nextFieldProps(isShop ? whatsappRef : undefined)}
             />
             {thresholdError ? (
               <Text accessibilityRole="alert" style={styles.error}>
@@ -149,7 +149,7 @@ export function SettingsScreen({ onBack }: { onBack?: () => void } = {}): React.
             ) : null}
           </View>
         ) : null}
-        {user?.orgType === 'RETAILER' ? (
+        {isShop ? (
           <View style={styles.card}>
             <Text style={styles.section}>WhatsApp</Text>
             <ShopPhoneField

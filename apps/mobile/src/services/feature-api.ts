@@ -422,9 +422,7 @@ export function saveRetailerShop(
 }
 
 function shopLogoPath(): string {
-  return mobileOrgType() === 'WHOLESALER'
-    ? '/api/v1/wholesaler/shop-logo'
-    : '/api/v1/retailer/shop-logo';
+  return shopApi('/shop-logo');
 }
 
 export function uploadShopLogo(image: string, useForBillPad: boolean): Promise<ShopLogoResult> {

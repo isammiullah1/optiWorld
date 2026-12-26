@@ -1,4 +1,6 @@
 import type { AlertType, RetailerAlert } from '@optiworld/shared';
+
+import { shopOrderAlertPath, shopPagePath } from '@/lib/shop-scope';
 import {
   BadgeCheck,
   Banknote,
@@ -28,26 +30,28 @@ export function groupAlerts(alerts: readonly RetailerAlert[]): Record<AlertLane,
 export function alertHref(alert: RetailerAlert): string {
   const id = alert.relatedEntityId;
   if (alert.type === 'LOW_STOCK') {
-    return id ? `/retailer/inventory/${id}` : '/retailer/inventory';
+    return shopPagePath(id ? `/retailer/inventory/${id}` : '/retailer/inventory');
   }
   if (alert.type === 'PAYMENT_DUE' || alert.type === 'PAYMENT_OVERDUE') {
-    return alert.relatedEntityType === 'Customer' && id
-      ? `/retailer/customers/${id}`
-      : '/retailer/ledger';
+    return shopPagePath(
+      alert.relatedEntityType === 'Customer' && id
+        ? `/retailer/customers/${id}`
+        : '/retailer/ledger',
+    );
   }
   if (alert.type === 'LAB_JOB_STATUS' || alert.type === 'LAB_JOB_READY') {
-    return id ? `/retailer/lab-jobs/${id}` : '/retailer/lab-jobs';
+    return shopPagePath(id ? `/retailer/lab-jobs/${id}` : '/retailer/lab-jobs');
   }
   if (alert.type === 'CONNECTION_REQUEST') {
-    return '/retailer/laboratories';
+    return shopPagePath('/retailer/laboratories');
   }
   if (alert.type === 'INVOICE_REVIEW') {
-    return id ? `/retailer/billing/${id}` : '/retailer/reports/sales';
+    return shopPagePath(id ? `/retailer/billing/${id}` : '/retailer/reports/sales');
   }
   if (alert.type.startsWith('ORDER_')) {
-    return id ? `/retailer/orders/${id}` : '/retailer/orders';
+    return id ? shopOrderAlertPath(id) : shopPagePath('/retailer/orders');
   }
-  return '/retailer/alerts';
+  return shopPagePath('/retailer/alerts');
 }
 
 export function alertIcon(type: AlertType): LucideIcon {

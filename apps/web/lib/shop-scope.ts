@@ -37,6 +37,13 @@ export function shopApiPath(path: string): string {
   return path;
 }
 
+export function shopOrderAlertPath(orderId: string): string {
+  if (scope === 'wholesaler') {
+    return `/wholesaler/order-link/${orderId}`;
+  }
+  return `/retailer/orders/${orderId}`;
+}
+
 export function shopPagePath(path: string): string {
   if (scope !== 'wholesaler') {
     return path;
