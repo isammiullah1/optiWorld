@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactElement } from 'react';
+import { useCallback, useRef, useState, type ReactElement } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { ShopLabService } from '@optiworld/shared';
@@ -6,6 +6,7 @@ import type { ShopLabService } from '@optiworld/shared';
 import { AppHeader } from '../../components/shared';
 import { loadShopLabServices, saveShopLabService } from '../../services/feature-api';
 import { colors } from '../../theme/colors';
+import { nextFieldProps } from '../../utils/next-field';
 import { RevealScrollView } from '../../utils/reveal-section';
 
 export function ShopLabServicesScreen({
@@ -18,6 +19,8 @@ export function ShopLabServicesScreen({
   const [rows, setRows] = useState<ShopLabService[] | null>(null);
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
+  const nameRef = useRef<TextInput>(null);
+  const priceRef = useRef<TextInput>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [priceError, setPriceError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +62,7 @@ export function ShopLabServicesScreen({
           <View style={styles.add}>
             <Text style={styles.label}>New job</Text>
             <TextInput
+              ref={nameRef}
               accessibilityLabel="New lab job"
               value={name}
               onChangeText={(value) => {
@@ -66,10 +70,12 @@ export function ShopLabServicesScreen({
                 setNameError(null);
               }}
               style={[styles.input, nameError ? styles.inputBad : null]}
+              {...nextFieldProps(priceRef)}
             />
             {nameError ? <Text style={styles.fieldError}>{nameError}</Text> : null}
             <Text style={styles.label}>Price</Text>
             <TextInput
+              ref={priceRef}
               accessibilityLabel="New lab job price"
               value={price}
               onChangeText={(value) => {
@@ -78,6 +84,7 @@ export function ShopLabServicesScreen({
               }}
               keyboardType="decimal-pad"
               style={[styles.input, priceError ? styles.inputBad : null]}
+              {...nextFieldProps()}
             />
             {priceError ? <Text style={styles.fieldError}>{priceError}</Text> : null}
             <Pressable
@@ -140,6 +147,7 @@ function ServiceRow({
         accessibilityLabel={`${row.name} price`}
         editable={canEdit}
         value={price}
+        {...nextFieldProps()}
         onChangeText={(value) => {
           setPrice(value);
           setPriceError(null);

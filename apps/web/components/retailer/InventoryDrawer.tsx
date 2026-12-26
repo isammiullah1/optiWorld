@@ -21,7 +21,7 @@ import { CategoryField } from './CategoryField';
 
 const InventoryFormSchema = z
   .object({
-    prefix: z.string().trim().min(1, 'Enter a prefix').max(12),
+    prefix: z.string().trim().max(12),
     pricePart: z.string().trim().max(24),
     priceCode: z.string().trim().max(40),
     manualPriceCode: z.boolean(),
@@ -35,15 +35,21 @@ const InventoryFormSchema = z
     lowStockThreshold: z.string().regex(/^\d+$/, 'Enter a threshold'),
   })
   .superRefine((value, ctx) => {
-    if (value.manualPriceCode && value.priceCode.length === 0) {
-      ctx.addIssue({ code: 'custom', path: ['priceCode'], message: 'Enter a product code' });
-    }
-    if (!value.manualPriceCode && value.pricePart.length === 0) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['pricePart'],
-        message: 'Enter the price part of the code',
-      });
+    if (value.manualPriceCode) {
+      if (value.priceCode.length === 0) {
+        ctx.addIssue({ code: 'custom', path: ['priceCode'], message: 'Enter a product code' });
+      }
+    } else {
+      if (value.prefix.length === 0) {
+        ctx.addIssue({ code: 'custom', path: ['prefix'], message: 'Enter a prefix' });
+      }
+      if (value.pricePart.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['pricePart'],
+          message: 'Enter the price part of the code',
+        });
+      }
     }
     if (value.costPrice.length > 0 && !/^\d{1,10}(\.\d{1,2})?$/.test(value.costPrice)) {
       ctx.addIssue({ code: 'custom', path: ['costPrice'], message: 'Enter a cost price' });
@@ -208,13 +214,23 @@ function InventoryDrawerForm({
             </p>
           ) : null}
           <div className="grid min-w-0 grid-cols-2 gap-3">
-            <Field label="Prefix" error={form.formState.errors.prefix?.message}>
-              <input className={fieldClass} {...lockProps} {...form.register('prefix')} />
+            <Field label="Prefix" required={!manual} error={form.formState.errors.prefix?.message}>
+              <input
+                className={fieldClass}
+                aria-required={!manual}
+                {...lockProps}
+                {...form.register('prefix')}
+              />
             </Field>
-            <Field label="Suffix code" error={form.formState.errors.pricePart?.message}>
+            <Field
+              label="Suffix code"
+              required={!manual}
+              error={form.formState.errors.pricePart?.message}
+            >
               <input
                 className={fieldClass}
                 inputMode="numeric"
+                aria-required={!manual}
                 {...lockProps}
                 {...form.register('pricePart')}
               />
@@ -235,8 +251,13 @@ function InventoryDrawerForm({
             Set the product code manually
           </label>
           {manual ? (
-            <Field label="Product code" error={form.formState.errors.priceCode?.message}>
-              <input className={fieldClass} {...lockProps} {...form.register('priceCode')} />
+            <Field label="Product code" required error={form.formState.errors.priceCode?.message}>
+              <input
+                className={fieldClass}
+                aria-required="true"
+                {...lockProps}
+                {...form.register('priceCode')}
+              />
             </Field>
           ) : null}
           <Field label="Product name" error={form.formState.errors.productName?.message}>
@@ -323,15 +344,25 @@ function InventoryDrawerForm({
 function Field({
   label,
   error,
+  required = false,
   children,
 }: {
   label: string;
   error?: string;
+  required?: boolean;
   children: React.ReactNode;
 }): React.ReactElement {
   return (
     <label className="grid min-w-0 gap-1 text-sm text-ink2">
-      {label}
+      <span>
+        {label}
+        {required ? (
+          <span className="text-danger" aria-hidden="true">
+            {' '}
+            *
+          </span>
+        ) : null}
+      </span>
       {children}
       {error ? (
         <span role="alert" className="text-xs text-danger">

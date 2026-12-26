@@ -60,7 +60,7 @@ export function SalesReport({
         title={view === 'reports' ? 'Reports' : 'Sales'}
         subtitle={
           view === 'reports'
-            ? 'Daily summary, products, categories, and payment mix for this shop.'
+            ? 'Invoices, daily summary, products, categories, and payment mix for this shop.'
             : 'Invoices for this shop.'
         }
       />

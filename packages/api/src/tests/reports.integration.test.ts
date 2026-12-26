@@ -16,8 +16,11 @@ const otherEmail = 'reports-other@example.com';
 
 describe('retailer alerts and reports', () => {
   after(async () => {
+    await removeLabReportOrg('reports-lab@example.com');
     await removeOrg(ownerEmail);
     await removeOrg(otherEmail);
+    await removeOrg('reports-lab-shop@example.com');
+    await removeOrg('reports-lab-other@example.com');
     await closeRedis();
     await prisma.$disconnect();
   });
@@ -164,7 +167,20 @@ describe('retailer alerts and reports', () => {
     assert.equal(sales.body.data.creditTotal, '0.00');
     assert.match(sales.body.data.toReceive, /^\d+\.\d{2}$/);
     assert.equal(sales.body.data.topProducts[0].productName, 'Report Lens');
+    assert.equal(sales.body.data.labExpense, '0.00');
+    assert.deepEqual(sales.body.data.labExpenseRows, []);
     assert.equal(JSON.stringify(sales.body).includes('costPrice'), false);
+    const ownerInvoice = sales.body.data.invoices.find(
+      (invoice: { invoiceNumber: number }) => invoice.invoiceNumber === 1,
+    );
+    assert.ok(ownerInvoice);
+    assert.equal(ownerInvoice.discount, '0.00');
+    assert.equal(ownerInvoice.cash, '100.00');
+    assert.equal(ownerInvoice.credit, '0.00');
+    assert.equal(ownerInvoice.cost, '0.00');
+    assert.equal(ownerInvoice.labExpense, '0.00');
+    assert.equal(ownerInvoice.profit, '100.00');
+    assert.equal(ownerInvoice.margin, '100.00');
 
     const inventory = await request(app)
       .get(`/api/v1/retailer/reports/inventory?from=${today}&to=${today}`)
@@ -270,6 +286,20 @@ describe('retailer alerts and reports', () => {
       .get(`/api/v1/retailer/reports/sales?from=${today}&to=${today}`)
       .set('Authorization', `Bearer ${staffToken}`);
     assert.equal(staffSales.status, 200);
+    assert.equal(staffSales.body.data.labExpense, null);
+    assert.equal(staffSales.body.data.labExpenseRows, null);
+    assert.equal(staffSales.body.data.profit, null);
+    const staffInvoice = staffSales.body.data.invoices.find(
+      (invoice: { invoiceNumber: number }) => invoice.invoiceNumber === 1,
+    );
+    assert.ok(staffInvoice);
+    assert.equal(staffInvoice.discount, '0.00');
+    assert.equal(staffInvoice.cash, '100.00');
+    assert.equal(staffInvoice.credit, '0.00');
+    assert.equal(staffInvoice.cost, null);
+    assert.equal(staffInvoice.labExpense, null);
+    assert.equal(staffInvoice.profit, null);
+    assert.equal(staffInvoice.margin, null);
     const staffClear = await request(app)
       .post(`/api/v1/retailer/invoices/${creditInvoice.id}/clear-credit`)
       .set('Authorization', `Bearer ${staffToken}`);
@@ -293,7 +323,226 @@ describe('retailer alerts and reports', () => {
       .set('Authorization', `Bearer ${otherToken}`);
     assert.equal(outsider.body.data.invoiceCount, 0);
   });
+
+  it('lists lab expenses for the owner with invoice numbers and keeps staff out', async () => {
+    const labEmail = 'reports-lab@example.com';
+    const shopEmail = 'reports-lab-shop@example.com';
+    const otherShopEmail = 'reports-lab-other@example.com';
+    await removeLabReportOrg(labEmail);
+    await removeOrg(shopEmail);
+    await removeOrg(otherShopEmail);
+    const shop = await onboard('Lab Report Optics', shopEmail, 'Omar Report');
+    const otherShop = await onboard('Other Lab Report Optics', otherShopEmail, 'Noor Report');
+    const lab = await onboardLab('Report Lab', labEmail, 'Lab Report Admin');
+    const token = await activate(shop.orgId, shopEmail);
+    const otherToken = await activate(otherShop.orgId, otherShopEmail);
+    const today = new Date().toISOString().slice(0, 10);
+    const customer = await prisma.customer.create({
+      data: { orgId: shop.orgId, name: 'Lab Report Customer', phone: '+92 300 5550194' },
+    });
+    const invoice = await prisma.invoice.create({
+      data: {
+        orgId: shop.orgId,
+        customerId: customer.id,
+        invoiceNumber: 21,
+        status: 'PAID',
+        total: '2500.00',
+        paymentType: 'CASH',
+        issuedAt: new Date(),
+        items: {
+          create: {
+            productName: 'Lab Report Frame',
+            priceCode: 'LR-1',
+            quantity: 1,
+            unitPrice: '2500.00',
+            salePrice: '2500.00',
+          },
+        },
+      },
+    });
+    const otherCustomer = await prisma.customer.create({
+      data: { orgId: otherShop.orgId, name: 'Other Lab Customer', phone: '+92 300 5550195' },
+    });
+    const otherInvoice = await prisma.invoice.create({
+      data: {
+        orgId: otherShop.orgId,
+        customerId: otherCustomer.id,
+        invoiceNumber: 8,
+        status: 'PAID',
+        total: '900.00',
+        paymentType: 'CASH',
+        issuedAt: new Date(),
+      },
+    });
+    const issuedJob = await prisma.labJob.create({
+      data: {
+        labOrgId: lab.orgId,
+        retailerOrgId: shop.orgId,
+        retailerInvoiceId: invoice.id,
+        referenceNumber: 'OW-LAB-RPT-21A',
+        patientName: 'Lab Report Customer',
+        prescription: {},
+      },
+    });
+    const pendingJob = await prisma.labJob.create({
+      data: {
+        labOrgId: lab.orgId,
+        retailerOrgId: shop.orgId,
+        retailerInvoiceId: invoice.id,
+        referenceNumber: 'OW-LAB-RPT-21B',
+        patientName: 'Lab Report Customer',
+        prescription: {},
+      },
+    });
+    const otherJob = await prisma.labJob.create({
+      data: {
+        labOrgId: lab.orgId,
+        retailerOrgId: otherShop.orgId,
+        retailerInvoiceId: otherInvoice.id,
+        referenceNumber: 'OW-LAB-RPT-08',
+        patientName: 'Other Lab Customer',
+        prescription: {},
+      },
+    });
+    await prisma.labBill.create({
+      data: {
+        labOrgId: lab.orgId,
+        retailerOrgId: shop.orgId,
+        labJobId: issuedJob.id,
+        retailerInvoiceId: invoice.id,
+        status: 'ISSUED',
+        total: '800.00',
+        issuedAt: new Date(),
+        lines: { create: { serviceName: 'Fitting', listPrice: '800.00', unitPrice: '800.00' } },
+      },
+    });
+    await prisma.labBill.create({
+      data: {
+        labOrgId: lab.orgId,
+        retailerOrgId: shop.orgId,
+        labJobId: pendingJob.id,
+        retailerInvoiceId: invoice.id,
+        status: 'OPEN',
+        total: '150.00',
+        lines: { create: { serviceName: 'Tint', listPrice: '150.00', unitPrice: '150.00' } },
+      },
+    });
+    await prisma.labBill.create({
+      data: {
+        labOrgId: lab.orgId,
+        retailerOrgId: otherShop.orgId,
+        labJobId: otherJob.id,
+        retailerInvoiceId: otherInvoice.id,
+        status: 'ISSUED',
+        total: '500.00',
+        issuedAt: new Date(),
+        lines: { create: { serviceName: 'Cutting', listPrice: '500.00', unitPrice: '500.00' } },
+      },
+    });
+    const shopOrder = await prisma.shopLabOrder.create({
+      data: { orgId: shop.orgId, invoiceId: invoice.id, status: 'NEW' },
+    });
+    await prisma.shopLabExpense.createMany({
+      data: [
+        {
+          orgId: shop.orgId,
+          invoiceId: invoice.id,
+          orderId: shopOrder.id,
+          serviceName: 'Edging',
+          amount: '200.00',
+        },
+        {
+          orgId: shop.orgId,
+          invoiceId: invoice.id,
+          orderId: shopOrder.id,
+          serviceName: 'Coating',
+          amount: '100.00',
+        },
+      ],
+    });
+
+    const sales = await request(app)
+      .get(`/api/v1/retailer/reports/sales?from=${today}&to=${today}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(sales.status, 200);
+    assert.equal(sales.body.data.labExpense, '1100.00');
+    assert.equal(sales.body.data.labExpensePending, '150.00');
+    assert.equal(sales.body.data.labExpenseRows.length, 3);
+    const issuedLab = sales.body.data.labExpenseRows.find(
+      (row: { reference: string | null }) => row.reference === 'OW-LAB-RPT-21A',
+    );
+    const pendingLab = sales.body.data.labExpenseRows.find(
+      (row: { reference: string | null }) => row.reference === 'OW-LAB-RPT-21B',
+    );
+    const shopLab = sales.body.data.labExpenseRows.find(
+      (row: { laboratoryName: string }) => row.laboratoryName === 'Shop lab',
+    );
+    assert.equal(issuedLab.invoiceNumber, 21);
+    assert.equal(issuedLab.customerName, 'Lab Report Customer');
+    assert.equal(issuedLab.amount, '800.00');
+    assert.equal(issuedLab.status, 'ISSUED');
+    assert.equal(issuedLab.countsInProfit, true);
+    assert.equal(issuedLab.services, 'Fitting');
+    assert.equal(pendingLab.invoiceNumber, 21);
+    assert.equal(pendingLab.amount, '150.00');
+    assert.equal(pendingLab.status, 'PENDING');
+    assert.equal(pendingLab.countsInProfit, false);
+    assert.equal(shopLab.invoiceNumber, 21);
+    assert.equal(shopLab.amount, '300.00');
+    assert.equal(shopLab.status, 'ISSUED');
+    assert.equal(shopLab.countsInProfit, true);
+    assert.match(shopLab.services, /Edging/);
+    assert.match(shopLab.services, /Coating/);
+    assert.equal(
+      sales.body.data.labExpenseRows.some(
+        (row: { invoiceNumber: number }) => row.invoiceNumber === 8,
+      ),
+      false,
+    );
+
+    await prisma.user.update({ where: { email: shopEmail }, data: { role: 'STAFF' } });
+    const staffToken = await activate(shop.orgId, shopEmail);
+    const staffSales = await request(app)
+      .get(`/api/v1/retailer/reports/sales?from=${today}&to=${today}`)
+      .set('Authorization', `Bearer ${staffToken}`);
+    assert.equal(staffSales.status, 200);
+    assert.equal(staffSales.body.data.labExpense, null);
+    assert.equal(staffSales.body.data.labExpensePending, null);
+    assert.equal(staffSales.body.data.labExpenseRows, null);
+    assert.equal(JSON.stringify(staffSales.body).includes('800.00'), false);
+    assert.equal(JSON.stringify(staffSales.body).includes('150.00'), false);
+
+    const outsider = await request(app)
+      .get(`/api/v1/retailer/reports/sales?from=${today}&to=${today}`)
+      .set('Authorization', `Bearer ${otherToken}`);
+    assert.equal(outsider.status, 200);
+    assert.equal(outsider.body.data.labExpense, '500.00');
+    assert.equal(outsider.body.data.labExpenseRows.length, 1);
+    assert.equal(outsider.body.data.labExpenseRows[0].invoiceNumber, 8);
+
+    await removeLabReportOrg(labEmail);
+    await removeOrg(shopEmail);
+    await removeOrg(otherShopEmail);
+  });
 });
+
+async function onboardLab(
+  businessName: string,
+  email: string,
+  fullName: string,
+): Promise<{ orgId: string }> {
+  const created = await request(app).post('/api/v1/onboarding/complete').send({
+    orgType: 'LABORATORY',
+    businessName,
+    city: 'Lahore',
+    phone: '+92 300 5550196',
+    fullName,
+    email,
+    password,
+  });
+  assert.equal(created.status, 201);
+  return { orgId: created.body.data.user.orgId as string };
+}
 
 async function onboard(
   businessName: string,
@@ -321,6 +570,27 @@ async function activate(orgId: string, email: string): Promise<string> {
   const login = await request(app).post('/api/v1/auth/login').send({ email, password });
   assert.equal(login.status, 200);
   return login.body.data.accessToken as string;
+}
+
+async function removeLabReportOrg(address: string): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { email: address } });
+  if (!user?.orgId) {
+    return;
+  }
+  const orgId = user.orgId;
+  const jobs = await prisma.labJob.findMany({ where: { labOrgId: orgId }, select: { id: true } });
+  const jobIds = jobs.map((job) => job.id);
+  await prisma.labBillLine.deleteMany({ where: { labBill: { labOrgId: orgId } } });
+  await prisma.labBillAdjustment.deleteMany({ where: { labBill: { labOrgId: orgId } } });
+  await prisma.labBill.deleteMany({ where: { labOrgId: orgId } });
+  await prisma.labJobStatusHistory.deleteMany({ where: { labJobId: { in: jobIds } } });
+  await prisma.labJob.deleteMany({ where: { labOrgId: orgId } });
+  await prisma.alert.deleteMany({ where: { orgId } });
+  await prisma.auditLog.deleteMany({ where: { orgId } });
+  await prisma.subscription.deleteMany({ where: { orgId } });
+  await prisma.refreshToken.deleteMany({ where: { userId: user.id } });
+  await prisma.user.deleteMany({ where: { orgId } });
+  await prisma.organisation.delete({ where: { id: orgId } });
 }
 
 async function removeOrg(address: string): Promise<void> {

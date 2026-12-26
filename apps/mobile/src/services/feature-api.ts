@@ -3,6 +3,8 @@ import {
   CreditReportSchema,
   CustomerReportSchema,
   DeliveryListSchema,
+  HandOverPendingOrderResultSchema,
+  PendingOrderListSchema,
   AdjustLabStockSchema,
   AdjustStockSchema,
   CreateInventorySchema,
@@ -17,6 +19,8 @@ import {
   LabServiceSchema,
   LabSessionProfileSchema,
   LedgerSummarySchema,
+  ReminderSendResultSchema,
+  SendPaymentReminderSchema,
   QuoteRequestSchema,
   RetailerSessionProfileSchema,
   RetailerSettingsSchema,
@@ -29,6 +33,8 @@ import {
   UpdateShopLabOrderNotesSchema,
   UpdateInventorySchema,
   UpdateWholesalerListingProfileSchema,
+  AddWholesalerBookChargeSchema,
+  ReceiveRetailerCreditSchema,
   WholesalerAccessSchema,
   WholesalerLedgerSchema,
   WholesalerListingProfileSchema,
@@ -36,6 +42,9 @@ import {
   type CreditReport,
   type CustomerReport,
   type DeliveryList,
+  type HandOverPendingOrderRequest,
+  type HandOverPendingOrderResult,
+  type PendingOrderList,
   type AdjustStockRequest,
   type CreateInventoryRequest,
   type InventoryBatchRecord,
@@ -49,6 +58,8 @@ import {
   type LabServiceRow,
   type SaveLabServiceRequest,
   type LedgerSummary,
+  type ReminderSendResult,
+  type SendPaymentReminderRequest,
   type QuoteRequest,
   type RetailerSessionProfile,
   type RetailerSettings,
@@ -63,6 +74,8 @@ import {
   type UpdateShopLabOrderRequest,
   type UpdateInventoryRequest,
   type UpdateWholesalerListingProfileRequest,
+  type AddWholesalerBookChargeRequest,
+  type ReceiveRetailerCreditRequest,
   type WholesalerLedger,
   type WholesalerListingProfile,
 } from '@optiworld/shared';
@@ -144,6 +157,17 @@ export function loadShopAging(): Promise<AgingReport> {
 
 export function sendPaymentReminders(customerIds: string[]): Promise<void> {
   return sendOk(shopApi('/reminders/send'), 'POST', { customerIds });
+}
+
+export function sendShopPaymentReminders(
+  customerIds: string[],
+  note?: string,
+): Promise<ReminderSendResult> {
+  const body: SendPaymentReminderRequest = SendPaymentReminderSchema.parse({
+    customerIds,
+    ...(note?.trim() ? { note: note.trim() } : {}),
+  });
+  return send('/api/v1/whatsapp/send-payment-reminder', 'POST', body, ReminderSendResultSchema);
 }
 
 export function loadCustomerReport(from: string, to: string): Promise<CustomerReport> {
@@ -372,7 +396,7 @@ export function loadOrgIdentity(): Promise<OrgIdentity> {
       logoUrl: null,
     }));
   }
-  return getData('/api/v1/retailer/profile', RetailerSessionProfileSchema).then((profile) => ({
+  return getData(shopApi('/profile'), RetailerSessionProfileSchema).then((profile) => ({
     name: profile.shop.name,
     phone: profile.shop.phone,
     city: profile.shop.city,
@@ -383,14 +407,14 @@ export function loadOrgIdentity(): Promise<OrgIdentity> {
 }
 
 export function loadRetailerSession(): Promise<RetailerSessionProfile> {
-  return getData('/api/v1/retailer/profile', RetailerSessionProfileSchema);
+  return getData(shopApi('/profile'), RetailerSessionProfileSchema);
 }
 
 export function saveRetailerShop(
   input: UpdateRetailerShopProfileRequest,
 ): Promise<RetailerSessionProfile> {
   return send(
-    '/api/v1/retailer/profile',
+    shopApi('/profile'),
     'PATCH',
     UpdateRetailerShopProfileSchema.parse(input),
     RetailerSessionProfileSchema,
@@ -398,9 +422,7 @@ export function saveRetailerShop(
 }
 
 function shopLogoPath(): string {
-  return mobileOrgType() === 'WHOLESALER'
-    ? '/api/v1/wholesaler/shop-logo'
-    : '/api/v1/retailer/shop-logo';
+  return shopApi('/shop-logo');
 }
 
 export function uploadShopLogo(image: string, useForBillPad: boolean): Promise<ShopLogoResult> {
@@ -456,15 +478,31 @@ export async function removeBillLogo(): Promise<RetailerSettings> {
 }
 
 export function loadDeliveries(): Promise<DeliveryList> {
-  return getData('/api/v1/retailer/deliveries', DeliveryListSchema);
+  return getData(shopApi('/deliveries'), DeliveryListSchema);
+}
+
+export function loadPendingOrders(): Promise<PendingOrderList> {
+  return getData(shopApi('/pending-orders'), PendingOrderListSchema);
+}
+
+export function handOverPendingOrder(
+  invoiceId: string,
+  body: HandOverPendingOrderRequest,
+): Promise<HandOverPendingOrderResult> {
+  return send(
+    shopApi(`/pending-orders/${invoiceId}/hand-over`),
+    'POST',
+    body,
+    HandOverPendingOrderResultSchema,
+  );
 }
 
 export function markDelivered(deliveryId: string): Promise<void> {
-  return sendOk(`/api/v1/retailer/deliveries/${deliveryId}/deliver`, 'POST', {});
+  return sendOk(shopApi(`/deliveries/${deliveryId}/deliver`), 'POST', {});
 }
 
 export function loadRetailerLabBills(range?: { from?: string; to?: string }): Promise<LabBill[]> {
-  return getData(`/api/v1/retailer/lab-bills${billQuery(range)}`, z.array(LabBillSchema));
+  return getData(`${shopApi('/lab-bills')}${billQuery(range)}`, z.array(LabBillSchema));
 }
 
 export function loadLabBills(range?: { from?: string; to?: string }): Promise<LabBill[]> {
@@ -530,6 +568,26 @@ export function createWholesalerBookAccount(input: {
   openingBalance: string;
 }): Promise<WholesalerLedger> {
   return send('/api/v1/wholesaler/ledger/accounts', 'POST', input, WholesalerLedgerSchema);
+}
+
+export function receiveRetailerCredit(
+  input: ReceiveRetailerCreditRequest,
+): Promise<WholesalerLedger> {
+  const body = ReceiveRetailerCreditSchema.parse(input);
+  return send('/api/v1/wholesaler/ledger/payments', 'POST', body, WholesalerLedgerSchema);
+}
+
+export function addWholesalerBookCharge(
+  accountId: string,
+  input: AddWholesalerBookChargeRequest,
+): Promise<WholesalerLedger> {
+  const body = AddWholesalerBookChargeSchema.parse(input);
+  return send(
+    `/api/v1/wholesaler/ledger/accounts/${accountId}/charges`,
+    'POST',
+    body,
+    WholesalerLedgerSchema,
+  );
 }
 
 export function loadQuoteRequests(): Promise<QuoteRequest[]> {

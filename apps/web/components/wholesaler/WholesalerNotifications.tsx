@@ -273,7 +273,7 @@ function wholesalerHref(alert: RetailerAlert): string {
     return '/wholesaler/retailers';
   }
   if (alert.relatedEntityType === 'Order' && alert.relatedEntityId) {
-    return `/wholesaler/orders/${alert.relatedEntityId}`;
+    return `/wholesaler/order-link/${alert.relatedEntityId}`;
   }
   if (alert.type.startsWith('ORDER_')) {
     return '/wholesaler/orders';

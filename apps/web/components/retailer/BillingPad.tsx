@@ -9,7 +9,7 @@ import {
   type ConnectedLab,
   type InventorySearchHit,
 } from '@optiworld/shared';
-import { Fragment, type ReactElement } from 'react';
+import { Fragment, useEffect, useRef, type ReactElement } from 'react';
 import { EyeOff, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -47,6 +47,8 @@ export function BillingPad({
   makeDelivery,
   deliveryAddress,
   deliveryCharge,
+  handoverPending,
+  handoverLocked,
   assignAllToLab,
   billLabId,
   busy,
@@ -70,6 +72,7 @@ export function BillingPad({
   onMakeDelivery,
   onDeliveryAddress,
   onDeliveryCharge,
+  onHandoverPending,
   onAssignAll,
   onBillLab,
   ownLab = false,
@@ -104,6 +107,8 @@ export function BillingPad({
   makeDelivery: boolean;
   deliveryAddress: string;
   deliveryCharge: string;
+  handoverPending: boolean;
+  handoverLocked: boolean;
   assignAllToLab: boolean;
   billLabId: string;
   busy: boolean;
@@ -127,6 +132,7 @@ export function BillingPad({
   onMakeDelivery: (value: boolean) => void;
   onDeliveryAddress: (value: string) => void;
   onDeliveryCharge: (value: string) => void;
+  onHandoverPending: (value: boolean) => void;
   onAssignAll: (value: boolean) => void;
   onBillLab: (labOrgId: string) => void;
   ownLab?: boolean;
@@ -143,6 +149,14 @@ export function BillingPad({
   dense?: boolean;
 }): React.ReactElement {
   const heading = billHeading.trim() || shopName || 'Shop';
+  const deliveryAddressRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!makeDelivery) {
+      return;
+    }
+    deliveryAddressRef.current?.focus();
+  }, [makeDelivery]);
   const needle = query.trim().toLowerCase();
   const matches = needle
     ? products.filter(
@@ -467,20 +481,27 @@ export function BillingPad({
                 <span className="text-ink">{formatRupee(subtotal)}</span>
               </div>
               <div className="grid gap-2 text-ink2">
-                <span>Discount</span>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{discountMode === 'AMOUNT' ? 'Discount Amount' : 'Discount %'}</span>
                   <button
                     type="button"
                     onClick={() => onDiscountMode(discountMode === 'AMOUNT' ? 'PERCENT' : 'AMOUNT')}
-                    className="rounded-full bg-action-soft px-2 py-1 text-xs text-action"
+                    aria-label={
+                      discountMode === 'AMOUNT'
+                        ? 'Switch discount to percent'
+                        : 'Switch discount to amount'
+                    }
+                    className="rounded-full bg-white px-2 py-1 text-xs text-action"
                   >
-                    {discountMode === 'AMOUNT' ? 'Amount' : '%'}
+                    {discountMode === 'AMOUNT' ? '%' : 'Amount'}
                   </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
                   <input
-                    aria-label="Discount"
+                    aria-label={discountMode === 'AMOUNT' ? 'Discount Amount' : 'Discount percent'}
                     value={discountInput}
                     onChange={(event) => onDiscountInput(event.target.value)}
-                    className="min-w-0 w-20 flex-1 rounded-lg border border-line bg-white px-2 py-1 text-sm text-ink"
+                    className="min-h-11 min-w-0 w-20 flex-1 rounded-lg border border-ink3 bg-white px-2 py-1 text-sm text-ink outline-none focus:border-action"
                   />
                   <span className="text-ink">{formatRupee(discount)}</span>
                 </div>
@@ -612,6 +633,20 @@ export function BillingPad({
               <label className="flex min-h-[44px] items-center gap-2 text-sm text-ink">
                 <input
                   type="checkbox"
+                  checked={handoverPending}
+                  disabled={handoverLocked}
+                  onChange={(event) => onHandoverPending(event.target.checked)}
+                  className="h-4 w-4 accent-action disabled:accent-ink3"
+                />
+                Not handed over yet
+              </label>
+              <p className="text-xs text-ink3">
+                Keep this bill in Pending orders until the customer collects it or the shop delivers
+                it.
+              </p>
+              <label className="flex min-h-[44px] items-center gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
                   checked={makeDelivery}
                   onChange={(event) => onMakeDelivery(event.target.checked)}
                   className="h-4 w-4 accent-action"
@@ -623,6 +658,7 @@ export function BillingPad({
                   <label className="grid gap-1 text-xs text-ink2">
                     Address
                     <input
+                      ref={deliveryAddressRef}
                       aria-label="Delivery address"
                       value={deliveryAddress}
                       maxLength={300}

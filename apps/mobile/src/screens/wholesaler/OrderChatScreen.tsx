@@ -41,6 +41,7 @@ import {
   type ChatItem,
   type ChatMessage,
 } from './order-chat-model';
+import { nextFieldProps } from '../../utils/next-field';
 
 const MESSAGE_LIMIT = 500;
 
@@ -547,6 +548,7 @@ export function OrderChatScreen(props: OrderChatScreenProps): React.ReactElement
           placeholder="Write a message"
           placeholderTextColor={colors.ink3}
           style={styles.input}
+          {...nextFieldProps()}
         />
         <Pressable
           accessibilityLabel="Send"

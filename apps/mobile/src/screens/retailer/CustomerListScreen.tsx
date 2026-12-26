@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -31,6 +31,7 @@ import {
 import { colors } from '../../theme/colors';
 import { glass } from '../../theme/glass';
 import { issuesFromZod } from '../../utils/field-issues';
+import { nextFieldProps, type FieldRef, type NextFieldTarget } from '../../utils/next-field';
 import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
 
 type CustomerListScreenProps = {
@@ -110,6 +111,20 @@ export function CustomerListScreen({
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const nameRef = useRef<TextInput>(null);
+  const whatsappRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const dobRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInput>(null);
+  const addressRef = useRef<TextInput>(null);
+  const creditRef = useRef<TextInput>(null);
+  const currentCreditRef = useRef<TextInput>(null);
+  const notesRef = useRef<TextInput>(null);
+  const filterSearchRef = useRef<TextInput>(null);
+  const minAgeRef = useRef<TextInput>(null);
+  const maxAgeRef = useRef<TextInput>(null);
+  const minOutstandingRef = useRef<TextInput>(null);
+  const maxOutstandingRef = useRef<TextInput>(null);
   const [removing, setRemoving] = useState<CustomerListItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -307,6 +322,8 @@ export function CustomerListScreen({
               value={name}
               error={issues.name}
               maxLength={120}
+              inputRef={nameRef}
+              nextField={whatsappRef}
               onChange={(value) => {
                 setName(value);
                 setIssues((current) => ({ ...current, name: '' }));
@@ -318,6 +335,8 @@ export function CustomerListScreen({
               accessibilityLabel="WhatsApp number"
               value={whatsappNumber}
               error={issues.whatsappNumber}
+              inputRef={whatsappRef}
+              nextField={phoneRef}
               onChange={(value) => {
                 setWhatsappNumber(value);
                 setIssues((current) => ({ ...current, whatsappNumber: '' }));
@@ -328,6 +347,8 @@ export function CustomerListScreen({
               accessibilityLabel="Phone number"
               value={phone}
               error={issues.phone}
+              inputRef={phoneRef}
+              nextField={dobRef}
               onChange={(value) => {
                 setPhone(value);
                 setIssues((current) => ({ ...current, phone: '' }));
@@ -354,6 +375,8 @@ export function CustomerListScreen({
               error={issues.dateOfBirth}
               placeholder="YYYY-MM-DD"
               maxLength={10}
+              inputRef={dobRef}
+              nextField={emailRef}
               onChange={setDateOfBirth}
             />
             <Field
@@ -362,6 +385,8 @@ export function CustomerListScreen({
               error={issues.email}
               maxLength={160}
               keyboard="email-address"
+              inputRef={emailRef}
+              nextField={addressRef}
               onChange={setEmail}
             />
             <Field
@@ -370,6 +395,8 @@ export function CustomerListScreen({
               error={issues.address}
               maxLength={500}
               multiline
+              inputRef={addressRef}
+              nextField={creditRef}
               onChange={setAddress}
             />
             <Field
@@ -377,6 +404,8 @@ export function CustomerListScreen({
               value={creditLimit}
               error={issues.creditLimit}
               keyboard="decimal-pad"
+              inputRef={creditRef}
+              nextField={[currentCreditRef, notesRef]}
               onChange={setCreditLimit}
             />
             {editingId ? null : (
@@ -387,6 +416,8 @@ export function CustomerListScreen({
                   error={issues.currentCredit}
                   placeholder="0.00"
                   keyboard="decimal-pad"
+                  inputRef={currentCreditRef}
+                  nextField={notesRef}
                   onChange={setCurrentCredit}
                 />
                 <Text style={styles.hint}>
@@ -400,6 +431,7 @@ export function CustomerListScreen({
               error={issues.notes}
               maxLength={2000}
               multiline
+              inputRef={notesRef}
               onChange={setNotes}
             />
             <Pressable disabled={saving} onPress={save} style={styles.primary}>
@@ -611,6 +643,7 @@ export function CustomerListScreen({
             >
               <Text style={styles.label}>Search customers</Text>
               <TextInput
+                ref={filterSearchRef}
                 accessibilityLabel="Search customers"
                 value={draft.q}
                 onChangeText={(q) => setDraft((current) => ({ ...current, q }))}
@@ -618,6 +651,7 @@ export function CustomerListScreen({
                 placeholderTextColor={colors.ink3}
                 maxLength={120}
                 style={styles.input}
+                {...nextFieldProps(minAgeRef)}
               />
               <Text style={styles.label}>Gender</Text>
               <View style={styles.row}>
@@ -647,6 +681,8 @@ export function CustomerListScreen({
                     value={draft.minAge}
                     keyboard="number-pad"
                     maxLength={3}
+                    inputRef={minAgeRef}
+                    nextField={maxAgeRef}
                     onChange={(minAge) =>
                       setDraft((current) => ({
                         ...current,
@@ -661,6 +697,8 @@ export function CustomerListScreen({
                     value={draft.maxAge}
                     keyboard="number-pad"
                     maxLength={3}
+                    inputRef={maxAgeRef}
+                    nextField={minOutstandingRef}
                     onChange={(maxAge) =>
                       setDraft((current) => ({
                         ...current,
@@ -676,6 +714,8 @@ export function CustomerListScreen({
                     label="Outstanding from"
                     value={draft.minOutstanding}
                     keyboard="decimal-pad"
+                    inputRef={minOutstandingRef}
+                    nextField={maxOutstandingRef}
                     onChange={(minOutstanding) =>
                       setDraft((current) => ({ ...current, minOutstanding }))
                     }
@@ -686,6 +726,7 @@ export function CustomerListScreen({
                     label="Outstanding up to"
                     value={draft.maxOutstanding}
                     keyboard="decimal-pad"
+                    inputRef={maxOutstandingRef}
                     onChange={(maxOutstanding) =>
                       setDraft((current) => ({ ...current, maxOutstanding }))
                     }
@@ -750,6 +791,8 @@ function Field({
   maxLength,
   multiline = false,
   keyboard,
+  inputRef,
+  nextField,
   onChange,
 }: {
   label: string;
@@ -759,12 +802,15 @@ function Field({
   maxLength?: number;
   multiline?: boolean;
   keyboard?: 'email-address' | 'decimal-pad' | 'number-pad';
+  inputRef?: FieldRef;
+  nextField?: NextFieldTarget;
   onChange: (value: string) => void;
 }): React.ReactElement {
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
+        ref={inputRef}
         accessibilityLabel={label}
         keyboardType={keyboard}
         maxLength={maxLength}
@@ -774,6 +820,7 @@ function Field({
         placeholderTextColor={colors.ink3}
         style={[styles.input, multiline ? styles.area : null, error ? styles.inputBad : null]}
         value={value}
+        {...nextFieldProps(nextField)}
       />
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>

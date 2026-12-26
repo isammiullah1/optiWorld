@@ -14,6 +14,7 @@ export const AgingRowSchema = z.object({
   days90plus: money,
   total: money,
   status: z.enum(AGING_STATUSES),
+  pendingDays: z.number().int().nonnegative(),
   dueOn: z.string(),
   preview: z.string(),
   remindersSentAt: z.array(z.string().datetime()).default([]),

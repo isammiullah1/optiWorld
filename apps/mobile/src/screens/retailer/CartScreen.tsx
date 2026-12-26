@@ -13,6 +13,7 @@ import {
 import type { LinePrescriptionInput } from '@optiworld/shared';
 
 import { colors } from '../../theme/colors';
+import { mappedFieldRef, nextFieldProps, type FieldRef } from '../../utils/next-field';
 
 export type CartLine = {
   lineId: string;
@@ -55,6 +56,8 @@ type CartScreenProps = {
 
 export function CartScreen(props: CartScreenProps): ReactElement {
   const height = useRef(new Animated.Value(88)).current;
+  const priceRefs = useRef<Record<string, FieldRef>>({});
+  const discountRef = useRef<TextInput>(null);
   const onExpandedRef = useRef(props.onExpanded);
   onExpandedRef.current = props.onExpanded;
 
@@ -112,42 +115,49 @@ export function CartScreen(props: CartScreenProps): ReactElement {
       </View>
       {props.expanded ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-          {props.lines.map((line) => (
-            <View key={line.lineId} style={styles.line}>
-              <Text style={styles.name}>{line.productName}</Text>
-              <Text style={styles.code}>{line.priceCode}</Text>
-              <View style={styles.row}>
-                <Pressable
-                  accessibilityLabel="Decrease quantity"
-                  onPress={() => props.onChangeQty(line.inventoryBatchId, -1)}
-                  style={styles.step}
-                >
-                  <Text style={styles.stepText}>−</Text>
-                </Pressable>
-                <Text style={styles.qty}>{line.quantity}</Text>
-                <Pressable
-                  accessibilityLabel="Increase quantity"
-                  onPress={() => props.onChangeQty(line.inventoryBatchId, 1)}
-                  style={styles.step}
-                >
-                  <Text style={styles.stepText}>+</Text>
-                </Pressable>
-                <TextInput
-                  keyboardType="decimal-pad"
-                  onChangeText={(value) => props.onChangePrice(line.inventoryBatchId, value)}
-                  style={styles.price}
-                  value={line.unitPrice}
-                />
-                <Pressable
-                  accessibilityLabel="Remove item"
-                  onPress={() => props.onRemove(line.inventoryBatchId)}
-                  style={styles.step}
-                >
-                  <Text style={styles.remove}>×</Text>
-                </Pressable>
+          {props.lines.map((line, index) => {
+            const priceRef = mappedFieldRef(priceRefs, line.lineId);
+            const nextLine = props.lines[index + 1];
+            const nextField = nextLine ? mappedFieldRef(priceRefs, nextLine.lineId) : discountRef;
+            return (
+              <View key={line.lineId} style={styles.line}>
+                <Text style={styles.name}>{line.productName}</Text>
+                <Text style={styles.code}>{line.priceCode}</Text>
+                <View style={styles.row}>
+                  <Pressable
+                    accessibilityLabel="Decrease quantity"
+                    onPress={() => props.onChangeQty(line.inventoryBatchId, -1)}
+                    style={styles.step}
+                  >
+                    <Text style={styles.stepText}>−</Text>
+                  </Pressable>
+                  <Text style={styles.qty}>{line.quantity}</Text>
+                  <Pressable
+                    accessibilityLabel="Increase quantity"
+                    onPress={() => props.onChangeQty(line.inventoryBatchId, 1)}
+                    style={styles.step}
+                  >
+                    <Text style={styles.stepText}>+</Text>
+                  </Pressable>
+                  <TextInput
+                    ref={priceRef}
+                    keyboardType="decimal-pad"
+                    onChangeText={(value) => props.onChangePrice(line.inventoryBatchId, value)}
+                    style={styles.price}
+                    value={line.unitPrice}
+                    {...nextFieldProps(nextField)}
+                  />
+                  <Pressable
+                    accessibilityLabel="Remove item"
+                    onPress={() => props.onRemove(line.inventoryBatchId)}
+                    style={styles.step}
+                  >
+                    <Text style={styles.remove}>×</Text>
+                  </Pressable>
+                </View>
               </View>
-            </View>
-          ))}
+            );
+          })}
           <Text style={styles.meta}>Subtotal ₨ {props.subtotal}</Text>
           <View style={styles.row}>
             <Pressable
@@ -163,12 +173,14 @@ export function CartScreen(props: CartScreenProps): ReactElement {
               <Text style={styles.stepText}>%</Text>
             </Pressable>
             <TextInput
+              ref={discountRef}
               keyboardType="decimal-pad"
               onChangeText={props.onDiscountValue}
               placeholder="Discount"
               placeholderTextColor={colors.ink3}
               style={styles.price}
               value={props.discountValue}
+              {...nextFieldProps()}
             />
           </View>
           <Text style={styles.meta}>Discount ₨ {props.discount}</Text>

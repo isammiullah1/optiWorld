@@ -36,6 +36,16 @@ export async function downloadAgingFile(format: 'xlsx' | 'pdf'): Promise<void> {
   });
 }
 
+export async function downloadKhaataExport(format: 'xlsx' | 'pdf', query = ''): Promise<void> {
+  await saveAuthedFile({
+    path:
+      format === 'xlsx'
+        ? `${shopApi('/khaata/export')}${query}`
+        : `${shopApi('/khaata/export-pdf')}${query}`,
+    filename: `khaata.${format}`,
+  });
+}
+
 export async function downloadOrderActivityFile(
   from: string,
   to: string,
@@ -72,7 +82,7 @@ export async function downloadLabBillFile(
   if (range.to) {
     params.set('to', range.to);
   }
-  const root = kind === 'lab' ? '/api/v1/lab/bills/export' : '/api/v1/retailer/lab-bills/export';
+  const root = kind === 'lab' ? '/api/v1/lab/bills/export' : shopApi('/lab-bills/export');
   await saveAuthedFile({
     path: `${root}?${params.toString()}`,
     filename: `${kind === 'lab' ? 'lab-income' : 'lab-expense'}.${format}`,

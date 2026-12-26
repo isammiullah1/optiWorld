@@ -10,6 +10,7 @@ import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
 import { CustomerPhoneField } from '@/components/retailer/CustomerPhoneField';
+import { isShopOwnerRole } from '@/lib/shop-scope';
 import { loadRetailerSettings, saveRetailerSettings } from './inventory-api';
 import { ReminderSlip } from './ReminderSlip';
 import { loadRetailerProfile, saveRetailerShopProfile } from './retailer-account-api';
@@ -17,7 +18,7 @@ import { loadRetailerProfile, saveRetailerShopProfile } from './retailer-account
 export function ReminderSettings(): React.ReactElement {
   const { data: session, status } = useSession();
   const token = session?.accessToken;
-  const isOwner = session?.user.role === 'OWNER';
+  const isOwner = isShopOwnerRole(session?.user.role);
   const sessionReady = status !== 'loading';
   const [settings, setSettings] = useState<RetailerSettings | null>(null);
   const [profile, setProfile] = useState<RetailerSessionProfile | null>(null);

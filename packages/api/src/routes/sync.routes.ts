@@ -10,8 +10,8 @@ import { requireRole } from '../middleware/require-role.middleware.js';
 const retailerChain = [
   requireAuth,
   requireActiveOrg,
-  requireOrgType('RETAILER'),
-  requireRole('OWNER', 'STAFF'),
+  requireOrgType('RETAILER', 'WHOLESALER'),
+  requireRole('OWNER', 'STAFF', 'ADMIN', 'ORDER_HANDLER'),
   requireActiveSubscription,
 ] as const;
 

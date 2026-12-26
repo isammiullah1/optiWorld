@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { DeliveryRow, InventoryBatchRecord } from '@optiworld/shared';
 import type { WholesalerRetailerConnection } from '@optiworld/shared';
 import {
   CreateRetailerStaffSchema,
-  CreateWholesalerBookAccountSchema,
   JOB_STATUS_LABEL,
   LAB_FEATURE_LABELS,
   LAB_FEATURES,
@@ -17,6 +16,7 @@ import {
   WHOLESALER_FEATURES,
 } from '@optiworld/shared';
 import { issuesFromZod } from '../../utils/field-issues';
+import { nextFieldProps } from '../../utils/next-field';
 import { ShopPhoneField } from '../../components/shared';
 
 import { loadOrgAlerts } from '../../services/alerts';
@@ -25,7 +25,6 @@ import { recentUtcRange } from '../../services/mobile-directory';
 import { loadWholesalerRetailers } from '../../services/mobile-directory';
 import {
   createStaff,
-  createWholesalerBookAccount,
   loadBillPad,
   loadAllowedFeatures,
   loadLabIncome,
@@ -36,26 +35,24 @@ import {
   loadQuoteRequests,
   removeShopLogo,
   uploadShopLogo,
-  loadShopAging,
-  loadShopLedger,
   loadShopStock,
   loadStaff,
-  loadWholesalerLedger,
   saveShopSettings,
   saveListingProfile,
   setConnectionVisibility,
   type StaffRow,
 } from '../../services/feature-api';
-import { mobileOrgType } from '../../services/shop-scope';
 import { useSignedInUser } from '../../navigation/session';
 import { BillLogoControls } from './BillLogo';
 import { colors } from '../../theme/colors';
 import { RecordCard, ShopIdentity } from '../../components/shared';
 import { GlassCard } from '../../components/shared/PastelGlass';
 import { glass } from '../../theme/glass';
-import { InfoCard, ScreenScaffold, StatTile } from '../shared/ScreenScaffold';
+import { InfoCard, ScreenScaffold } from '../shared/ScreenScaffold';
 import { AddLabJobForm } from '../laboratory/AddLabJobForm';
 import { LabBillList } from './LabBillList';
+import { ShopLedgerScreen } from './ShopLedgerScreen';
+import { WholesalerBookLedger } from './WholesalerBookLedger';
 
 export { SalesReportScreen, SalesScreen } from './SalesBrowser';
 
@@ -67,128 +64,26 @@ function rupee(value: string): string {
   return `₨ ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-export function LedgerScreen({ onBack }: { onBack: () => void }): React.ReactElement {
-  const wholesaler = mobileOrgType() === 'WHOLESALER';
-  const [tiles, setTiles] = useState<Array<{ label: string; value: string }>>([]);
-  const [rows, setRows] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [paymentDays, setPaymentDays] = useState('30');
-  const [opening, setOpening] = useState('');
-  const [notice, setNotice] = useState<string | null>(null);
-  const [bookIssues, setBookIssues] = useState<Record<string, string>>({});
-  function applyWholesaler(ledger: Awaited<ReturnType<typeof loadWholesalerLedger>>): void {
-    setTiles([
-      { label: 'Credit outstanding', value: `₨ ${ledger.creditOutstanding}` },
-      { label: 'Retailers with dues', value: String(ledger.retailersWithDues) },
-      { label: 'Overdue 30+', value: String(ledger.overdue30Plus) },
-      { label: 'Overdue 60+', value: String(ledger.overdue60Plus) },
-    ]);
-    setRows(
-      ledger.rows.map(
-        (row) =>
-          `${row.retailerName} · every ${row.paymentDays} days · due ₨ ${row.creditOutstanding} · ${row.source === 'MANUAL' ? 'In this book' : 'On OptiWorld'}`,
-      ),
-    );
-  }
-  useEffect(() => {
-    const load = wholesaler
-      ? loadWholesalerLedger().then(applyWholesaler)
-      : Promise.all([loadShopLedger(), loadShopAging()]).then(([summary, aging]) => {
-          setTiles([
-            { label: 'Outstanding', value: `₨ ${summary.totalOutstanding}` },
-            { label: 'Customers with dues', value: String(summary.customersWithDues) },
-            { label: 'Overdue 30+', value: String(summary.overdue30Plus) },
-            { label: 'Current bucket', value: `₨ ${aging.buckets.current}` },
-          ]);
-          setRows(
-            summary.rows.map((row) => `${row.customerName} · ₨ ${row.total} · ${row.status}`),
-          );
-        });
-    void load.catch((caught: unknown) =>
-      setError(caught instanceof Error ? caught.message : 'The ledger could not be loaded'),
-    );
-  }, [wholesaler]);
+export function LedgerScreen({
+  onBack,
+  onOpenCustomer,
+  onOpenInvoice,
+}: {
+  onBack: () => void;
+  onOpenCustomer?: (customerId: string) => void;
+  onOpenInvoice?: (invoiceId: string) => void;
+}): React.ReactElement {
   return (
-    <ScreenScaffold title="Ledger" onBack={onBack}>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <View style={styles.wrap}>
-        {tiles.map((tile) => (
-          <StatTile key={tile.label} label={tile.label} value={tile.value} />
-        ))}
-      </View>
-      {rows.map((row) => (
-        <InfoCard key={row} title={row} lines={[]} />
-      ))}
-      {wholesaler ? (
-        <>
-          <Text style={styles.note}>Add a retailer who is not on OptiWorld.</Text>
-          <TextInput
-            maxLength={160}
-            onChangeText={setName}
-            placeholder="Retailer name"
-            placeholderTextColor={colors.ink3}
-            style={[styles.input, bookIssues.name ? styles.inputBad : null]}
-            value={name}
-          />
-          {bookIssues.name ? <Text style={styles.error}>{bookIssues.name}</Text> : null}
-          <TextInput
-            keyboardType="number-pad"
-            onChangeText={setPaymentDays}
-            placeholder="Pays every (days)"
-            placeholderTextColor={colors.ink3}
-            style={[styles.input, bookIssues.paymentDays ? styles.inputBad : null]}
-            value={paymentDays}
-          />
-          {bookIssues.paymentDays ? (
-            <Text style={styles.error}>{bookIssues.paymentDays}</Text>
-          ) : null}
-          <TextInput
-            keyboardType="decimal-pad"
-            onChangeText={setOpening}
-            placeholder="Opening balance"
-            placeholderTextColor={colors.ink3}
-            style={[styles.input, bookIssues.openingBalance ? styles.inputBad : null]}
-            value={opening}
-          />
-          {bookIssues.openingBalance ? (
-            <Text style={styles.error}>{bookIssues.openingBalance}</Text>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            style={styles.button}
-            onPress={() => {
-              const parsed = CreateWholesalerBookAccountSchema.safeParse({
-                name: name.trim(),
-                paymentDays,
-                openingBalance: opening.trim() || '0.00',
-              });
-              if (!parsed.success) {
-                setBookIssues(issuesFromZod(parsed.error));
-                return;
-              }
-              setBookIssues({});
-              void createWholesalerBookAccount(parsed.data)
-                .then((ledger) => {
-                  applyWholesaler(ledger);
-                  setName('');
-                  setOpening('');
-                  setNotice('Retailer added.');
-                })
-                .catch((caught: unknown) =>
-                  setNotice(
-                    caught instanceof Error ? caught.message : 'The retailer could not be added',
-                  ),
-                );
-            }}
-          >
-            <Text style={styles.buttonText}>Add retailer</Text>
-          </Pressable>
-          {notice ? <Text style={styles.note}>{notice}</Text> : null}
-        </>
-      ) : null}
-    </ScreenScaffold>
+    <ShopLedgerScreen
+      onBack={onBack}
+      onOpenCustomer={onOpenCustomer}
+      onOpenInvoice={onOpenInvoice}
+    />
   );
+}
+
+export function BookLedgerScreen({ onBack }: { onBack: () => void }): React.ReactElement {
+  return <WholesalerBookLedger onBack={onBack} />;
 }
 
 export function StockScreen({
@@ -245,6 +140,12 @@ export function BillPadScreen({ onBack }: { onBack: () => void }): React.ReactEl
   const [logoPath, setLogoPath] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [padIssues, setPadIssues] = useState<Record<string, string>>({});
+  const headingRef = useRef<TextInput>(null);
+  const taglineRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const cityRef = useRef<TextInput>(null);
+  const addressRef = useRef<TextInput>(null);
+  const termsRef = useRef<TextInput>(null);
   useEffect(() => {
     void loadBillPad()
       .then((settings) => {
@@ -273,6 +174,7 @@ export function BillPadScreen({ onBack }: { onBack: () => void }): React.ReactEl
         The name, tagline, and contact lines at the top of every bill.
       </Text>
       <TextInput
+        ref={headingRef}
         editable={canEditLogo}
         maxLength={120}
         onChangeText={setHeading}
@@ -280,9 +182,11 @@ export function BillPadScreen({ onBack }: { onBack: () => void }): React.ReactEl
         placeholderTextColor={colors.ink3}
         style={[styles.input, padIssues.billHeading ? styles.inputBad : null]}
         value={heading}
+        {...nextFieldProps(taglineRef)}
       />
       {padIssues.billHeading ? <Text style={styles.error}>{padIssues.billHeading}</Text> : null}
       <TextInput
+        ref={taglineRef}
         editable={canEditLogo}
         maxLength={160}
         onChangeText={setTagline}
@@ -290,9 +194,11 @@ export function BillPadScreen({ onBack }: { onBack: () => void }): React.ReactEl
         placeholderTextColor={colors.ink3}
         style={[styles.input, padIssues.billTagline ? styles.inputBad : null]}
         value={tagline}
+        {...nextFieldProps(phoneRef)}
       />
       {padIssues.billTagline ? <Text style={styles.error}>{padIssues.billTagline}</Text> : null}
       <TextInput
+        ref={phoneRef}
         editable={canEditLogo}
         maxLength={40}
         onChangeText={setPhone}
@@ -300,9 +206,11 @@ export function BillPadScreen({ onBack }: { onBack: () => void }): React.ReactEl
         placeholderTextColor={colors.ink3}
         style={[styles.input, padIssues.phone ? styles.inputBad : null]}
         value={phone}
+        {...nextFieldProps(cityRef)}
       />
       {padIssues.phone ? <Text style={styles.error}>{padIssues.phone}</Text> : null}
       <TextInput
+        ref={cityRef}
         editable={canEditLogo}
         maxLength={80}
         onChangeText={setCity}
@@ -310,9 +218,11 @@ export function BillPadScreen({ onBack }: { onBack: () => void }): React.ReactEl
         placeholderTextColor={colors.ink3}
         style={[styles.input, padIssues.city ? styles.inputBad : null]}
         value={city}
+        {...nextFieldProps(addressRef)}
       />
       {padIssues.city ? <Text style={styles.error}>{padIssues.city}</Text> : null}
       <TextInput
+        ref={addressRef}
         editable={canEditLogo}
         maxLength={500}
         onChangeText={setAddress}
@@ -320,9 +230,11 @@ export function BillPadScreen({ onBack }: { onBack: () => void }): React.ReactEl
         placeholderTextColor={colors.ink3}
         style={[styles.input, padIssues.address ? styles.inputBad : null]}
         value={address}
+        {...nextFieldProps(termsRef)}
       />
       {padIssues.address ? <Text style={styles.error}>{padIssues.address}</Text> : null}
       <TextInput
+        ref={termsRef}
         editable={canEditLogo}
         maxLength={2000}
         multiline
@@ -331,6 +243,7 @@ export function BillPadScreen({ onBack }: { onBack: () => void }): React.ReactEl
         value={terms}
         placeholder="Terms and conditions"
         placeholderTextColor={colors.ink3}
+        {...nextFieldProps()}
       />
       {padIssues.billTerms ? <Text style={styles.error}>{padIssues.billTerms}</Text> : null}
       {canEditLogo ? (
@@ -399,6 +312,9 @@ export function TeamScreen({
   const [features, setFeatures] = useState<string[]>(FEATURES[kind].map((feature) => feature.id));
   const [notice, setNotice] = useState<string | null>(null);
   const [staffIssues, setStaffIssues] = useState<Record<string, string>>({});
+  const nameRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
 
   function refresh(): void {
     void loadStaff(kind)
@@ -427,15 +343,18 @@ export function TeamScreen({
       ))}
       <Text style={styles.note}>New staff account. Admins keep every section.</Text>
       <TextInput
+        ref={nameRef}
         maxLength={120}
         onChangeText={setName}
         placeholder="Name"
         placeholderTextColor={colors.ink3}
         style={[styles.input, staffIssues.name ? styles.inputBad : null]}
         value={name}
+        {...nextFieldProps(emailRef)}
       />
       {staffIssues.name ? <Text style={styles.error}>{staffIssues.name}</Text> : null}
       <TextInput
+        ref={emailRef}
         autoCapitalize="none"
         keyboardType="email-address"
         onChangeText={setEmail}
@@ -443,15 +362,18 @@ export function TeamScreen({
         placeholderTextColor={colors.ink3}
         style={[styles.input, staffIssues.email ? styles.inputBad : null]}
         value={email}
+        {...nextFieldProps(passwordRef)}
       />
       {staffIssues.email ? <Text style={styles.error}>{staffIssues.email}</Text> : null}
       <TextInput
+        ref={passwordRef}
         onChangeText={setPassword}
         placeholder="Password"
         placeholderTextColor={colors.ink3}
         secureTextEntry
         style={[styles.input, staffIssues.password ? styles.inputBad : null]}
         value={password}
+        {...nextFieldProps()}
       />
       {staffIssues.password ? <Text style={styles.error}>{staffIssues.password}</Text> : null}
       <View style={styles.wrap}>
@@ -597,6 +519,11 @@ export function ListingScreen({ onBack }: { onBack: () => void }): React.ReactEl
   const [logoPath, setLogoPath] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [listingIssues, setListingIssues] = useState<Record<string, string>>({});
+  const businessNameRef = useRef<TextInput>(null);
+  const cityRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const whatsappRef = useRef<TextInput>(null);
+  const notesRef = useRef<TextInput>(null);
   useEffect(() => {
     void loadListingProfile()
       .then((profile) => {
@@ -634,32 +561,38 @@ export function ListingScreen({ onBack }: { onBack: () => void }): React.ReactEl
         onChange={setLogoPath}
       />
       <TextInput
+        ref={businessNameRef}
         maxLength={160}
         onChangeText={setBusinessName}
         placeholder="Business name"
         placeholderTextColor={colors.ink3}
         style={[styles.input, listingIssues.businessName ? styles.inputBad : null]}
         value={businessName}
+        {...nextFieldProps(cityRef)}
       />
       {listingIssues.businessName ? (
         <Text style={styles.error}>{listingIssues.businessName}</Text>
       ) : null}
       <TextInput
+        ref={cityRef}
         maxLength={80}
         onChangeText={setCity}
         placeholder="City"
         placeholderTextColor={colors.ink3}
         style={[styles.input, listingIssues.city ? styles.inputBad : null]}
         value={city}
+        {...nextFieldProps(phoneRef)}
       />
       {listingIssues.city ? <Text style={styles.error}>{listingIssues.city}</Text> : null}
       <TextInput
+        ref={phoneRef}
         maxLength={30}
         onChangeText={setPhone}
         placeholder="Phone"
         placeholderTextColor={colors.ink3}
         style={[styles.input, listingIssues.phone ? styles.inputBad : null]}
         value={phone}
+        {...nextFieldProps(whatsappRef)}
       />
       {listingIssues.phone ? <Text style={styles.error}>{listingIssues.phone}</Text> : null}
       <ShopPhoneField
@@ -668,9 +601,12 @@ export function ListingScreen({ onBack }: { onBack: () => void }): React.ReactEl
         editable={canEdit}
         value={whatsappNumber}
         error={listingIssues.whatsappNumber}
+        inputRef={whatsappRef}
+        nextField={notesRef}
         onChange={setWhatsappNumber}
       />
       <TextInput
+        ref={notesRef}
         maxLength={1000}
         multiline
         onChangeText={setListingProfileNotes}
@@ -678,6 +614,7 @@ export function ListingScreen({ onBack }: { onBack: () => void }): React.ReactEl
         placeholderTextColor={colors.ink3}
         style={[styles.input, listingIssues.listingProfileNotes ? styles.inputBad : null]}
         value={listingProfileNotes}
+        {...nextFieldProps()}
       />
       {listingIssues.listingProfileNotes ? (
         <Text style={styles.error}>{listingIssues.listingProfileNotes}</Text>
@@ -885,6 +822,8 @@ export function ServicesScreen({
   const [nameError, setNameError] = useState<string | null>(null);
   const [priceError, setPriceError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const nameRef = useRef<TextInput>(null);
+  const priceRef = useRef<TextInput>(null);
   const reload = useCallback(() => {
     void loadLabServices()
       .then((services) => {
@@ -916,6 +855,7 @@ export function ServicesScreen({
       {canEdit ? (
         <>
           <TextInput
+            ref={nameRef}
             accessibilityLabel="New service"
             onChangeText={(value) => {
               setName(value);
@@ -925,9 +865,11 @@ export function ServicesScreen({
             placeholderTextColor={colors.ink3}
             style={[styles.input, nameError ? styles.inputBad : null]}
             value={name}
+            {...nextFieldProps(priceRef)}
           />
           {nameError ? <Text style={styles.error}>{nameError}</Text> : null}
           <TextInput
+            ref={priceRef}
             accessibilityLabel="New service price"
             keyboardType="decimal-pad"
             onChangeText={(value) => {
@@ -938,6 +880,7 @@ export function ServicesScreen({
             placeholderTextColor={colors.ink3}
             style={[styles.input, priceError ? styles.inputBad : null]}
             value={price}
+            {...nextFieldProps()}
           />
           {priceError ? <Text style={styles.error}>{priceError}</Text> : null}
           <Pressable
@@ -1001,6 +944,7 @@ function LabServiceEditor({
           setPrice(value);
           setPriceError(null);
         }}
+        {...nextFieldProps()}
         onBlur={() => {
           if (!canEdit || price === row.price) {
             return;
@@ -1124,6 +1068,20 @@ function DeliveryStatusMark({ delivered }: { delivered: boolean }): React.ReactE
 
 const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  action: {
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+    borderRadius: 8,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 88,
+    paddingHorizontal: 12,
+  },
+  actionText: { color: colors.blue, fontWeight: '700' },
+  billList: { gap: 4, marginTop: 4 },
   note: { color: colors.ink2, fontSize: 14 },
   section: { color: colors.ink, fontSize: 16, fontWeight: '700', marginTop: 8 },
   error: { color: colors.red, fontSize: 14 },

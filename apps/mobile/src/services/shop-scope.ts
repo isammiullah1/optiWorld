@@ -15,3 +15,17 @@ export function shopApi(path: string): string {
   const root = orgType === 'WHOLESALER' ? '/api/v1/wholesaler/counter' : '/api/v1/retailer';
   return `${root}${path.startsWith('/') ? path : `/${path}`}`;
 }
+
+export function shopLabJobPath(jobId: string): string {
+  if (orgType === 'WHOLESALER') {
+    return `/api/v1/wholesaler/counter/lab-jobs/${jobId}`;
+  }
+  return `/api/v1/lab-jobs/${jobId}`;
+}
+
+export function shopInvoiceLabJobPath(): string {
+  if (orgType === 'WHOLESALER') {
+    return '/api/v1/wholesaler/counter/invoice-lab-jobs';
+  }
+  return '/api/v1/lab-jobs';
+}

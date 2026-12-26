@@ -33,18 +33,36 @@ const LoginApiSchema = z.object({
 });
 
 async function requestLogin(email: string, password: string): Promise<User | null> {
-  const response = await fetch(`${apiUrl}/api/v1/auth/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  const payload: unknown = await response.json();
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+  } catch {
+    throw new Error('API_UNREACHABLE');
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error('API_UNREACHABLE');
+  }
+
   if (response.status === 403) {
     throw new Error('INACTIVE_ORG');
   }
-  const parsed = LoginApiSchema.safeParse(payload);
-  if (!response.ok || !parsed.success) {
+  if (response.status === 401) {
     return null;
+  }
+  if (!response.ok) {
+    throw new Error('API_UNREACHABLE');
+  }
+  const parsed = LoginApiSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new Error('API_UNREACHABLE');
   }
 
   const { user, accessToken, refreshToken, expiresIn } = parsed.data.data;

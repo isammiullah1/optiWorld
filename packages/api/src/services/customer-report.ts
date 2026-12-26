@@ -7,7 +7,7 @@ import {
 } from '@optiworld/shared';
 
 import { AppError } from '../lib/errors.js';
-import { requiredShopOrgId } from '../lib/shop-org.js';
+import { isShopOwner, requiredShopOrgId } from '../lib/shop-org.js';
 import { getAgingReport } from './ledger.service.js';
 
 const DAY_MS = 86_400_000;
@@ -21,7 +21,7 @@ export async function getCustomerReport(
 ): Promise<CustomerReport> {
   const orgId = requiredRetailerOrgId(auth);
   const range = parseRange(from, to);
-  const owner = auth.role === 'OWNER';
+  const owner = isShopOwner(auth);
   const [customers, aging] = await Promise.all([
     prisma.customer.findMany({
       where: { orgId, deletedAt: null },

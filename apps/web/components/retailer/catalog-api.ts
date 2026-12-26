@@ -15,6 +15,8 @@ import {
 } from '@optiworld/shared';
 import { z } from 'zod';
 
+import { shopApiPath } from '@/lib/shop-scope';
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 const ConnectionListSchema = z.object({
@@ -96,7 +98,7 @@ export async function respondToWholesalerConnection(
   accept: boolean,
 ): Promise<void> {
   const response = await fetch(
-    `${API_BASE}/api/v1/retailer/wholesaler-connections/${connectionId}/${accept ? 'approve' : 'decline'}`,
+    `${API_BASE}${shopApiPath(`/api/v1/retailer/wholesaler-connections/${connectionId}/${accept ? 'approve' : 'decline'}`)}`,
     {
       method: 'PATCH',
       headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
@@ -111,7 +113,7 @@ export async function cancelWholesalerConnection(
   connectionId: string,
 ): Promise<void> {
   const response = await fetch(
-    `${API_BASE}/api/v1/retailer/wholesaler-connections/${connectionId}/cancel`,
+    `${API_BASE}${shopApiPath(`/api/v1/retailer/wholesaler-connections/${connectionId}/cancel`)}`,
     {
       method: 'PATCH',
       headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
@@ -126,7 +128,7 @@ export async function disconnectWholesaler(
   connectionId: string,
 ): Promise<void> {
   const response = await fetch(
-    `${API_BASE}/api/v1/retailer/wholesaler-connections/${connectionId}/disconnect`,
+    `${API_BASE}${shopApiPath(`/api/v1/retailer/wholesaler-connections/${connectionId}/disconnect`)}`,
     {
       method: 'PATCH',
       headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
@@ -221,7 +223,7 @@ export async function requestRetailerOrderCancellation(
 }
 
 async function getJson<T>(path: string, accessToken: string, schema: z.ZodType<T>): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetch(`${API_BASE}${shopApiPath(path)}`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
   return read(response, schema);
@@ -236,7 +238,7 @@ async function sendJson<T>(
   schema: z.ZodType<T>,
   method: 'POST' | 'PATCH' = 'POST',
 ): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetch(`${API_BASE}${shopApiPath(path)}`, {
     method,
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),

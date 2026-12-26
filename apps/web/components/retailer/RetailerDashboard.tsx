@@ -12,15 +12,16 @@ import {
   Banknote,
   BarChart3,
   Bell,
+  BookOpen,
   ClipboardList,
   Clock,
   FileWarning,
   FlaskConical,
   LayoutGrid,
-  ListChecks,
   Package,
   Receipt,
-  Store,
+  ScrollText,
+  Truck,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -67,10 +68,10 @@ const SHORTCUTS: readonly RetailerNavItem[] = [
     feature: 'inventory',
   },
   {
-    href: '/retailer/orders',
-    label: 'Orders',
-    icon: ClipboardList,
-    feature: 'orders',
+    href: '/retailer/ledger',
+    label: 'Ledger',
+    icon: BookOpen,
+    ownerOnly: true,
   },
   {
     href: '/retailer/alerts',
@@ -80,28 +81,22 @@ const SHORTCUTS: readonly RetailerNavItem[] = [
     badge: 'alerts',
   },
   {
-    href: '/retailer/lab-jobs',
-    label: 'Lab jobs',
-    icon: ListChecks,
+    href: '/retailer/deliveries',
+    label: 'Deliveries',
+    icon: Truck,
     feature: 'labJobs',
+  },
+  {
+    href: '/retailer/khaata',
+    label: 'Khaata',
+    icon: ScrollText,
+    ownerOnly: true,
   },
   {
     href: '/retailer/lab-orders',
     label: 'Orders in Lab',
     icon: Clock,
     feature: 'billing',
-  },
-  {
-    href: '/retailer/laboratories',
-    label: 'Laboratories',
-    icon: FlaskConical,
-    feature: 'laboratories',
-  },
-  {
-    href: '/retailer/wholesalers',
-    label: 'Wholesalers',
-    icon: Store,
-    feature: 'wholesalers',
   },
 ];
 
@@ -158,7 +153,7 @@ export function RetailerDashboard({ userName }: { userName: string }): React.Rea
   const token = session?.accessToken;
   const canBill = isOwner || features?.includes('billing') === true;
   const shortcuts = SHORTCUTS.filter((item) => canSeeRetailerNav(item, role, features));
-  const shortcutTones = shortcutToneIndexes(shortcuts.length, [2, 4]);
+  const shortcutTones = shortcutToneIndexes(shortcuts.length, [3]);
 
   useEffect(() => {
     if (!token) {
@@ -234,9 +229,9 @@ export function RetailerDashboard({ userName }: { userName: string }): React.Rea
           <SectionHeading icon={LayoutGrid}>Shortcuts</SectionHeading>
         </div>
         {features === null && !isOwner ? (
-          <div className="ow-glass-chip relative h-24 animate-pulse" aria-busy="true" />
+          <div className="ow-glass-chip relative h-32 animate-pulse" aria-busy="true" />
         ) : (
-          <div className="relative grid grid-cols-2 gap-3 overflow-x-hidden sm:grid-cols-4">
+          <div className="relative grid grid-cols-3 gap-3 overflow-x-hidden">
             {shortcuts.map((item, index) => (
               <Shortcut
                 key={item.href}
@@ -347,12 +342,12 @@ function Shortcut({
   return (
     <Link
       href={item.href}
-      className="ow-glass-chip relative flex min-h-[88px] min-w-0 flex-col justify-center gap-2 p-3"
+      className="ow-glass-chip relative flex min-h-[120px] min-w-0 flex-col justify-center gap-3 p-4"
     >
-      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${toneClass}`}>
-        <Icon size={20} aria-hidden="true" />
+      <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-lg ${toneClass}`}>
+        <Icon size={24} aria-hidden="true" />
       </span>
-      <span className="min-w-0 break-words text-sm font-medium text-ink">{item.label}</span>
+      <span className="min-w-0 break-words text-md font-medium text-ink">{item.label}</span>
       {badge > 0 ? (
         <span className="absolute right-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-action px-1.5 py-0.5 text-xs font-semibold text-white">
           {badge > 99 ? '99+' : badge}

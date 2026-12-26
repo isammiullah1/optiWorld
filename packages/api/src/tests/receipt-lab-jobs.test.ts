@@ -6,6 +6,8 @@ import {
   labJobNamesForIds,
   receiptLabJobSuffix,
   receiptPrescriptionLines,
+  titledReceiptPrescriptionText,
+  withReceiptPrescriptionTitle,
 } from '@optiworld/shared';
 
 describe('receipt lab jobs', () => {
@@ -73,5 +75,30 @@ describe('receipt lab jobs', () => {
       ],
     );
     assert.deepEqual(receiptPrescriptionLines([], [], reading), [reading]);
+  });
+
+  it('prefixes a stored prescription title in round brackets and leaves untitled text unchanged', () => {
+    const reading = 'R -1.75 / -0.50 × 90 · L -1.75 / -0.25 × 80';
+    assert.equal(withReceiptPrescriptionTitle('Son', reading), `(Son) ${reading}`);
+    assert.equal(withReceiptPrescriptionTitle('Atiq', reading), `(Atiq) ${reading}`);
+    assert.equal(withReceiptPrescriptionTitle('  ', reading), reading);
+    assert.equal(withReceiptPrescriptionTitle(null, reading), reading);
+    assert.equal(withReceiptPrescriptionTitle('Son', `(Son) ${reading}`), `(Son) ${reading}`);
+    assert.equal(
+      titledReceiptPrescriptionText({
+        prescriptionSummary: reading,
+        prescriptionSummaries: [reading],
+        prescription: { title: 'Son' },
+      }),
+      `(Son) ${reading}`,
+    );
+    assert.equal(
+      titledReceiptPrescriptionText({
+        prescriptionSummary: reading,
+        prescriptionSummaries: [reading],
+        prescription: { title: '' },
+      }),
+      reading,
+    );
   });
 });

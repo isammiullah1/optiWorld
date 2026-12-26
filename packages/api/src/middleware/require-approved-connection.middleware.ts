@@ -63,8 +63,8 @@ async function enforceApprovedConnection(
     throw new AppError(401, 'UNAUTHORIZED', 'Sign in is required');
   }
 
-  if (auth.orgType !== 'RETAILER' || !auth.orgId) {
-    throw new AppError(403, 'FORBIDDEN', 'Only a retailer can open a wholesaler catalog');
+  if ((auth.orgType !== 'RETAILER' && auth.orgType !== 'WHOLESALER') || !auth.orgId) {
+    throw new AppError(403, 'FORBIDDEN', 'Only a shop can open a wholesaler catalog');
   }
 
   const wholesalerOrgId = req.params[wholesalerIdParam];

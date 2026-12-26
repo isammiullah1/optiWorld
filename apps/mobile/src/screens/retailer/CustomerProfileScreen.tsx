@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   acceptPaymentAmountDraft,
@@ -22,6 +22,7 @@ import {
 import { colors } from '../../theme/colors';
 import { glass } from '../../theme/glass';
 import { issuesFromZod } from '../../utils/field-issues';
+import { nextFieldProps } from '../../utils/next-field';
 import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
 import { CustomerPrescriptions } from './CustomerPrescriptions';
 
@@ -66,6 +67,17 @@ export function CustomerProfileScreen({
   const [noBalanceOpen, setNoBalanceOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const nameRef = useRef<TextInput>(null);
+  const whatsappRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const dobRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInput>(null);
+  const addressRef = useRef<TextInput>(null);
+  const creditRef = useRef<TextInput>(null);
+  const notesRef = useRef<TextInput>(null);
+  const payAmountRef = useRef<TextInput>(null);
+  const payDateRef = useRef<TextInput>(null);
+  const payNotesRef = useRef<TextInput>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
@@ -303,10 +315,12 @@ export function CustomerProfileScreen({
                 <View style={styles.edit}>
                   <Text style={styles.label}>Name</Text>
                   <TextInput
+                    ref={nameRef}
                     maxLength={120}
                     onChangeText={setName}
                     style={[styles.input, issues.name ? styles.inputBad : null]}
                     value={name}
+                    {...nextFieldProps(whatsappRef)}
                   />
                   {issues.name ? <Text style={styles.error}>{issues.name}</Text> : null}
                   <ShopPhoneField
@@ -315,6 +329,8 @@ export function CustomerProfileScreen({
                     accessibilityLabel="WhatsApp number"
                     value={whatsappNumber}
                     error={issues.whatsappNumber}
+                    inputRef={whatsappRef}
+                    nextField={phoneRef}
                     onChange={setWhatsappNumber}
                   />
                   <ShopPhoneField
@@ -322,6 +338,8 @@ export function CustomerProfileScreen({
                     accessibilityLabel="Phone number"
                     value={phone}
                     error={issues.phone}
+                    inputRef={phoneRef}
+                    nextField={dobRef}
                     onChange={setPhone}
                   />
                   <Text style={styles.label}>Gender</Text>
@@ -341,51 +359,61 @@ export function CustomerProfileScreen({
                   </View>
                   <Text style={styles.label}>Date of birth</Text>
                   <TextInput
+                    ref={dobRef}
                     maxLength={10}
                     onChangeText={setDateOfBirth}
                     placeholder="YYYY-MM-DD"
                     placeholderTextColor={colors.ink3}
                     style={[styles.input, issues.dateOfBirth ? styles.inputBad : null]}
                     value={dateOfBirth}
+                    {...nextFieldProps(emailRef)}
                   />
                   {issues.dateOfBirth ? (
                     <Text style={styles.error}>{issues.dateOfBirth}</Text>
                   ) : null}
                   <Text style={styles.label}>Email</Text>
                   <TextInput
+                    ref={emailRef}
                     keyboardType="email-address"
                     maxLength={160}
                     onChangeText={setEmail}
                     style={[styles.input, issues.email ? styles.inputBad : null]}
                     value={email}
+                    {...nextFieldProps(addressRef)}
                   />
                   {issues.email ? <Text style={styles.error}>{issues.email}</Text> : null}
                   <Text style={styles.label}>Address</Text>
                   <TextInput
+                    ref={addressRef}
                     maxLength={500}
                     multiline
                     onChangeText={setAddress}
                     style={[styles.input, styles.area, issues.address ? styles.inputBad : null]}
                     value={address}
+                    {...nextFieldProps(creditRef)}
                   />
                   {issues.address ? <Text style={styles.error}>{issues.address}</Text> : null}
                   <Text style={styles.label}>Credit limit</Text>
                   <TextInput
+                    ref={creditRef}
                     keyboardType="decimal-pad"
                     onChangeText={setCreditLimit}
                     style={[styles.input, issues.creditLimit ? styles.inputBad : null]}
                     value={creditLimit}
+                    {...nextFieldProps(notesRef)}
                   />
                   {issues.creditLimit ? (
                     <Text style={styles.error}>{issues.creditLimit}</Text>
                   ) : null}
                   <Text style={styles.label}>Notes</Text>
                   <TextInput
+                    ref={notesRef}
                     maxLength={2000}
                     multiline
                     onChangeText={setNotes}
                     style={[styles.input, styles.area, issues.notes ? styles.inputBad : null]}
                     value={notes}
+                    {...nextFieldProps()}
                   />
                   {issues.notes ? <Text style={styles.error}>{issues.notes}</Text> : null}
                   <Pressable onPress={saveEdit} style={styles.primary}>
@@ -557,6 +585,7 @@ export function CustomerProfileScreen({
             <View style={styles.paymentBody}>
               <Text style={styles.label}>Amount</Text>
               <TextInput
+                ref={payAmountRef}
                 accessibilityLabel="Amount"
                 keyboardType="decimal-pad"
                 value={amount}
@@ -566,9 +595,11 @@ export function CustomerProfileScreen({
                   );
                 }}
                 style={[styles.input, payError ? styles.inputBad : null]}
+                {...nextFieldProps(payDateRef)}
               />
               <Text style={styles.label}>Date</Text>
               <TextInput
+                ref={payDateRef}
                 accessibilityLabel="Date"
                 value={recordedDate}
                 onChangeText={setRecordedDate}
@@ -576,6 +607,7 @@ export function CustomerProfileScreen({
                 placeholderTextColor={colors.ink3}
                 maxLength={10}
                 style={styles.input}
+                {...nextFieldProps(payNotesRef)}
               />
               <Text style={styles.label}>Method</Text>
               <View style={styles.row}>
@@ -594,11 +626,13 @@ export function CustomerProfileScreen({
               </View>
               <Text style={styles.label}>Notes</Text>
               <TextInput
+                ref={payNotesRef}
                 accessibilityLabel="Payment notes"
                 value={paymentNotes}
                 onChangeText={setPaymentNotes}
                 multiline
                 style={[styles.input, styles.area]}
+                {...nextFieldProps()}
               />
               {payError ? (
                 <Text accessibilityRole="alert" style={styles.error}>

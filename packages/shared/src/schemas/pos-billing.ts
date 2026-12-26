@@ -108,6 +108,7 @@ export const CreatePosInvoiceSchema = z
     sendPrescriptionToLab: z.boolean().optional(),
     deliveryAddress: z.string().trim().max(300).optional(),
     deliveryCharge: money.optional(),
+    handoverPending: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
     const address = value.deliveryAddress?.trim() ?? '';
@@ -261,6 +262,8 @@ export const PosReceiptSchema = z.object({
   discount: money,
   deliveryCharge: money,
   deliveryAddress: z.string().nullable(),
+  handoverPending: z.boolean().default(false),
+  handedOverAt: z.string().datetime().nullable().default(null),
   total: money,
   labReference: z.string().nullable(),
   cancelledAt: z.string().datetime().nullable(),

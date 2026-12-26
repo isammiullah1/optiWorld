@@ -21,6 +21,7 @@ import {
 
 import { AppError } from '../lib/errors.js';
 import { requiredShopOrgId } from '../lib/shop-org.js';
+import { syncCustomerPaymentsToKhaata, syncInvoiceToKhaata } from './khaata-book.service.js';
 
 type InvoiceRow = {
   id: string;
@@ -118,7 +119,7 @@ export async function createCustomer(
     });
     if (creditCents > 0) {
       const invoiceNumber = await nextInvoiceNumber(tx, orgId);
-      await tx.invoice.create({
+      const openingInvoice = await tx.invoice.create({
         data: {
           orgId,
           customerId: customer.id,
@@ -141,7 +142,9 @@ export async function createCustomer(
             },
           },
         },
+        select: { id: true },
       });
+      await syncInvoiceToKhaata(tx, orgId, openingInvoice.id);
       await tx.auditLog.create({
         data: {
           orgId,
@@ -426,6 +429,7 @@ export async function recordCustomerPayment(
         metadata: { amount: input.amount, method: input.method, paymentIds: ids },
       },
     });
+    await syncCustomerPaymentsToKhaata(tx, orgId, customerId);
     return ids;
   });
   const ledger = await getCustomerLedger(auth, customerId);

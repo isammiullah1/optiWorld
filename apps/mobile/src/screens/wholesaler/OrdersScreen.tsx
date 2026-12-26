@@ -18,6 +18,7 @@ import {
 import { colors } from '../../theme/colors';
 import { glass } from '../../theme/glass';
 import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
+import { nextFieldProps } from '../../utils/next-field';
 
 const STAGES = ['PENDING', 'CONFIRMED', 'DISPATCHED', 'DELIVERED'] as const;
 
@@ -85,6 +86,7 @@ export function OrdersScreen({
         placeholder="Order # or retailer"
         placeholderTextColor={colors.ink3}
         style={styles.input}
+        {...nextFieldProps()}
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {STAGES.map((stage) => {

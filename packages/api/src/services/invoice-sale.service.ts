@@ -24,6 +24,7 @@ import {
   requestReceivedPrescription,
 } from './lab-job-requests.service.js';
 import { notifyCustomerJobStatus } from './lab-jobs.service.js';
+import { syncInvoiceToKhaata } from './khaata-book.service.js';
 import { attachLineLabJobs } from './pos-billing.service.js';
 
 function labJobOpen(status: string): boolean {
@@ -105,7 +106,10 @@ export async function cancelRetailerInvoice(
     if (delivery && delivery.status !== 'DELIVERED') {
       await tx.delivery.delete({ where: { id: delivery.id } });
     }
-    await tx.invoice.update({ where: { id: invoice.id }, data: { cancelledAt: new Date() } });
+    await tx.invoice.update({
+      where: { id: invoice.id },
+      data: { cancelledAt: new Date(), handoverPending: false },
+    });
     await tx.auditLog.create({
       data: {
         orgId,
@@ -116,6 +120,7 @@ export async function cancelRetailerInvoice(
         metadata: { invoiceNumber: invoice.invoiceNumber, reason: savedReason },
       },
     });
+    await syncInvoiceToKhaata(tx, orgId, invoice.id);
   });
   const reference =
     invoice.labJobs.find((job) => labJobOpen(job.status))?.referenceNumber ??
@@ -731,6 +736,7 @@ export async function finalizeInvoiceLabEdit(
         },
       },
     });
+    await syncInvoiceToKhaata(tx, orgId, invoice.id);
   });
   return {
     id: invoice.id,
@@ -1065,6 +1071,7 @@ export async function editInvoiceSale(
         },
       },
     });
+    await syncInvoiceToKhaata(tx, orgId, invoice.id);
   });
 
   return {

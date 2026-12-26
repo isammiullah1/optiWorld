@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -25,6 +25,7 @@ import {
 } from '../../services/auth-service';
 import { PastelWash } from '../../components/shared/PastelGlass';
 import { colors } from '../../theme/colors';
+import { nextFieldProps } from '../../utils/next-field';
 
 const REMEMBERED_EMAIL_KEY = 'optiworld.rememberedEmail';
 const INACTIVE_MESSAGE = 'Your account is currently inactive';
@@ -46,6 +47,8 @@ export function LoginScreen({
   const [biometricReady, setBiometricReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(LoginFormSchema),
     defaultValues: { email: '', password: '' },
@@ -134,6 +137,7 @@ export function LoginScreen({
               name="email"
               render={({ field }) => (
                 <TextInput
+                  ref={emailRef}
                   value={field.value}
                   onChangeText={field.onChange}
                   onBlur={field.onBlur}
@@ -144,6 +148,7 @@ export function LoginScreen({
                   accessibilityLabel="Email address"
                   accessibilityHint={emailError}
                   style={styles.input}
+                  {...nextFieldProps(passwordRef)}
                 />
               )}
             />
@@ -159,6 +164,7 @@ export function LoginScreen({
                 name="password"
                 render={({ field }) => (
                   <TextInput
+                    ref={passwordRef}
                     value={field.value}
                     onChangeText={field.onChange}
                     onBlur={field.onBlur}
@@ -168,6 +174,7 @@ export function LoginScreen({
                     accessibilityLabel="Password"
                     accessibilityHint={passwordError}
                     style={[styles.input, styles.passwordInput]}
+                    {...nextFieldProps()}
                   />
                 )}
               />

@@ -10,6 +10,7 @@ import {
 } from '@optiworld/shared';
 
 import { AppError } from '../lib/errors.js';
+import { requiredShopOrgId } from '../lib/shop-org.js';
 import { logger } from '../lib/logger.js';
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
@@ -140,6 +141,10 @@ export async function markDelivered(
       where: { id: delivery.id },
       data: { status: 'DELIVERED', deliveredAt: new Date() },
     });
+    await tx.invoice.update({
+      where: { id: delivery.invoice.id },
+      data: { handoverPending: false, handedOverAt: new Date() },
+    });
     await tx.auditLog.create({
       data: {
         orgId,
@@ -218,10 +223,7 @@ function toRow(row: {
 }
 
 function requireRetailer(auth: AuthSessionUser): string {
-  if (auth.orgType !== 'RETAILER' || !auth.orgId) {
-    throw new AppError(403, 'FORBIDDEN', 'Only a retailer can use this');
-  }
-  return auth.orgId;
+  return requiredShopOrgId(auth);
 }
 
 function digitsOnly(value: string): string {

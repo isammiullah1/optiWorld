@@ -176,7 +176,7 @@ export function WholesalerShell({
               item.href !== '/wholesaler/orders' &&
               item.href !== '/wholesaler/catalog' &&
               item.href !== '/wholesaler/retailers' &&
-              allowed(item.feature),
+              canSeeWholesalerNav(item.feature, role, features, item.href),
           ).map((item) => (
             <Link
               key={item.href}
@@ -187,6 +187,13 @@ export function WholesalerShell({
               {item.label}
             </Link>
           ))}
+          <Link
+            href="/wholesaler/settings"
+            className="block min-h-11 py-2 text-sm"
+            onClick={() => setMoreOpen(false)}
+          >
+            Settings
+          </Link>
           <SignOutButton variant="menu" />
         </div>
       ) : null}

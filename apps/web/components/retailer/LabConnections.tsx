@@ -22,6 +22,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
 import { PageHeading } from '@/components/PageHeading';
+import { shopPagePath } from '@/lib/shop-scope';
 import { formatRupee, formatShortDate } from './dashboard-format';
 
 import {
@@ -373,14 +374,14 @@ export function LabConnections(): React.ReactElement {
                     Services
                   </button>
                   <Link
-                    href={`/retailer/lab-bills?lab=${lab.id}`}
+                    href={shopPagePath(`/retailer/lab-bills?lab=${lab.id}`)}
                     className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-teal px-4 text-sm font-semibold text-white"
                   >
                     <Receipt size={16} aria-hidden="true" />
                     Lab bills
                   </Link>
                   <Link
-                    href={`/retailer/lab-jobs?lab=${lab.id}`}
+                    href={shopPagePath(`/retailer/lab-jobs?lab=${lab.id}`)}
                     className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-action px-4 text-sm font-semibold text-white"
                   >
                     <Eye size={16} aria-hidden="true" />

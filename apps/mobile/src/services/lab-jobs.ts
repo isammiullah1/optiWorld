@@ -13,12 +13,13 @@ import {
 import { z } from 'zod';
 
 import { getAccessToken } from './auth-service';
+import { shopApi, shopInvoiceLabJobPath, shopLabJobPath } from './shop-scope';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 export async function loadLabConnections(): Promise<LabConnection[]> {
   const payload = await getJson(
-    '/api/v1/retailer/lab-connections',
+    shopApi('/lab-connections'),
     z.object({ success: z.literal(true), data: z.array(LabConnectionSchema) }),
   );
   return payload.data;
@@ -26,14 +27,14 @@ export async function loadLabConnections(): Promise<LabConnection[]> {
 
 export async function searchLabs(query: string): Promise<LabSearchHit[]> {
   const payload = await getJson(
-    `/api/v1/retailer/labs/search?q=${encodeURIComponent(query)}`,
+    shopApi(`/labs/search?q=${encodeURIComponent(query)}`),
     z.object({ success: z.literal(true), data: z.array(LabSearchHitSchema) }),
   );
   return payload.data;
 }
 
 export async function connectLab(labOrgId: string): Promise<void> {
-  await sendJson('/api/v1/retailer/lab-connections', { labOrgId }, 'POST');
+  await sendJson(shopApi('/lab-connections'), { labOrgId }, 'POST');
 }
 
 export async function loadLabJobs(filters: { status?: JobStatus | 'ALL' }): Promise<LabJobRow[]> {
@@ -43,7 +44,7 @@ export async function loadLabJobs(filters: { status?: JobStatus | 'ALL' }): Prom
   }
   const query = params.toString();
   const payload = await getJson(
-    `/api/v1/retailer/lab-jobs${query ? `?${query}` : ''}`,
+    shopApi(`/lab-jobs${query ? `?${query}` : ''}`),
     z.object({ success: z.literal(true), data: z.array(LabJobRowSchema) }),
   );
   return payload.data;
@@ -51,18 +52,18 @@ export async function loadLabJobs(filters: { status?: JobStatus | 'ALL' }): Prom
 
 export async function loadLabJob(jobId: string): Promise<LabJobDetail> {
   const payload = await getJson(
-    `/api/v1/lab-jobs/${jobId}`,
+    shopLabJobPath(jobId),
     z.object({ success: z.literal(true), data: LabJobDetailSchema }),
   );
   return payload.data;
 }
 
 export async function createLabJob(input: CreateLabJobRequest): Promise<void> {
-  await sendJson('/api/v1/lab-jobs', input, 'POST');
+  await sendJson(shopInvoiceLabJobPath(), input, 'POST');
 }
 
 export async function setLabJobNotify(jobId: string, notifyWhatsapp: boolean): Promise<boolean> {
-  const payload = await sendJson(`/api/v1/lab-jobs/${jobId}`, { notifyWhatsapp }, 'PATCH');
+  const payload = await sendJson(shopLabJobPath(jobId), { notifyWhatsapp }, 'PATCH');
   const parsed = z
     .object({ success: z.literal(true), data: z.object({ notifyWhatsapp: z.boolean() }) })
     .parse(payload);

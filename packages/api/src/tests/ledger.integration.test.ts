@@ -82,10 +82,24 @@ describe('retailer ledger and reminders', () => {
     assert.equal(summary.body.data.overdue30Plus, 2);
     assert.equal(summary.body.data.overdue60Plus, 1);
     const old = (
-      summary.body.data.rows as Array<{ customerName: string; status: string; days90plus: string }>
+      summary.body.data.rows as Array<{
+        customerName: string;
+        status: string;
+        days90plus: string;
+        pendingDays: number;
+      }>
     ).find((row) => row.customerName === 'Old Customer');
+    const currentRow = (
+      summary.body.data.rows as Array<{ customerName: string; pendingDays: number }>
+    ).find((row) => row.customerName === 'Current Customer');
+    const midRow = (
+      summary.body.data.rows as Array<{ customerName: string; pendingDays: number }>
+    ).find((row) => row.customerName === 'Mid Customer');
     assert.equal(old?.status, 'OVERDUE');
     assert.equal(old?.days90plus, '400.00');
+    assert.equal(old?.pendingDays, 100);
+    assert.equal(currentRow?.pendingDays, 10);
+    assert.equal(midRow?.pendingDays, 45);
 
     const aging = await request(app)
       .get('/api/v1/retailer/ledger/aging')

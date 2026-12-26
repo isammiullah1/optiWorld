@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactElement } from 'react';
+import { useCallback, useRef, useState, type ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LAB_INVENTORY_CATEGORIES, SaveLabInventorySchema } from '@optiworld/shared';
 
@@ -8,6 +8,7 @@ import { saveLabInventory } from '../../services/feature-api';
 import { loadMobileLabInventory } from '../../services/mobile-directory';
 import { colors } from '../../theme/colors';
 import { issuesFromZod } from '../../utils/field-issues';
+import { nextFieldProps } from '../../utils/next-field';
 import { RevealSection } from '../../utils/reveal-section';
 
 export function InventoryScreen({ onOpen }: { onOpen: (itemId: string) => void }): ReactElement {
@@ -20,6 +21,10 @@ export function InventoryScreen({ onOpen }: { onOpen: (itemId: string) => void }
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const nameRef = useRef<TextInput>(null);
+  const quantityRef = useRef<TextInput>(null);
+  const unitRef = useRef<TextInput>(null);
+  const reorderRef = useRef<TextInput>(null);
 
   const load = useCallback(async () => {
     const items = await loadMobileLabInventory();
@@ -48,12 +53,14 @@ export function InventoryScreen({ onOpen }: { onOpen: (itemId: string) => void }
           <RevealSection open={adding}>
             <View style={styles.card}>
               <TextInput
+                ref={nameRef}
                 maxLength={120}
                 onChangeText={setName}
                 placeholder="Item name"
                 placeholderTextColor={colors.ink3}
                 style={[styles.input, issues.name ? styles.inputBad : null]}
                 value={name}
+                {...nextFieldProps(quantityRef)}
               />
               {issues.name ? <Text style={styles.error}>{issues.name}</Text> : null}
               <View style={styles.row}>
@@ -70,30 +77,36 @@ export function InventoryScreen({ onOpen }: { onOpen: (itemId: string) => void }
               </View>
               {issues.category ? <Text style={styles.error}>{issues.category}</Text> : null}
               <TextInput
+                ref={quantityRef}
                 keyboardType="decimal-pad"
                 onChangeText={setQuantity}
                 placeholder="Quantity"
                 placeholderTextColor={colors.ink3}
                 style={[styles.input, issues.quantity ? styles.inputBad : null]}
                 value={quantity}
+                {...nextFieldProps(unitRef)}
               />
               {issues.quantity ? <Text style={styles.error}>{issues.quantity}</Text> : null}
               <TextInput
+                ref={unitRef}
                 maxLength={20}
                 onChangeText={setUnit}
                 placeholder="Unit"
                 placeholderTextColor={colors.ink3}
                 style={[styles.input, issues.unit ? styles.inputBad : null]}
                 value={unit}
+                {...nextFieldProps(reorderRef)}
               />
               {issues.unit ? <Text style={styles.error}>{issues.unit}</Text> : null}
               <TextInput
+                ref={reorderRef}
                 keyboardType="decimal-pad"
                 onChangeText={setReorderLevel}
                 placeholder="Reorder level"
                 placeholderTextColor={colors.ink3}
                 style={[styles.input, issues.reorderLevel ? styles.inputBad : null]}
                 value={reorderLevel}
+                {...nextFieldProps()}
               />
               {issues.reorderLevel ? <Text style={styles.error}>{issues.reorderLevel}</Text> : null}
               {error ? <Text style={styles.error}>{error}</Text> : null}

@@ -7,7 +7,7 @@ import { requireApprovedConnection } from '../middleware/require-approved-connec
 import { requireAuth } from '../middleware/require-auth.middleware.js';
 import { requireOrgType } from '../middleware/require-org-type.middleware.js';
 
-const retailer = [requireAuth, requireActiveOrg, requireOrgType('RETAILER')] as const;
+const retailer = [requireAuth, requireActiveOrg, requireOrgType('RETAILER', 'WHOLESALER')] as const;
 
 export function createCatalogRouter(): Router {
   const router = Router();

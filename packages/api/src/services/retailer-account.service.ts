@@ -13,6 +13,7 @@ import { resolveRetailerFeatures } from '@optiworld/shared';
 
 import { billLogoPath } from '../lib/bill-logo-store.js';
 import { AppError } from '../lib/errors.js';
+import { isShopOwner, requiredShopOrgId } from '../lib/shop-org.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
 
 const userSelect = {
@@ -31,7 +32,7 @@ export async function getRetailerSessionProfile(
   const orgId = requireRetailer(auth);
   const [org, user] = await Promise.all([
     prisma.organisation.findFirst({
-      where: { id: orgId, type: 'RETAILER', deletedAt: null },
+      where: { id: orgId, type: { in: ['RETAILER', 'WHOLESALER'] }, deletedAt: null },
       select: {
         id: true,
         name: true,
@@ -69,9 +70,12 @@ export async function getRetailerSessionProfile(
       name: user.name,
       email: user.email,
       phone: user.phone,
-      role: user.role === 'OWNER' ? 'OWNER' : 'STAFF',
+      role: user.role === 'OWNER' || user.role === 'ADMIN' ? 'OWNER' : 'STAFF',
     },
-    features: resolveRetailerFeatures(user.role, user.featureAccess),
+    features: resolveRetailerFeatures(
+      user.role === 'ADMIN' ? 'OWNER' : user.role,
+      user.featureAccess,
+    ),
   };
 }
 
@@ -300,7 +304,7 @@ export async function assertRetailerAnyFeature(
 
 async function loadFeatures(auth: AuthSessionUser): Promise<RetailerFeature[]> {
   const orgId = requireRetailer(auth);
-  if (auth.role === 'OWNER') {
+  if (isShopOwner(auth)) {
     return [...resolveRetailerFeatures('OWNER', null)];
   }
   const user = await prisma.user.findFirst({
@@ -348,14 +352,11 @@ function emptyToNull(value: string | undefined): string | null {
 }
 
 function requireRetailer(auth: AuthSessionUser): string {
-  if (auth.orgType !== 'RETAILER' || !auth.orgId) {
-    throw new AppError(403, 'FORBIDDEN', 'This action is available to retailers');
-  }
-  return auth.orgId;
+  return requiredShopOrgId(auth);
 }
 
 function requireOwner(auth: AuthSessionUser): void {
-  if (auth.role !== 'OWNER') {
+  if (!isShopOwner(auth)) {
     throw new AppError(403, 'FORBIDDEN', 'Only a shop owner can do this');
   }
 }

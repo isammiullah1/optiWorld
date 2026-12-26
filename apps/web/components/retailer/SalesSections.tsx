@@ -1,12 +1,64 @@
 import type { SalesReport } from '@optiworld/shared';
 
-import { formatRupee, formatShortDate } from './dashboard-format';
+import { formatRupee, formatShortDate, invoiceStatusLabel } from './dashboard-format';
 import { ReportSection, ReportTable, toneFor, type ReportCell } from './ReportTable';
 
 export function SalesSections({ report }: { report: SalesReport }): React.ReactElement {
   const owner = report.profit !== null;
+  const invoices = report.invoices.filter((invoice) => !invoice.cancelled);
   return (
     <div className="grid gap-4">
+      <ReportSection
+        title="Invoices"
+        tone="navy"
+        note="Each active bill in this period. Sale is the bill total. Cash and credit use the same split as Daily summary. Profit is that sale, minus item cost, minus issued lab bills."
+      >
+        <ReportTable
+          tone="navy"
+          wide
+          columns={
+            owner
+              ? [
+                  'Invoice',
+                  'Customer',
+                  'Status',
+                  'Date',
+                  'Sale',
+                  'Discount',
+                  'Cash',
+                  'Credit',
+                  'Cost',
+                  'Lab expense',
+                  'Profit',
+                  'Margin',
+                ]
+              : ['Invoice', 'Customer', 'Status', 'Date', 'Sale', 'Discount', 'Cash', 'Credit']
+          }
+          empty="No sales in this period."
+          rows={invoices.map((invoice) => {
+            const status = invoiceStatusLabel(invoice.status);
+            const cells: ReportCell[] = [
+              { text: `#${invoice.invoiceNumber}`, className: 'font-medium text-ink' },
+              { text: invoice.customerName },
+              { text: status, className: toneFor('Status', status) },
+              { text: formatShortDate(invoice.issuedAt) },
+              money(invoice.total, 'Sale'),
+              money(invoice.discount, 'Discount'),
+              money(invoice.cash, 'Cash'),
+              money(invoice.credit, 'Credit'),
+            ];
+            if (owner) {
+              cells.push(
+                costCell(invoice.cost, invoice.costMissing),
+                money(invoice.labExpense, 'Cost'),
+                money(invoice.profit, 'Profit'),
+                marginCell(invoice.margin),
+              );
+            }
+            return cells;
+          })}
+        />
+      </ReportSection>
       <ReportSection
         title="Daily summary"
         tone="blue"
@@ -52,6 +104,60 @@ export function SalesSections({ report }: { report: SalesReport }): React.ReactE
           })}
         />
       </ReportSection>
+      {report.labExpenseRows ? (
+        <ReportSection title="Lab expenses" tone="amber" note={labExpenseNote(report)}>
+          <ReportTable
+            tone="amber"
+            columns={[
+              'Invoice',
+              'Date',
+              'Customer',
+              'Laboratory',
+              'Job',
+              'Services',
+              'Amount',
+              'Status',
+            ]}
+            empty="No lab expenses in this period."
+            rows={[
+              ...report.labExpenseRows.map((row) => [
+                { text: `#${row.invoiceNumber}`, className: 'font-medium text-ink' },
+                { text: formatShortDate(row.issuedAt) },
+                { text: row.customerName },
+                { text: row.laboratoryName, className: 'text-ink2' },
+                { text: row.reference ?? '—', className: 'text-ink2' },
+                { text: row.services || '—', className: 'text-ink2' },
+                money(row.amount, 'Cost'),
+                {
+                  text: labExpenseStatusLabel(row.status),
+                  className: row.status === 'PENDING' ? 'font-medium text-amber' : 'text-ink',
+                  note: row.countsInProfit ? undefined : 'Not in profit yet',
+                },
+              ]),
+              ...(report.labExpenseRows.length > 0
+                ? [
+                    [
+                      { text: 'Issued total', className: 'font-semibold text-ink' },
+                      { text: '' },
+                      { text: '' },
+                      { text: '' },
+                      { text: '' },
+                      { text: '' },
+                      money(report.labExpense, 'Cost'),
+                      {
+                        text:
+                          report.labExpensePending && report.labExpensePending !== '0.00'
+                            ? `Pending ${formatRupee(report.labExpensePending)}`
+                            : '',
+                        className: 'font-medium text-amber',
+                      },
+                    ],
+                  ]
+                : []),
+            ]}
+          />
+        </ReportSection>
+      ) : null}
       <ReportSection
         title="By product"
         tone="teal"
@@ -182,6 +288,24 @@ export function SalesSections({ report }: { report: SalesReport }): React.ReactE
       </ReportSection>
     </div>
   );
+}
+
+function labExpenseNote(report: SalesReport): string {
+  const pending =
+    report.labExpensePending && report.labExpensePending !== '0.00'
+      ? ` Pending lab bills total ${formatRupee(report.labExpensePending)} and stay out of profit until they are issued.`
+      : '';
+  return `Each lab bill or shop lab charge on a sale in this period, with the sale invoice number. Issued amounts match Lab expense ${formatRupee(report.labExpense ?? '0.00')} on this page.${pending}`;
+}
+
+function labExpenseStatusLabel(status: 'PENDING' | 'ISSUED' | 'PAID'): string {
+  if (status === 'PENDING') {
+    return 'Pending';
+  }
+  if (status === 'PAID') {
+    return 'Paid';
+  }
+  return 'Issued';
 }
 
 function money(value: string | null, column: string): ReportCell {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -32,6 +32,7 @@ import {
 import { colors } from '../../theme/colors';
 import { glass } from '../../theme/glass';
 import { issuesFromZod, MONEY, WHOLE } from '../../utils/field-issues';
+import { nextFieldProps } from '../../utils/next-field';
 import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
 
 const REASONS: Record<(typeof STOCK_ADJUST_REASONS)[number], string> = {
@@ -80,6 +81,11 @@ export function InventoryBatchScreen({
   const [stockOpen, setStockOpen] = useState(false);
   const [receiptsOpen, setReceiptsOpen] = useState(false);
   const [damagedOpen, setDamagedOpen] = useState(false);
+  const salePriceRef = useRef<TextInput>(null);
+  const thresholdRef = useRef<TextInput>(null);
+  const quantityRef = useRef<TextInput>(null);
+  const costPriceRef = useRef<TextInput>(null);
+  const noteRef = useRef<TextInput>(null);
 
   const refresh = useCallback(async (): Promise<void> => {
     const next = await loadInventoryDetail(batchId);
@@ -373,6 +379,7 @@ export function InventoryBatchScreen({
                   placeholderTextColor={colors.ink3}
                   style={styles.input}
                   value={restockReason}
+                  {...nextFieldProps()}
                 />
                 {fieldError ? <Text style={styles.error}>{fieldError}</Text> : null}
                 <Pressable
@@ -431,6 +438,7 @@ export function InventoryBatchScreen({
               contentContainerStyle={styles.promptBody}
             >
               <TextInput
+                ref={salePriceRef}
                 accessibilityLabel="Sale price"
                 keyboardType="decimal-pad"
                 onChangeText={setSalePrice}
@@ -438,8 +446,10 @@ export function InventoryBatchScreen({
                 placeholderTextColor={colors.ink3}
                 style={styles.input}
                 value={salePrice}
+                {...nextFieldProps(thresholdRef)}
               />
               <TextInput
+                ref={thresholdRef}
                 accessibilityLabel="Low stock threshold"
                 keyboardType="number-pad"
                 onChangeText={setThreshold}
@@ -447,6 +457,7 @@ export function InventoryBatchScreen({
                 placeholderTextColor={colors.ink3}
                 style={styles.input}
                 value={threshold}
+                {...nextFieldProps()}
               />
               {fieldError ? (
                 <Text accessibilityRole="alert" style={styles.error}>
@@ -524,6 +535,7 @@ export function InventoryBatchScreen({
                 </View>
               </RevealSection>
               <TextInput
+                ref={quantityRef}
                 accessibilityLabel="Quantity"
                 keyboardType="number-pad"
                 onChangeText={setQuantity}
@@ -531,9 +543,11 @@ export function InventoryBatchScreen({
                 placeholderTextColor={colors.ink3}
                 style={[styles.input, fieldError ? styles.inputBad : null]}
                 value={quantity}
+                {...nextFieldProps([costPriceRef, noteRef])}
               />
               <RevealSection open={reason === 'RECEIVED' && isOwner}>
                 <TextInput
+                  ref={costPriceRef}
                   accessibilityLabel="Cost price"
                   keyboardType="decimal-pad"
                   onChangeText={setCostPrice}
@@ -541,9 +555,11 @@ export function InventoryBatchScreen({
                   placeholderTextColor={colors.ink3}
                   style={styles.input}
                   value={costPrice}
+                  {...nextFieldProps(noteRef)}
                 />
               </RevealSection>
               <TextInput
+                ref={noteRef}
                 accessibilityLabel="Note"
                 maxLength={240}
                 onChangeText={setNote}
@@ -551,6 +567,7 @@ export function InventoryBatchScreen({
                 placeholderTextColor={colors.ink3}
                 style={styles.input}
                 value={note}
+                {...nextFieldProps()}
               />
               {fieldError ? (
                 <Text accessibilityRole="alert" style={styles.error}>

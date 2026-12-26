@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { WholesalerCatalog } from '@optiworld/shared';
 
@@ -9,6 +9,7 @@ import {
 } from '../../services/catalog-orders';
 import { AppHeader } from '../../components/shared';
 import { colors } from '../../theme/colors';
+import { mappedFieldRef, nextFieldProps, type FieldRef } from '../../utils/next-field';
 
 type Draft = { id: string; name: string; listedPrice: string | null; quantity: string };
 
@@ -27,6 +28,8 @@ export function WholesalerCatalogScreen({
   const [lines, setLines] = useState<Draft[]>([]);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const qtyRefs = useRef<Record<string, FieldRef>>({});
+  const notesRef = useRef<TextInput>(null);
 
   useEffect(() => {
     void loadWholesalerCatalog(wholesalerId)
@@ -120,32 +123,41 @@ export function WholesalerCatalogScreen({
           </View>
         ))}
         <Text style={styles.title}>Order</Text>
-        {lines.map((line) => (
-          <View key={line.id} style={styles.card}>
-            <Text style={styles.name}>{line.name}</Text>
-            <TextInput
-              value={line.quantity}
-              keyboardType="number-pad"
-              onChangeText={(value) =>
-                setLines((current) =>
-                  current.map((item) =>
-                    item.id === line.id ? { ...item, quantity: value.replace(/\D/g, '') } : item,
-                  ),
-                )
-              }
-              style={styles.input}
-            />
-          </View>
-        ))}
+        {lines.map((line, index) => {
+          const qtyRef = mappedFieldRef(qtyRefs, line.id);
+          const nextLine = lines[index + 1];
+          const nextField = nextLine ? mappedFieldRef(qtyRefs, nextLine.id) : notesRef;
+          return (
+            <View key={line.id} style={styles.card}>
+              <Text style={styles.name}>{line.name}</Text>
+              <TextInput
+                ref={qtyRef}
+                value={line.quantity}
+                keyboardType="number-pad"
+                onChangeText={(value) =>
+                  setLines((current) =>
+                    current.map((item) =>
+                      item.id === line.id ? { ...item, quantity: value.replace(/\D/g, '') } : item,
+                    ),
+                  )
+                }
+                style={styles.input}
+                {...nextFieldProps(nextField)}
+              />
+            </View>
+          );
+        })}
         <Text style={styles.meta}>
           {total ? `Total ₨ ${total}` : 'Prices are on request when hidden.'}
         </Text>
         <TextInput
+          ref={notesRef}
           value={notes}
           onChangeText={setNotes}
           placeholder="Notes"
           placeholderTextColor={colors.ink3}
           style={styles.input}
+          {...nextFieldProps()}
         />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Pressable

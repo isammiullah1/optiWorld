@@ -41,7 +41,11 @@ export class LocalCustomer extends Model {
   @text('server_id') serverId!: string;
   @text('name') name!: string;
   @text('phone') phone!: string;
+  @text('whatsapp_number') whatsappNumber!: string;
   @text('email') email!: string;
+  @text('gender') gender!: string;
+  @text('date_of_birth') dateOfBirth!: string;
+  @text('referred_by') referredBy!: string;
   @text('credit_limit') creditLimit!: string;
   @text('outstanding_balance') outstandingBalance!: string;
   @field('updated_at') updatedAt!: number;
@@ -67,6 +71,7 @@ export class LocalSyncState extends Model {
   static override table = 'local_sync_state';
 
   @text('last_synced_at') lastSyncedAt!: string;
+  @field('customer_details_cached') customerDetailsCached!: boolean;
 }
 
 export const posModelClasses = [

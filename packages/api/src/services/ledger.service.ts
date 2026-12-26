@@ -12,6 +12,7 @@ import {
 } from '@optiworld/shared';
 
 import { AppError } from '../lib/errors.js';
+import { requiredShopOrgId } from '../lib/shop-org.js';
 import { logger } from '../lib/logger.js';
 import { styleSheet } from '../lib/sheet-table.js';
 import { renderTablePdf } from '../lib/text-pdf.js';
@@ -188,6 +189,7 @@ async function loadAgingRows(auth: AuthSessionUser, now = new Date()): Promise<A
       issuedAt: string;
     }> = [];
     let earliestDue: Date | null = null;
+    let pendingDays = 0;
     for (const invoice of customer.invoices) {
       const invoiceTotal = toCents(invoice.total);
       const paid = invoice.payments.reduce((sum, payment) => sum + toCents(payment.amount), 0);
@@ -204,6 +206,9 @@ async function loadAgingRows(auth: AuthSessionUser, now = new Date()): Promise<A
       });
       const age = ageDays(invoice.issuedAt, now);
       addBucket(buckets, age, due);
+      if (age > pendingDays) {
+        pendingDays = age;
+      }
       const dueOn = addUtcDays(invoice.issuedAt, org.paymentTermDays);
       if (!earliestDue || dueOn.getTime() < earliestDue.getTime()) {
         earliestDue = dueOn;
@@ -225,6 +230,7 @@ async function loadAgingRows(auth: AuthSessionUser, now = new Date()): Promise<A
       days90plus: centsToMoney(buckets.days90plus),
       total: centsToMoney(total),
       status: statusFor(buckets),
+      pendingDays,
       dueOn,
       preview: paymentReminderMessage({
         customerName: customer.name,
@@ -528,8 +534,5 @@ async function creditTotals(orgId: string): Promise<{ billed: number; received: 
 }
 
 function requiredRetailerOrgId(auth: AuthSessionUser): string {
-  if (!auth.orgId || auth.orgType !== 'RETAILER') {
-    throw new AppError(403, 'FORBIDDEN', 'This action is only available to a retailer');
-  }
-  return auth.orgId;
+  return requiredShopOrgId(auth);
 }

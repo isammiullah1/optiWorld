@@ -1,4 +1,4 @@
-import { type ReactElement } from 'react';
+import { useRef, type ReactElement } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import {
   isShopPhone,
@@ -10,6 +10,7 @@ import {
 import { ShopPhoneField } from '../../components/shared/ShopPhoneField';
 import { colors } from '../../theme/colors';
 import { billFieldBorder, glass } from '../../theme/glass';
+import { nextFieldProps } from '../../utils/next-field';
 import { RevealSection } from '../../utils/reveal-section';
 
 export type BillGender = CustomerGender | '';
@@ -147,12 +148,18 @@ export function BillCustomerFields({
 }): ReactElement {
   const dobAge = ageFromDob(draft.dateOfBirth);
   const ageLocked = dobAge.length > 0;
+  const nameRef = useRef<TextInput>(null);
+  const whatsappRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const dobRef = useRef<TextInput>(null);
+  const ageRef = useRef<TextInput>(null);
   return (
     <View style={styles.block}>
       <Text style={styles.label}>
         Name <Text style={styles.required}>*</Text>
       </Text>
       <TextInput
+        ref={nameRef}
         accessibilityLabel="Customer name"
         autoCorrect={false}
         maxLength={120}
@@ -161,6 +168,7 @@ export function BillCustomerFields({
         placeholderTextColor={colors.ink3}
         style={[styles.input, nameError ? styles.inputError : null]}
         value={draft.name}
+        {...nextFieldProps(whatsappRef)}
       />
       {nameError ? <Text style={styles.error}>{nameError}</Text> : null}
       <RevealSection
@@ -192,6 +200,8 @@ export function BillCustomerFields({
         accessibilityLabel="WhatsApp number"
         error={whatsappError}
         glassLook
+        inputRef={whatsappRef}
+        nextField={compact ? undefined : phoneRef}
         onBlur={onWhatsappBlur}
         onChange={onWhatsapp}
         value={draft.whatsappNumber}
@@ -202,6 +212,8 @@ export function BillCustomerFields({
           accessibilityLabel="Contact number"
           error={phoneError}
           glassLook
+          inputRef={phoneRef}
+          nextField={dobRef}
           onBlur={onPhoneBlur}
           onChange={onPhone}
           value={draft.phone}
@@ -237,6 +249,7 @@ export function BillCustomerFields({
           <View style={styles.pairItem}>
             <Text style={styles.label}>Date of birth</Text>
             <TextInput
+              ref={dobRef}
               accessibilityLabel="Date of birth"
               autoCorrect={false}
               onChangeText={onDateOfBirth}
@@ -244,12 +257,14 @@ export function BillCustomerFields({
               placeholderTextColor={colors.ink3}
               style={[styles.input, dateError ? styles.inputError : null]}
               value={draft.dateOfBirth}
+              {...nextFieldProps(ageLocked ? undefined : ageRef)}
             />
             {dateError ? <Text style={styles.error}>{dateError}</Text> : null}
           </View>
           <View style={styles.pairItem}>
             <Text style={styles.label}>Age</Text>
             <TextInput
+              ref={ageRef}
               accessibilityLabel="Age"
               editable={!ageLocked}
               keyboardType="number-pad"
@@ -258,6 +273,7 @@ export function BillCustomerFields({
               placeholderTextColor={colors.ink3}
               style={[styles.input, ageLocked ? styles.inputLocked : null]}
               value={ageLocked ? dobAge : draft.age}
+              {...nextFieldProps()}
             />
           </View>
         </View>

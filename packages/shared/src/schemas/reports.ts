@@ -46,6 +46,23 @@ export const SalesReportSchema = z.object({
   costIncurred: money.nullable(),
   labExpense: money.nullable(),
   labExpensePending: money.nullable(),
+  labExpenseRows: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        invoiceId: uuid,
+        invoiceNumber: z.number().int().positive(),
+        customerName: z.string(),
+        issuedAt: z.string().datetime(),
+        laboratoryName: z.string(),
+        reference: z.string().nullable(),
+        services: z.string(),
+        amount: money,
+        status: z.enum(['PENDING', 'ISSUED', 'PAID']),
+        countsInProfit: z.boolean(),
+      }),
+    )
+    .nullable(),
   profit: money.nullable(),
   profitRows: z.array(
     z.object({
@@ -82,6 +99,14 @@ export const SalesReportSchema = z.object({
       gender: z.enum(CUSTOMER_GENDERS).nullable(),
       products: z.array(z.string()),
       total: money,
+      discount: money,
+      cash: money,
+      credit: money,
+      cost: money.nullable(),
+      labExpense: money.nullable(),
+      profit: money.nullable(),
+      margin: money.nullable(),
+      costMissing: z.boolean(),
       outstanding: money,
       paymentType: z.enum(PAYMENT_METHODS),
       status: z.enum(INVOICE_STATUSES),

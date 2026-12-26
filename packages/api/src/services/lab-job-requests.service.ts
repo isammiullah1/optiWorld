@@ -7,6 +7,7 @@ import {
 } from '@optiworld/shared';
 
 import { AppError } from '../lib/errors.js';
+import { requiredShopOrgId } from '../lib/shop-org.js';
 import { logger } from '../lib/logger.js';
 import { refreshDeliveryForInvoice } from './deliveries.service.js';
 
@@ -645,10 +646,7 @@ async function logWhatsapp(
 }
 
 function requireRetailer(auth: AuthSessionUser): string {
-  if (auth.orgType !== 'RETAILER' || !auth.orgId) {
-    throw new AppError(403, 'FORBIDDEN', 'A retailer organisation is required');
-  }
-  return auth.orgId;
+  return requiredShopOrgId(auth);
 }
 
 function requireLab(auth: AuthSessionUser): string {

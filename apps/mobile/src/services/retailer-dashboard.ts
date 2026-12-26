@@ -10,6 +10,7 @@ import {
 import { z } from 'zod';
 
 import { getAccessToken } from './auth-service';
+import { shopApi } from './shop-scope';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
 
@@ -38,9 +39,9 @@ export async function loadMobileDashboard(): Promise<MobileDashboard> {
     throw new Error('Sign in is required');
   }
   const [stats, invoices, alerts] = await Promise.all([
-    getJson('/api/v1/retailer/dashboard/stats', accessToken, StatsResponseSchema),
-    getJson('/api/v1/retailer/invoices?limit=10', accessToken, InvoiceListSchema),
-    getJson('/api/v1/retailer/alerts?limit=5', accessToken, AlertListSchema),
+    getJson(shopApi('/dashboard/stats'), accessToken, StatsResponseSchema),
+    getJson(`${shopApi('/invoices')}?limit=10`, accessToken, InvoiceListSchema),
+    getJson(`${shopApi('/alerts')}?limit=5`, accessToken, AlertListSchema),
   ]);
   return {
     stats: stats.data,

@@ -5,7 +5,9 @@ import { createLabBillsController } from '../controllers/lab-bills.controller.js
 import { createLabJobsController } from '../controllers/lab-jobs.controller.js';
 import { createCustomersController } from '../controllers/customers.controller.js';
 import { createDeliveriesController } from '../controllers/deliveries.controller.js';
+import { createPendingOrdersController } from '../controllers/pending-orders.controller.js';
 import { createInventoryController } from '../controllers/inventory.controller.js';
+import { createKhaataController } from '../controllers/khaata.controller.js';
 import { createLedgerController } from '../controllers/ledger.controller.js';
 import { createPosBillingController } from '../controllers/pos-billing.controller.js';
 import { createShopLabOrdersController } from '../controllers/shop-lab-orders.controller.js';
@@ -35,10 +37,12 @@ export function createRetailerRouter(): Router {
   const customers = createCustomersController();
   const inventory = createInventoryController();
   const ledger = createLedgerController();
+  const khaata = createKhaataController();
   const catalog = createCatalogOrdersController();
   const labJobs = createLabJobsController();
   const labBills = createLabBillsController();
   const deliveries = createDeliveriesController();
+  const pendingOrders = createPendingOrdersController();
   const account = createRetailerAccountController();
   const billing = requireRetailerFeature('billing');
   const customersFeature = requireRetailerFeature('customers');
@@ -123,6 +127,8 @@ export function createRetailerRouter(): Router {
   router.get('/shop-lab-services', ...retailer, billing, shopLabs.services);
   router.post('/shop-lab-services', ...retailer, billing, shopLabs.saveService);
   router.patch('/shop-lab-services/:serviceId', ...retailer, billing, shopLabs.saveService);
+  router.get('/pending-orders', ...retailer, billing, pendingOrders.list);
+  router.post('/pending-orders/:invoiceId/hand-over', ...retailer, billing, pendingOrders.handOver);
   router.get('/lab-orders', ...retailer, billing, shopLabs.list);
   router.get('/lab-orders/:orderId', ...retailer, billing, shopLabs.detail);
   router.post('/lab-orders/:orderId/status', ...retailer, billing, shopLabs.update);
@@ -158,6 +164,15 @@ export function createRetailerRouter(): Router {
   router.get('/ledger/aging/export-pdf', ...retailerOwner, ledger.exportAgingPdf);
   router.get('/ledger/aging', ...retailerOwner, ledger.aging);
   router.post('/reminders/send', ...retailerOwner, ledger.sendReminders);
+  router.get('/khaata', ...retailerOwner, khaata.list);
+  router.get('/khaata/unopened', ...retailerOwner, khaata.unopened);
+  router.get('/khaata/export', ...retailerOwner, khaata.exportWorkbook);
+  router.get('/khaata/export-pdf', ...retailerOwner, khaata.exportPdf);
+  router.post('/khaata/reminders', ...retailerOwner, khaata.reminders);
+  router.post('/khaata', ...retailerOwner, khaata.open);
+  router.get('/khaata/:customerId', ...retailerOwner, khaata.statement);
+  router.post('/khaata/:customerId/dues', ...retailerOwner, khaata.due);
+  router.post('/khaata/:customerId/payments', ...retailerOwner, khaata.payment);
   router.get('/wholesalers/search', ...retailer, wholesalers, catalog.searchWholesalers);
   router.get('/wholesaler-connections', ...retailer, wholesalers, catalog.connections);
   router.post('/wholesaler-connections', ...retailer, wholesalers, catalog.requestConnection);

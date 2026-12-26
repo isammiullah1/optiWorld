@@ -7,6 +7,9 @@ import {
   moneyToCents,
   receiptContactNumber,
   receiptPrescriptionLines,
+  titledReceiptPrescriptionFallback,
+  titledReceiptPrescriptionSummaries,
+  withReceiptPrescriptionTitle,
   type ItemPrescription,
   type LinePrescriptionInput,
   type PosReceipt,
@@ -476,9 +479,9 @@ function sheetFromLocal(
 
 function receiptItemPrescriptionLines(item: PosReceipt['items'][number]): string[] {
   return receiptPrescriptionLines(
-    item.prescriptionSummaries,
+    titledReceiptPrescriptionSummaries(item),
     item.prescriptionLabJobs,
-    item.prescriptionSummary,
+    titledReceiptPrescriptionFallback(item),
   );
 }
 
@@ -508,7 +511,7 @@ function localReceiptLines(
     if (!text) {
       return [];
     }
-    const titled = slot?.title ? `${slot.title} · ${text}` : text;
+    const titled = withReceiptPrescriptionTitle(slot?.title, text) ?? text;
     return [{ text: titled, jobs: labJobNamesForIds(slot?.labServiceIds, jobNames) }];
   });
   return receiptPrescriptionLines(

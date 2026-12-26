@@ -13,6 +13,7 @@ import {
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 
 import { MoreMenu } from './MoreMenu';
+import { goBackFromMoreScreen, moreTabIsAwayFromMenu } from './more-back';
 import { OrgShell } from './OrgShell';
 import { useSignedInUser } from './session';
 import { TabIcon, tabScreenOptions, tabTone } from './tab-options';
@@ -63,7 +64,7 @@ const stackOptions = { headerShown: false } as const;
 export function LaboratoryTabs(): ReactElement {
   return (
     <OrgShell>
-      <Tabs.Navigator screenOptions={tabScreenOptions}>
+      <Tabs.Navigator backBehavior="history" screenOptions={tabScreenOptions}>
         <Tabs.Screen
           name="Dashboard"
           component={DashboardRoute}
@@ -110,11 +111,14 @@ export function LaboratoryTabs(): ReactElement {
           component={MoreStack}
           listeners={({ navigation }) => ({
             tabPress: (event) => {
-              const route = navigation.getState().routes.find((item) => item.name === 'More');
-              const index = route?.state && 'index' in route.state ? (route.state.index ?? 0) : 0;
-              if (index > 0) {
+              const route = navigation
+                .getState()
+                .routes.find((item: { name: string }) => item.name === 'More');
+              if (moreTabIsAwayFromMenu(route)) {
                 event.preventDefault();
-                navigation.navigate('More', { screen: 'Menu' });
+                navigation.navigate('More', {
+                  state: { index: 0, routes: [{ name: 'Menu' }] },
+                });
               }
             },
           })}
@@ -153,7 +157,7 @@ function MoreStack(): ReactElement {
     <More.Navigator screenOptions={stackOptions}>
       <More.Screen name="Menu" component={MoreMenuRoute} />
       <More.Screen name="Alerts" component={AlertsRoute} />
-      <More.Screen name="Settings" component={SettingsScreen} />
+      <More.Screen name="Settings" component={SettingsRoute} />
       <More.Screen name="Workshop" component={WorkshopRoute} />
       <More.Screen name="Bills" component={BillsRoute} />
       <More.Screen name="Services" component={ServicesRoute} />
@@ -167,6 +171,7 @@ function AlertsRoute(): ReactElement {
   const tabs = navigation.getParent<BottomTabNavigationProp<LaboratoryTabParamList>>();
   return (
     <AlertsScreen
+      onBack={() => goBackFromMoreScreen(navigation)}
       onAction={(alert) => {
         if (alert.type === 'LOW_STOCK') {
           tabs?.navigate('Inventory');
@@ -245,7 +250,11 @@ function DashboardRoute(): ReactElement {
   const navigation = useNavigation<BottomTabNavigationProp<LaboratoryTabParamList>>();
   return (
     <LabHomeScreen
-      onOpenAlerts={() => navigation.navigate('More', { screen: 'Alerts' })}
+      onOpenAlerts={() =>
+        navigation.navigate('More', {
+          state: { index: 0, routes: [{ name: 'Alerts' }] },
+        })
+      }
       onOpenJobs={() => navigation.navigate('Jobs')}
     />
   );
@@ -256,7 +265,7 @@ function WorkshopRoute(): ReactElement {
   const tabs = navigation.getParent<BottomTabNavigationProp<LaboratoryTabParamList>>();
   return (
     <LabHomeScreen
-      onBack={() => navigation.goBack()}
+      onBack={() => goBackFromMoreScreen(navigation)}
       onOpenAlerts={() => navigation.navigate('Alerts')}
       onOpenJobs={() => tabs?.navigate('Jobs')}
     />
@@ -267,17 +276,31 @@ function BillsRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<LaboratoryMoreParamList>>();
   const user = useSignedInUser();
   return (
-    <BillsScreen canExport={user.role === 'ADMIN'} kind="lab" onBack={() => navigation.goBack()} />
+    <BillsScreen
+      canExport={user.role === 'ADMIN'}
+      kind="lab"
+      onBack={() => goBackFromMoreScreen(navigation)}
+    />
   );
 }
 
 function ServicesRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<LaboratoryMoreParamList>>();
   const user = useSignedInUser();
-  return <ServicesScreen canEdit={user.role === 'ADMIN'} onBack={() => navigation.goBack()} />;
+  return (
+    <ServicesScreen
+      canEdit={user.role === 'ADMIN'}
+      onBack={() => goBackFromMoreScreen(navigation)}
+    />
+  );
 }
 
 function TeamRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<LaboratoryMoreParamList>>();
-  return <TeamScreen kind="lab" onBack={() => navigation.goBack()} />;
+  return <TeamScreen kind="lab" onBack={() => goBackFromMoreScreen(navigation)} />;
+}
+
+function SettingsRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<LaboratoryMoreParamList>>();
+  return <SettingsScreen onBack={() => goBackFromMoreScreen(navigation)} />;
 }

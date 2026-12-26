@@ -12,6 +12,7 @@ import {
 } from '@optiworld/shared';
 
 import { AppError } from '../lib/errors.js';
+import { requiredShopOrgId } from '../lib/shop-org.js';
 import { styleSheet } from '../lib/sheet-table.js';
 import { pdfWhen, renderTablePdf } from '../lib/text-pdf.js';
 
@@ -801,6 +802,140 @@ export async function labExpenseByInvoice(
   return totals;
 }
 
+export type LabExpenseReportInvoice = {
+  id: string;
+  invoiceNumber: number;
+  issuedAt: Date;
+  customerName: string;
+};
+
+export type LabExpenseReportRow = {
+  id: string;
+  invoiceId: string;
+  invoiceNumber: number;
+  customerName: string;
+  issuedAt: string;
+  laboratoryName: string;
+  reference: string | null;
+  services: string;
+  amount: string;
+  status: 'PENDING' | 'ISSUED' | 'PAID';
+  countsInProfit: boolean;
+};
+
+export async function labExpenseRowsForInvoices(
+  orgId: string,
+  invoices: readonly LabExpenseReportInvoice[],
+): Promise<LabExpenseReportRow[]> {
+  if (invoices.length === 0) {
+    return [];
+  }
+  const invoiceById = new Map(invoices.map((invoice) => [invoice.id, invoice]));
+  const invoiceIds = invoices.map((invoice) => invoice.id);
+  const [bills, shopRows] = await Promise.all([
+    prisma.labBill.findMany({
+      where: {
+        retailerOrgId: orgId,
+        retailerInvoiceId: { in: invoiceIds },
+        status: { in: ['OPEN', 'ISSUED', 'CLEARED'] },
+      },
+      select: {
+        id: true,
+        retailerInvoiceId: true,
+        status: true,
+        total: true,
+        lab: { select: { name: true } },
+        labJob: { select: { referenceNumber: true } },
+        lines: { select: { serviceName: true, quantity: true }, orderBy: { createdAt: 'asc' } },
+      },
+      orderBy: { createdAt: 'asc' },
+    }),
+    prisma.shopLabExpense.findMany({
+      where: { orgId, invoiceId: { in: invoiceIds } },
+      select: {
+        id: true,
+        invoiceId: true,
+        serviceName: true,
+        amount: true,
+      },
+      orderBy: { createdAt: 'asc' },
+    }),
+  ]);
+
+  const rows: LabExpenseReportRow[] = [];
+  for (const bill of bills) {
+    if (!bill.retailerInvoiceId) {
+      continue;
+    }
+    const invoice = invoiceById.get(bill.retailerInvoiceId);
+    if (!invoice) {
+      continue;
+    }
+    const pending = bill.status === 'OPEN';
+    rows.push({
+      id: bill.id,
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      customerName: invoice.customerName,
+      issuedAt: invoice.issuedAt.toISOString(),
+      laboratoryName: bill.lab.name,
+      reference: bill.labJob.referenceNumber,
+      services: bill.lines
+        .map((line) =>
+          line.quantity > 1 ? `${line.serviceName} × ${line.quantity}` : line.serviceName,
+        )
+        .join(', '),
+      amount: money(bill.total),
+      status: pending ? 'PENDING' : bill.status === 'CLEARED' ? 'PAID' : 'ISSUED',
+      countsInProfit: !pending,
+    });
+  }
+
+  const shopByInvoice = new Map<string, { id: string; services: string[]; amount: number }>();
+  for (const row of shopRows) {
+    const current = shopByInvoice.get(row.invoiceId);
+    const amount = moneyToCents(row.amount.toFixed(2));
+    if (!current) {
+      shopByInvoice.set(row.invoiceId, {
+        id: row.id,
+        services: [row.serviceName],
+        amount,
+      });
+      continue;
+    }
+    if (!current.services.includes(row.serviceName)) {
+      current.services.push(row.serviceName);
+    }
+    current.amount += amount;
+  }
+  for (const [invoiceId, shop] of shopByInvoice) {
+    const invoice = invoiceById.get(invoiceId);
+    if (!invoice) {
+      continue;
+    }
+    rows.push({
+      id: shop.id,
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      customerName: invoice.customerName,
+      issuedAt: invoice.issuedAt.toISOString(),
+      laboratoryName: 'Shop lab',
+      reference: null,
+      services: shop.services.join(', '),
+      amount: centsToMoney(shop.amount),
+      status: 'ISSUED',
+      countsInProfit: true,
+    });
+  }
+
+  return rows.sort(
+    (left, right) =>
+      right.issuedAt.localeCompare(left.issuedAt) ||
+      right.invoiceNumber - left.invoiceNumber ||
+      left.laboratoryName.localeCompare(right.laboratoryName),
+  );
+}
+
 async function refreshTotal(tx: BillTx, billId: string): Promise<void> {
   const bill = await tx.labBill.findUniqueOrThrow({
     where: { id: billId },
@@ -1151,10 +1286,7 @@ async function requireApprovedLink(retailerOrgId: string, labOrgId: string): Pro
 }
 
 function requireRetailer(auth: AuthSessionUser): string {
-  if (auth.orgType !== 'RETAILER' || !auth.orgId) {
-    throw new AppError(403, 'FORBIDDEN', 'This belongs to a shop');
-  }
-  return auth.orgId;
+  return requiredShopOrgId(auth);
 }
 
 function requireLab(auth: AuthSessionUser): string {

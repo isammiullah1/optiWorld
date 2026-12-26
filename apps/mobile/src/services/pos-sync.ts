@@ -13,6 +13,7 @@ import {
   centsToMoney,
   createCartSale,
   createLocalSale,
+  customerCacheMissingBillDetails,
   invoicesToPush,
   markInvoicesSyncing,
   moneyToCents,
@@ -43,6 +44,7 @@ type DeviceSnapshot = {
   batches: InventoryCache[];
   invoices: PosInvoice[];
   lastSyncedAt: string | null;
+  customerDetailsCached: boolean;
 };
 
 export function startRetailerPosSync(): () => void {
@@ -171,6 +173,7 @@ export async function recordCartSale(input: {
   billLabOrgId?: string;
   assignAllToLab?: boolean;
   sendPrescriptionToLab?: boolean;
+  handoverPending?: boolean;
 }): Promise<PosInvoice> {
   const database = getPosDatabase();
   const snapshot = await readSnapshot(database);
@@ -189,6 +192,7 @@ export async function recordCartSale(input: {
     ...(input.billLabOrgId ? { billLabOrgId: input.billLabOrgId } : {}),
     ...(input.assignAllToLab ? { assignAllToLab: true } : {}),
     ...(input.sendPrescriptionToLab ? { sendPrescriptionToLab: true } : {}),
+    ...(input.handoverPending ? { handoverPending: true } : {}),
   });
   if (!created.ok) {
     throw new Error(created.message);
@@ -276,13 +280,22 @@ export async function pullLatestData(): Promise<void> {
   const database = getPosDatabase();
   const snapshot = await readSnapshot(database);
   const token = await tokenForSync();
-  const since = snapshot.lastSyncedAt ? `?since=${encodeURIComponent(snapshot.lastSyncedAt)}` : '';
+  const since =
+    snapshot.lastSyncedAt &&
+    snapshot.customerDetailsCached &&
+    !customerCacheMissingBillDetails(snapshot.customers)
+      ? `?since=${encodeURIComponent(snapshot.lastSyncedAt)}`
+      : '';
   const pulled = await getJson(`/api/v1/sync/pull${since}`, token, SyncPullResponseSchema);
   const next = applyPull(
     { customers: snapshot.customers, batches: snapshot.batches, invoices: snapshot.invoices },
     pulled,
   );
-  await writeSnapshot(database, { ...next, lastSyncedAt: pulled.changedAt ?? next.serverTime });
+  await writeSnapshot(database, {
+    ...next,
+    lastSyncedAt: pulled.changedAt ?? next.serverTime,
+    customerDetailsCached: true,
+  });
   lastSyncError = null;
 }
 
@@ -330,6 +343,10 @@ async function readSnapshot(database: Database): Promise<DeviceSnapshot> {
       email: customer.email || null,
       creditLimit: customer.creditLimit,
       updatedAt: new Date(customer.updatedAt).toISOString(),
+      whatsappNumber: customer.whatsappNumber || null,
+      gender: cachedGender(customer.gender),
+      dateOfBirth: customer.dateOfBirth || null,
+      referredBy: customer.referredBy || null,
     })),
     batches: batches.map((batch) => ({
       id: batch.id,
@@ -373,6 +390,7 @@ async function readSnapshot(database: Database): Promise<DeviceSnapshot> {
       };
     }),
     lastSyncedAt: state?.lastSyncedAt || null,
+    customerDetailsCached: state?.customerDetailsCached === true,
   };
 }
 
@@ -393,7 +411,11 @@ async function writeSnapshot(database: Database, snapshot: DeviceSnapshot): Prom
         record._raw.id = customer.id;
         record.name = customer.name;
         record.phone = customer.phone ?? '';
+        record.whatsappNumber = customer.whatsappNumber ?? '';
         record.email = customer.email ?? '';
+        record.gender = customer.gender ?? '';
+        record.dateOfBirth = customer.dateOfBirth ?? '';
+        record.referredBy = customer.referredBy ?? '';
         record.serverId = customer.id;
         record.creditLimit = customer.creditLimit;
         record.outstandingBalance = '0.00';
@@ -454,6 +476,7 @@ async function writeSnapshot(database: Database, snapshot: DeviceSnapshot): Prom
     await states.create((record) => {
       record._raw.id = 'state';
       record.lastSyncedAt = snapshot.lastSyncedAt ?? '';
+      record.customerDetailsCached = snapshot.customerDetailsCached;
     });
   });
 }
@@ -472,6 +495,13 @@ function paymentType(value: string): PosInvoice['paymentType'] {
     return value;
   }
   return 'CASH';
+}
+
+function cachedGender(value: string): CustomerCache['gender'] {
+  if (value === 'MALE' || value === 'FEMALE' || value === 'OTHER') {
+    return value;
+  }
+  return null;
 }
 
 function syncStatus(value: string): PosInvoice['syncStatus'] {
@@ -493,6 +523,8 @@ async function cacheShopLists(): Promise<void> {
       name: customer.name,
       phone: customer.phone,
       email: customer.email,
+      gender: customer.gender,
+      dateOfBirth: customer.dateOfBirth,
       creditLimit: '0.00',
       updatedAt: syncedAt,
     })),
@@ -509,6 +541,7 @@ async function cacheShopLists(): Promise<void> {
       updatedAt: syncedAt,
     })),
     lastSyncedAt: snapshot.lastSyncedAt ?? syncedAt,
+    customerDetailsCached: false,
   });
 }
 

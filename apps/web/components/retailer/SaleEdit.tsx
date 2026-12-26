@@ -5,6 +5,7 @@ import {
   isSameSaleDay,
   moneyToCents,
   resolveDiscountCents,
+  titledReceiptPrescriptionText,
   type InventorySearchHit,
   type PosReceipt,
 } from '@optiworld/shared';
@@ -98,7 +99,7 @@ function draftLines(receipt: PosReceipt): DraftLine[] {
     original: item.quantity,
     quantity: item.quantity,
     removed: false,
-    prescriptionSummary: item.prescriptionSummary,
+    prescriptionSummary: titledReceiptPrescriptionText(item),
   }));
 }
 

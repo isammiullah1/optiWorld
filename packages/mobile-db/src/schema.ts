@@ -6,7 +6,7 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
  * are a read-only cache replaced by pull.
  */
 export const posSchema = appSchema({
-  version: 3,
+  version: 4,
   tables: [
     tableSchema({
       name: 'local_invoices',
@@ -48,7 +48,11 @@ export const posSchema = appSchema({
         { name: 'server_id', type: 'string', isOptional: true },
         { name: 'name', type: 'string' },
         { name: 'phone', type: 'string', isOptional: true },
+        { name: 'whatsapp_number', type: 'string', isOptional: true },
         { name: 'email', type: 'string', isOptional: true },
+        { name: 'gender', type: 'string', isOptional: true },
+        { name: 'date_of_birth', type: 'string', isOptional: true },
+        { name: 'referred_by', type: 'string', isOptional: true },
         { name: 'credit_limit', type: 'string' },
         { name: 'outstanding_balance', type: 'string', isOptional: true },
         { name: 'updated_at', type: 'number' },
@@ -72,7 +76,10 @@ export const posSchema = appSchema({
     }),
     tableSchema({
       name: 'local_sync_state',
-      columns: [{ name: 'last_synced_at', type: 'string', isOptional: true }],
+      columns: [
+        { name: 'last_synced_at', type: 'string', isOptional: true },
+        { name: 'customer_details_cached', type: 'boolean', isOptional: true },
+      ],
     }),
   ],
 });

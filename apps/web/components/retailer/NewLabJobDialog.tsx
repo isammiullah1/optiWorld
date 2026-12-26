@@ -12,6 +12,8 @@ import {
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { shopPagePath } from '@/lib/shop-scope';
+
 import { CustomerPhoneField } from './CustomerPhoneField';
 import { formatShortDate } from './dashboard-format';
 import { emptyItemPrescription } from './item-prescription';
@@ -223,7 +225,7 @@ export function NewLabJobDialog({
                       key={sale.id}
                       type="button"
                       onClick={() => {
-                        router.push(`/retailer/billing/${sale.id}?edit=lab`);
+                        router.push(shopPagePath(`/retailer/billing/${sale.id}?edit=lab`));
                         onClose();
                       }}
                       className="min-h-11 rounded-lg border border-line px-3 text-left text-sm text-ink"

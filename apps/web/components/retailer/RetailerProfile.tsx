@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
 import { PageHeading } from '@/components/PageHeading';
+import { shopScope } from '@/lib/shop-scope';
 import { CustomerPhoneField } from './CustomerPhoneField';
 import { RetailerTeam } from './RetailerTeam';
 import { SettingsPanel } from './SettingsPanel';
@@ -120,7 +121,7 @@ export function RetailerProfile(): React.ReactElement {
               }}
             />
           </SettingsPanel>
-          {isOwner ? (
+          {isOwner && shopScope() !== 'wholesaler' ? (
             <SettingsPanel
               title="Team"
               description="Create owner or staff accounts. Staff can be limited to selected sections."

@@ -8,16 +8,12 @@ import {
   Text,
   View,
 } from 'react-native';
-import type {
-  AlertCategory,
-  DashboardStats,
-  RetailerAlert,
-  RetailerInvoiceRow,
-} from '@optiworld/shared';
+import type { DashboardStats, RetailerAlert, RetailerInvoiceRow } from '@optiworld/shared';
 import { format, formatDistanceToNow } from 'date-fns';
 
 import { ShopIdentity } from '../../components/shared';
 import { AppIcon, type AppIconName } from '../../components/shared/AppIcon';
+import { retailerAlertCategoryLook } from '../shared/alert-category-look';
 import { PastelWash } from '../../components/shared/PastelGlass';
 import { loadMobileDashboard } from '../../services/retailer-dashboard';
 import { colors } from '../../theme/colors';
@@ -28,26 +24,42 @@ export type DashboardTarget =
   | 'customers'
   | 'inventory'
   | 'alerts'
-  | 'jobs'
-  | 'laboratories'
-  | 'wholesalers'
-  | 'orders'
+  | 'reports'
+  | 'khaata'
+  | 'deliveries'
+  | 'ledger'
   | 'sales'
   | { invoiceId: string };
 
 type DashboardScreenProps = {
   userName: string;
+  isOwner: boolean;
+  canOpenDeliveries: boolean;
   onOpen: (target: DashboardTarget) => void;
 };
 
-export function DashboardScreen({ userName, onOpen }: DashboardScreenProps): React.ReactElement {
+export function DashboardScreen({
+  userName,
+  isOwner,
+  canOpenDeliveries,
+  onOpen,
+}: DashboardScreenProps): React.ReactElement {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [invoices, setInvoices] = useState<RetailerInvoiceRow[]>([]);
   const [alerts, setAlerts] = useState<RetailerAlert[]>([]);
   const [unread, setUnread] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const phoneShortcutTones = shortcutToneIndexes(PHONE_SHORTCUTS.length, [1, 2]);
+  const shortcuts = PHONE_SHORTCUTS.filter((item) => {
+    if (item.target === 'ledger' || item.target === 'khaata') {
+      return isOwner;
+    }
+    if (item.target === 'deliveries') {
+      return canOpenDeliveries;
+    }
+    return true;
+  });
+  const phoneShortcutTones = shortcutToneIndexes(shortcuts.length, [1, 2]);
 
   const load = useCallback(async (): Promise<void> => {
     const next = await loadMobileDashboard();
@@ -118,7 +130,7 @@ export function DashboardScreen({ userName, onOpen }: DashboardScreenProps): Rea
           <View style={styles.shortcutSection}>
             <DashboardSectionHeading icon="more" title="Shortcuts" inset />
             <View style={styles.grid}>
-              {PHONE_SHORTCUTS.map((item, index) => (
+              {shortcuts.map((item, index) => (
                 <QuickAction
                   key={item.label}
                   icon={item.icon}
@@ -134,7 +146,7 @@ export function DashboardScreen({ userName, onOpen }: DashboardScreenProps): Rea
             <DashboardSectionHeading icon="alerts" title="Recent alerts" />
             {alerts.length === 0 ? <Text style={styles.muted}>No unread alerts.</Text> : null}
             {alerts.map((alert) => {
-              const look = alertCategoryLook(alert.type);
+              const look = retailerAlertCategoryLook(alert.type);
               return (
                 <View
                   key={alert.id}
@@ -241,11 +253,11 @@ const PHONE_SHORTCUTS: readonly {
   { icon: 'customers', label: 'Customers', target: 'customers' },
   { icon: 'sales', label: 'Sales', target: 'sales' },
   { icon: 'inventory', label: 'Inventory', target: 'inventory' },
-  { icon: 'orders', label: 'Orders', target: 'orders' },
+  { icon: 'ledger', label: 'Ledger', target: 'ledger' },
   { icon: 'alerts', label: 'Alerts', target: 'alerts' },
-  { icon: 'labJobs', label: 'Lab jobs', target: 'jobs' },
-  { icon: 'laboratories', label: 'Laboratories', target: 'laboratories' },
-  { icon: 'wholesalers', label: 'Wholesalers', target: 'wholesalers' },
+  { icon: 'reports', label: 'Reports', target: 'reports' },
+  { icon: 'ledger', label: 'Khaata', target: 'khaata' },
+  { icon: 'deliveries', label: 'Deliveries', target: 'deliveries' },
 ];
 
 function shortcutToneIndexes(count: number, columnSets: readonly number[]): number[] {
@@ -348,41 +360,6 @@ function greeting(now: Date): string {
 function firstName(name: string): string {
   const [first] = name.trim().split(/\s+/);
   return first && first.length > 0 ? first : 'there';
-}
-
-const ALERT_CATEGORY_LOOK: Record<
-  Exclude<AlertCategory, 'ALL'>,
-  { fill: string; edge: string; icon: AppIconName }
-> = {
-  ORDERS: { fill: colors.blueSoft, edge: colors.blue, icon: 'orders' },
-  LAB_JOBS: { fill: colors.tealSoft, edge: colors.teal, icon: 'laboratories' },
-  PAYMENTS: { fill: colors.redSoft, edge: colors.red, icon: 'ledger' },
-  LOW_STOCK: { fill: colors.amberSoft, edge: colors.amber, icon: 'inventory' },
-  REVIEWS: { fill: colors.navySoft, edge: colors.navy, icon: 'billing' },
-};
-
-function alertCategory(type: RetailerAlert['type']): Exclude<AlertCategory, 'ALL'> {
-  if (type === 'LOW_STOCK') {
-    return 'LOW_STOCK';
-  }
-  if (type === 'PAYMENT_DUE' || type === 'PAYMENT_OVERDUE') {
-    return 'PAYMENTS';
-  }
-  if (type === 'LAB_JOB_STATUS' || type === 'LAB_JOB_READY' || type === 'CONNECTION_REQUEST') {
-    return 'LAB_JOBS';
-  }
-  if (type === 'INVOICE_REVIEW') {
-    return 'REVIEWS';
-  }
-  return 'ORDERS';
-}
-
-function alertCategoryLook(type: RetailerAlert['type']): {
-  fill: string;
-  edge: string;
-  icon: AppIconName;
-} {
-  return ALERT_CATEGORY_LOOK[alertCategory(type)];
 }
 
 const INVOICE_CATEGORY_LOOK: Record<

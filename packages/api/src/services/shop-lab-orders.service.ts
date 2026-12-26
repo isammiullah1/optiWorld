@@ -406,6 +406,18 @@ export async function updateShopLabOrder(
         },
       },
     });
+    if (!movingBack && input.status === 'DELIVERED') {
+      await tx.invoice.update({
+        where: { id: row.invoice.id },
+        data: { handoverPending: false, handedOverAt: now },
+      });
+    }
+    if (movingBack && row.status === 'DELIVERED') {
+      await tx.invoice.update({
+        where: { id: row.invoice.id },
+        data: { handoverPending: true, handedOverAt: null },
+      });
+    }
     await tx.auditLog.create({
       data: {
         orgId,

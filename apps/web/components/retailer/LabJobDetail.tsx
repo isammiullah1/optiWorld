@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { RecordTrail } from '@/components/RecordTrail';
+import { shopPagePath } from '@/lib/shop-scope';
 
 import { formatShortDate } from './dashboard-format';
 import {
@@ -436,7 +437,10 @@ export function LabJobDetail({ jobId }: { jobId: string }): React.ReactElement {
       </section>
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-4">
         {job.invoice ? (
-          <Link href={`/retailer/billing/${job.invoice.id}`} className="text-sm text-action">
+          <Link
+            href={shopPagePath(`/retailer/billing/${job.invoice.id}`)}
+            className="text-sm text-action"
+          >
             Invoice #{job.invoice.invoiceNumber}
           </Link>
         ) : (

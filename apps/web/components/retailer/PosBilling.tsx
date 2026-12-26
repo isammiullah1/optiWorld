@@ -11,6 +11,7 @@ import {
   outOfStockPrompt,
   resolveDiscountCents,
   unitsBeforeStockFloor,
+  customerSearchHitFromCache,
   type CustomerSearchHit,
   type InventorySearchHit,
   type ItemPrescription,
@@ -110,6 +111,7 @@ export function PosBilling({
   const [paymentType, setPaymentType] = useState<'CASH' | 'CREDIT'>('CASH');
   const [amountReceived, setAmountReceived] = useState('0');
   const [makeDelivery, setMakeDelivery] = useState(false);
+  const [handoverPending, setHandoverPending] = useState(false);
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryCharge, setDeliveryCharge] = useState('');
   const [discountMode, setDiscountMode] = useState<'AMOUNT' | 'PERCENT'>('AMOUNT');
@@ -158,18 +160,7 @@ export function PosBilling({
             .filter((entry) =>
               entry.name.toLowerCase().includes(customerQuery.trim().toLowerCase()),
             )
-            .map((entry) => ({
-              id: entry.id,
-              name: entry.name,
-              phone: entry.phone,
-              whatsappNumber: null,
-              gender: null,
-              dateOfBirth: null,
-              referredBy: null,
-              creditLimit: entry.creditLimit,
-              outstanding: '0.00',
-              lastPurchaseAt: null,
-            })),
+            .map(customerSearchHitFromCache),
         );
       });
       return;
@@ -310,6 +301,12 @@ export function PosBilling({
   }, [token, offline]);
 
   const deliverNow = makeDelivery;
+  const handoverLocked =
+    sendOwnLab ||
+    assignAllToLab ||
+    deliverNow ||
+    lines.some((line) => line.prescriptions.some((slot) => Boolean(slot?.labOrgId)));
+  const holdHandover = handoverPending || handoverLocked;
   const totals = useMemo(
     () => priceCart(lines, discountMode, discountInput, deliverNow ? deliveryCharge : ''),
     [lines, discountMode, discountInput, deliverNow, deliveryCharge],
@@ -330,10 +327,7 @@ export function PosBilling({
 
   function commitProduct(product: InventorySearchHit): void {
     const lineId = crypto.randomUUID();
-    if (
-      shopScope() !== 'wholesaler' &&
-      needsPrescription(product.category, product.productName, product.prescriptionRequired)
-    ) {
+    if (needsPrescription(product.category, product.productName, product.prescriptionRequired)) {
       setRxTarget({ lineId, slot: 0 });
     }
     setLines((current) => [
@@ -380,6 +374,30 @@ export function PosBilling({
     setMatch(null);
     setIgnoredMatch(null);
     setCustomerPrompt(null);
+    setCustomerIssues({});
+    if (token && !offline) {
+      void loadCustomerProfile(token, next.id)
+        .then((profile) => {
+          setDraft((current) =>
+            current.id === profile.id
+              ? {
+                  id: profile.id,
+                  name: profile.name,
+                  phone: profile.phone ?? '',
+                  whatsappNumber: profile.whatsappNumber ?? '',
+                  gender: profile.gender ?? '',
+                  dateOfBirth: profile.dateOfBirth ?? '',
+                  age: '',
+                  referredBy: profile.referredBy ?? '',
+                  creditLimit: profile.creditLimit,
+                  outstanding: profile.outstanding,
+                }
+              : current,
+          );
+          setCustomerQuery(profile.name);
+        })
+        .catch(() => undefined);
+    }
     if (!pendingProduct) {
       return;
     }
@@ -395,21 +413,7 @@ export function PosBilling({
     }
     if (!token || offline) {
       const snapshot = await readPosSnapshot();
-      return matchingCustomer(
-        snapshot.customers.map((entry) => ({
-          id: entry.id,
-          name: entry.name,
-          phone: entry.phone,
-          whatsappNumber: null,
-          gender: null,
-          dateOfBirth: null,
-          referredBy: null,
-          creditLimit: entry.creditLimit,
-          outstanding: '0.00',
-          lastPurchaseAt: null,
-        })),
-        number,
-      );
+      return matchingCustomer(snapshot.customers.map(customerSearchHitFromCache), number);
     }
     const hits = await searchPosCustomers(token, number).catch(() => []);
     return matchingCustomer(hits, number);
@@ -766,6 +770,7 @@ export function PosBilling({
         }),
         ...(sendOwn ? { sendPrescriptionToLab: true } : {}),
         ...(sendToLab ? { assignAllToLab: true, billLabOrgId: billLabId } : {}),
+        ...(holdHandover ? { handoverPending: true } : {}),
         ...deliveryFields,
       };
       if (!offline && token) {
@@ -784,6 +789,7 @@ export function PosBilling({
         localId,
         ...(sendOwn ? { sendPrescriptionToLab: true } : {}),
         ...(sendToLab ? { assignAllToLab: true, billLabOrgId: billLabId } : {}),
+        ...(holdHandover ? { handoverPending: true } : {}),
         ...deliveryFields,
       });
       await registerInvoiceSync();
@@ -844,7 +850,7 @@ export function PosBilling({
         onShopServicePrice={setShopServicePrice}
         customer={
           <BillCustomerSection
-            compact={shopScope() === 'wholesaler'}
+            compact={false}
             draft={draft}
             suggestions={customers}
             menuOpen={menuOpen}
@@ -936,6 +942,8 @@ export function PosBilling({
         makeDelivery={makeDelivery}
         deliveryAddress={deliveryAddress}
         deliveryCharge={deliveryCharge}
+        handoverPending={holdHandover}
+        handoverLocked={handoverLocked}
         assignAllToLab={assignAllToLab}
         ownLab={labsReady && labs.length === 0}
         ownLabChecked={sendOwnLab}
@@ -1127,6 +1135,7 @@ export function PosBilling({
         onMakeDelivery={setMakeDelivery}
         onDeliveryAddress={setDeliveryAddress}
         onDeliveryCharge={setDeliveryCharge}
+        onHandoverPending={setHandoverPending}
         onAssignAll={(next) => {
           const labLines = lines.filter((line) =>
             needsPrescription(line.category, line.productName, line.prescriptionRequired),

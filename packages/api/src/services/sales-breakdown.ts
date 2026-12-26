@@ -302,7 +302,7 @@ function lineShares(weights: readonly number[], amount: number): number[] {
   });
 }
 
-function marginOf(profit: number, sale: number): string | null {
+export function marginOf(profit: number, sale: number): string | null {
   if (sale <= 0) {
     return null;
   }

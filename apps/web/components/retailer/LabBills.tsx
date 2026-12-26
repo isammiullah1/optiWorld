@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import { Fragment, useEffect, useState } from 'react';
 
 import { PageHeading } from '@/components/PageHeading';
+import { isShopOwnerRole } from '@/lib/shop-scope';
 import { formatRupee, formatShortDate } from './dashboard-format';
 import { downloadRetailerLabBills, loadRetailerLabBills } from './lab-api';
 
@@ -29,7 +30,7 @@ const MAX_ROWS = 100;
 export function LabBills({ labOrgId }: { labOrgId?: string }): React.ReactElement {
   const { data: session } = useSession();
   const token = session?.accessToken;
-  const owner = session?.user.role === 'OWNER';
+  const owner = isShopOwnerRole(session?.user.role);
   const [rows, setRows] = useState<LabBill[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [from, setFrom] = useState('');

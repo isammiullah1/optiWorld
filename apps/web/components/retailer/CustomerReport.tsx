@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
 import { Users } from 'lucide-react';
+import { shopPagePath } from '@/lib/shop-scope';
 import { PageHeading } from '@/components/PageHeading';
 import { formatDateTime, formatRupee } from './dashboard-format';
 import { ReportSection, ReportTable, toneFor, type ReportCell } from './ReportTable';
@@ -192,7 +193,10 @@ function CustomerBody({ report }: { report: CustomerReportData }): React.ReactEl
               {formatRupee(report.outstanding.buckets.days61to90)} · 90+{' '}
               {formatRupee(report.outstanding.buckets.days90plus)}
             </p>
-            <Link href="/retailer/reports/aging" className="text-sm font-medium text-action">
+            <Link
+              href={shopPagePath('/retailer/reports/aging')}
+              className="text-sm font-medium text-action"
+            >
               Open the aging report
             </Link>
           </div>

@@ -87,6 +87,83 @@ export function receiptSendDigits(
   return (phone ?? '').replace(/\D/g, '');
 }
 
+/** Prefix a stored prescription title in round brackets. Leave the text unchanged when the title is missing. */
+export function withReceiptPrescriptionTitle(
+  title: string | null | undefined,
+  summary: string | null | undefined,
+): string | null {
+  const text = summary?.trim() ?? '';
+  if (text.length === 0) {
+    return summary == null ? null : text;
+  }
+  const name = title?.trim() ?? '';
+  if (name.length === 0) {
+    return text;
+  }
+  const marker = `(${name})`;
+  return text
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trim();
+      if (trimmed.length === 0) {
+        return trimmed;
+      }
+      const labeled = /^(Prescription \d+: )(.*)$/.exec(trimmed);
+      if (labeled) {
+        const rest = labeled[2] ?? '';
+        return rest.startsWith(marker) ? trimmed : `${labeled[1]}${marker} ${rest}`;
+      }
+      return trimmed.startsWith(marker) ? trimmed : `${marker} ${trimmed}`;
+    })
+    .join('\n');
+}
+
+type ReceiptPrescriptionItem = {
+  prescriptionSummary: string | null;
+  prescriptionSummaries: readonly string[];
+  prescription: { title?: string | null } | null;
+};
+
+function receiptItemTitle(item: ReceiptPrescriptionItem): string | null {
+  return item.prescription?.title ?? null;
+}
+
+/** Summaries for one receipt item, with the stored title in round brackets when a single reading is shown. */
+export function titledReceiptPrescriptionSummaries(item: ReceiptPrescriptionItem): string[] {
+  if (item.prescriptionSummaries.length === 1) {
+    const titled = withReceiptPrescriptionTitle(
+      receiptItemTitle(item),
+      item.prescriptionSummaries[0] ?? '',
+    );
+    return titled ? [titled] : [];
+  }
+  return item.prescriptionSummaries
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
+/** Fallback prescription text for one receipt item, titled when a single reading is shown. */
+export function titledReceiptPrescriptionFallback(item: ReceiptPrescriptionItem): string | null {
+  if (item.prescriptionSummaries.length > 1) {
+    return item.prescriptionSummary;
+  }
+  return withReceiptPrescriptionTitle(receiptItemTitle(item), item.prescriptionSummary);
+}
+
+/** Combined prescription text printed on a sale view or bill receipt. */
+export function titledReceiptPrescriptionText(item: ReceiptPrescriptionItem): string | null {
+  if (!item.prescriptionSummary && item.prescriptionSummaries.length === 0) {
+    return null;
+  }
+  if (item.prescriptionSummaries.length > 1) {
+    return item.prescriptionSummaries
+      .map((summary, index) => `Prescription ${index + 1}: ${summary}`)
+      .join('\n');
+  }
+  const raw = item.prescriptionSummaries[0] ?? item.prescriptionSummary;
+  return withReceiptPrescriptionTitle(receiptItemTitle(item), raw);
+}
+
 /** Round-bracket suffix for lab jobs on a receipt prescription line. Empty when none were chosen. */
 export function receiptLabJobSuffix(jobs: readonly string[] | undefined): string {
   const names = (jobs ?? []).map((name) => name.trim()).filter((name) => name.length > 0);

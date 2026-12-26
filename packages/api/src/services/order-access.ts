@@ -50,16 +50,16 @@ export async function requireOrderParty(
   if (auth.orgType === 'RETAILER' && existing.retailerOrgId !== orgId) {
     throw new AppError(403, 'FORBIDDEN', 'You are not part of this order');
   }
-  if (auth.orgType === 'WHOLESALER' && existing.wholesalerOrgId !== orgId) {
-    throw new AppError(403, 'FORBIDDEN', 'You are not part of this order');
-  }
 
   return existing;
 }
 
 export function assertRetailerParty(auth: AuthSessionUser, order: PartyOrder): void {
-  if (auth.orgType !== 'RETAILER' || auth.orgId !== order.retailerOrgId) {
-    throw new AppError(403, 'FORBIDDEN', 'Only the retailer can propose a change');
+  if (
+    (auth.orgType !== 'RETAILER' && auth.orgType !== 'WHOLESALER') ||
+    auth.orgId !== order.retailerOrgId
+  ) {
+    throw new AppError(403, 'FORBIDDEN', 'Only the buying shop can propose a change');
   }
 }
 

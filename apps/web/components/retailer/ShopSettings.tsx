@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Settings, SlidersHorizontal } from 'lucide-react';
 
 import { PageHeading } from '@/components/PageHeading';
+import { isShopOwnerRole } from '@/lib/shop-scope';
 import { WhatsAppMark } from '@/components/WhatsAppMark';
 
 import { loadRetailerSettings, saveRetailerSettings } from './inventory-api';
@@ -14,7 +15,7 @@ import { SettingsPanel } from './SettingsPanel';
 export function ShopSettings(): React.ReactElement {
   const { data: session, status } = useSession();
   const token = session?.accessToken;
-  const isOwner = session?.user.role === 'OWNER';
+  const isOwner = isShopOwnerRole(session?.user.role);
   const sessionReady = status !== 'loading';
   const [threshold, setThreshold] = useState('5');
   const [username, setUsername] = useState('');

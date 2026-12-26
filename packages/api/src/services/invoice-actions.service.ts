@@ -4,6 +4,7 @@ import { centsToMoney, moneyToCents, type AuthSessionUser } from '@optiworld/sha
 import { AppError } from '../lib/errors.js';
 import { requiredShopOrgId } from '../lib/shop-org.js';
 import { returnMovementNote } from './inventory.service.js';
+import { syncInvoiceToKhaata } from './khaata-book.service.js';
 
 export async function clearInvoiceCredit(
   auth: AuthSessionUser,
@@ -69,6 +70,7 @@ export async function clearInvoiceCredit(
         metadata: { amount: centsToMoney(requested), outstanding: centsToMoney(left) },
       },
     });
+    await syncInvoiceToKhaata(tx, orgId, invoice.id);
     return { id: invoice.id, status, outstanding: centsToMoney(left) };
   });
 }
@@ -153,7 +155,7 @@ export async function removeInvoice(
     }
     await tx.invoice.update({
       where: { id: invoice.id },
-      data: { cancelledAt: new Date() },
+      data: { cancelledAt: new Date(), handoverPending: false },
     });
     await tx.auditLog.create({
       data: {
@@ -165,6 +167,7 @@ export async function removeInvoice(
         metadata: { invoiceNumber: invoice.invoiceNumber, reason: savedReason },
       },
     });
+    await syncInvoiceToKhaata(tx, orgId, invoice.id);
   });
   return { id: invoiceId };
 }

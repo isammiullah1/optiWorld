@@ -25,6 +25,7 @@ import { useSearchParams } from 'next/navigation';
 import { Fragment, useEffect, useState } from 'react';
 
 import { PageHeading } from '@/components/PageHeading';
+import { shopPagePath } from '@/lib/shop-scope';
 import { formatShortDate } from './dashboard-format';
 import {
   cancelRetailerLabJob,
@@ -476,12 +477,18 @@ export function LabJobsList(): React.ReactElement {
                     <Fragment key={row.id}>
                       <tr className="border-b border-line last:border-0 hover:bg-canvas">
                         <td className="px-3 py-3 text-sm font-semibold">
-                          <Link href={`/retailer/lab-jobs/${row.id}`} className="text-action">
+                          <Link
+                            href={shopPagePath(`/retailer/lab-jobs/${row.id}`)}
+                            className="text-action"
+                          >
                             {row.referenceNumber}
                           </Link>
                         </td>
                         <td className="px-3 py-3 text-sm font-medium">
-                          <Link href={`/retailer/lab-jobs/${row.id}`} className="text-ink">
+                          <Link
+                            href={shopPagePath(`/retailer/lab-jobs/${row.id}`)}
+                            className="text-ink"
+                          >
                             {row.patientName}
                           </Link>
                         </td>
@@ -507,7 +514,7 @@ export function LabJobsList(): React.ReactElement {
                         <td className="px-3 py-3">
                           <div className="flex flex-wrap items-center gap-1">
                             <Link
-                              href={`/retailer/lab-jobs/${row.id}`}
+                              href={shopPagePath(`/retailer/lab-jobs/${row.id}`)}
                               className="inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-xs font-medium text-action"
                             >
                               <Eye size={14} aria-hidden="true" />
@@ -518,7 +525,7 @@ export function LabJobsList(): React.ReactElement {
                             !labJobNeedsLabDecision(row.status) &&
                             (row.status === 'OUTSOURCED' || !row.completedAt) ? (
                               <Link
-                                href={`/retailer/lab-jobs/${row.id}`}
+                                href={shopPagePath(`/retailer/lab-jobs/${row.id}`)}
                                 className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-medium text-ink2"
                               >
                                 <Pencil size={14} aria-hidden="true" />

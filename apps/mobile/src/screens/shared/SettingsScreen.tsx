@@ -1,6 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import { isShopPhone, shopPhoneMessage, UpdateRetailerSettingsSchema } from '@optiworld/shared';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppHeader, ConfirmSheet, ShopPhoneField } from '../../components/shared';
@@ -12,9 +12,10 @@ import {
   saveShopSettings,
 } from '../../services/feature-api';
 import { colors } from '../../theme/colors';
+import { nextFieldProps } from '../../utils/next-field';
 import { RevealScrollView } from '../../utils/reveal-section';
 
-export function SettingsScreen(): React.ReactElement {
+export function SettingsScreen({ onBack }: { onBack?: () => void } = {}): React.ReactElement {
   const navigation = useNavigation();
   const { user, signOut } = useSessionValue();
   const [confirming, setConfirming] = useState(false);
@@ -25,6 +26,8 @@ export function SettingsScreen(): React.ReactElement {
   const [threshold, setThreshold] = useState('5');
   const [username, setUsername] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
+  const thresholdRef = useRef<TextInput>(null);
+  const whatsappRef = useRef<TextInput>(null);
   const [shopName, setShopName] = useState('');
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
@@ -48,7 +51,7 @@ export function SettingsScreen(): React.ReactElement {
       .catch((caught: unknown) =>
         setError(caught instanceof Error ? caught.message : 'Settings could not be loaded'),
       );
-    if (user?.orgType === 'RETAILER') {
+    if (isShop) {
       void loadRetailerSession()
         .then((profile) => {
           setWhatsappNumber(profile.shop.whatsappNumber ?? '');
@@ -60,11 +63,11 @@ export function SettingsScreen(): React.ReactElement {
         })
         .catch(() => undefined);
     }
-  }, [isShop, user?.orgType]);
+  }, [isShop]);
 
   return (
     <View style={styles.screen}>
-      <AppHeader title="Settings" onBack={() => navigation.goBack()} />
+      <AppHeader title="Settings" onBack={onBack ?? (() => navigation.goBack())} />
       <RevealScrollView contentContainerStyle={styles.content}>
         <View style={styles.card}>
           <Text style={styles.name}>{user?.name ?? 'Signed in'}</Text>
@@ -74,12 +77,18 @@ export function SettingsScreen(): React.ReactElement {
           <View style={styles.card}>
             <Text style={styles.section}>Shop preferences</Text>
             <Text style={styles.label}>Username</Text>
-            <TextInput editable={false} style={[styles.input, styles.locked]} value={username} />
+            <TextInput
+              editable={false}
+              style={[styles.input, styles.locked]}
+              value={username}
+              {...nextFieldProps()}
+            />
             <Text style={styles.help}>
               Laboratories and wholesalers use this exact username. Only OptiWorld can change it.
             </Text>
             <Text style={styles.label}>Default low-stock threshold</Text>
             <TextInput
+              ref={thresholdRef}
               editable={canEdit}
               keyboardType="number-pad"
               onChangeText={(value) => {
@@ -88,6 +97,7 @@ export function SettingsScreen(): React.ReactElement {
               }}
               style={[styles.input, thresholdError ? styles.inputBad : null]}
               value={threshold}
+              {...nextFieldProps(isShop ? whatsappRef : undefined)}
             />
             {thresholdError ? (
               <Text accessibilityRole="alert" style={styles.error}>
@@ -139,7 +149,7 @@ export function SettingsScreen(): React.ReactElement {
             ) : null}
           </View>
         ) : null}
-        {user?.orgType === 'RETAILER' ? (
+        {isShop ? (
           <View style={styles.card}>
             <Text style={styles.section}>WhatsApp</Text>
             <ShopPhoneField
@@ -148,6 +158,7 @@ export function SettingsScreen(): React.ReactElement {
               editable={canEdit}
               value={whatsappNumber}
               error={whatsappError ?? undefined}
+              inputRef={whatsappRef}
               onChange={(value) => {
                 setWhatsappNumber(value);
                 setWhatsappError(null);

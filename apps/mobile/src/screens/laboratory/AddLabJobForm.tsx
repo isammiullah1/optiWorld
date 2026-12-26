@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   acceptPrescriptionInput,
@@ -28,6 +28,7 @@ import { ShopPhoneField } from '../../components/shared/ShopPhoneField';
 import { colors } from '../../theme/colors';
 import { emptyItemPrescription } from '../retailer/BillPrescription';
 import { ScreenScaffold } from '../shared/ScreenScaffold';
+import { nextFieldProps, type FieldRef, type NextFieldTarget } from '../../utils/next-field';
 import { RevealSection } from '../../utils/reveal-section';
 
 const LENS_NAMES = ['Blue Cut', 'CR-39', 'Photochromic', 'Progressive HD'] as const;
@@ -67,6 +68,18 @@ export function AddLabJobForm({
   const [inventory, setInventory] = useState<LabInventoryItem[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const nameRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const lensNameRef = useRef<TextInput>(null);
+  const lensTypeRef = useRef<TextInput>(null);
+  const frameNameRef = useRef<TextInput>(null);
+  const frameTypeRef = useRef<TextInput>(null);
+  const instructionsRef = useRef<TextInput>(null);
+  const titleRef = useRef<TextInput>(null);
+  const pdRef = useRef<TextInput>(null);
+  const notesRef = useRef<TextInput>(null);
+  const deliveryAddressRef = useRef<TextInput>(null);
+  const deliveryChargeRef = useRef<TextInput>(null);
 
   useEffect(() => {
     let active = true;
@@ -243,13 +256,21 @@ export function AddLabJobForm({
         <Text style={styles.tagValue}>{serial ? productTagLabel(serial) : 'Assigning…'}</Text>
       </View>
       {serialError ? <Text style={styles.error}>{serialError}</Text> : null}
-      <Field label="Customer name" value={name} onChange={setName} />
+      <Field
+        label="Customer name"
+        value={name}
+        inputRef={nameRef}
+        nextField={phoneRef}
+        onChange={setName}
+      />
       <ShopPhoneField
         label="Phone"
         required
         accessibilityLabel="Customer phone"
         error={phoneError ?? undefined}
         value={phone}
+        inputRef={phoneRef}
+        nextField={lensNameRef}
         onChange={(value) => {
           setPhone(value);
           setPhoneError(null);
@@ -271,31 +292,48 @@ export function AddLabJobForm({
         label="Lens name"
         suggestions={offered.lensName}
         value={lensName}
+        inputRef={lensNameRef}
+        nextField={lensTypeRef}
         onChange={setLensName}
       />
       <SuggestionField
         label="Lens type"
         suggestions={offered.lensType}
         value={lensType}
+        inputRef={lensTypeRef}
+        nextField={frameNameRef}
         onChange={setLensType}
       />
       <SuggestionField
         label="Frame name"
         suggestions={offered.frameName}
         value={frameName}
+        inputRef={frameNameRef}
+        nextField={frameTypeRef}
         onChange={setFrameName}
       />
       <SuggestionField
         label="Frame type"
         suggestions={offered.frameType}
         value={frameType}
+        inputRef={frameTypeRef}
+        nextField={instructionsRef}
         onChange={setFrameType}
       />
-      <Field label="Instructions" value={instructions} onChange={setInstructions} multiline />
+      <Field
+        label="Instructions"
+        value={instructions}
+        inputRef={instructionsRef}
+        nextField={titleRef}
+        onChange={setInstructions}
+        multiline
+      />
       <Text style={styles.section}>Prescription</Text>
       <Field
         label="Prescription title"
         value={prescription.title ?? ''}
+        inputRef={titleRef}
+        nextField={pdRef}
         onChange={(value) => setPrescription((current) => ({ ...current, title: value }))}
       />
       {issues.form ? <Text style={styles.error}>{issues.form}</Text> : null}
@@ -317,12 +355,16 @@ export function AddLabJobForm({
         label="PD"
         value={prescription.pd}
         error={issues.pd}
+        inputRef={pdRef}
+        nextField={notesRef}
         onChange={(value) => setPrescription((current) => ({ ...current, pd: value }))}
         field="pd"
       />
       <Field
         label="Prescription notes"
         value={prescription.notes}
+        inputRef={notesRef}
+        nextField={deliveryAddressRef}
         onChange={(value) => setPrescription((current) => ({ ...current, notes: value }))}
         multiline
       />
@@ -362,6 +404,7 @@ export function AddLabJobForm({
                 placeholderTextColor={colors.ink3}
                 style={styles.input}
                 value={servicePrices[service.id] ?? service.price}
+                {...nextFieldProps()}
               />
             </RevealSection>
           </View>
@@ -388,10 +431,17 @@ export function AddLabJobForm({
           <Text style={styles.serviceName}>Deliver this job</Text>
         </Pressable>
         <RevealSection open={deliver}>
-          <Field label="Delivery address" value={deliveryAddress} onChange={setDeliveryAddress} />
+          <Field
+            label="Delivery address"
+            value={deliveryAddress}
+            inputRef={deliveryAddressRef}
+            nextField={deliveryChargeRef}
+            onChange={setDeliveryAddress}
+          />
           <Field
             label="Delivery charges"
             value={deliveryCharge}
+            inputRef={deliveryChargeRef}
             onChange={(value) => {
               if (value === '' || /^\d{0,10}(\.\d{0,2})?$/.test(value)) {
                 setDeliveryCharge(value);
@@ -430,6 +480,10 @@ function EyeBlock({
   side: 'right' | 'left';
   onChange: (eye: EyeReading) => void;
 }): ReactElement {
+  const sphereRef = useRef<TextInput>(null);
+  const cylinderRef = useRef<TextInput>(null);
+  const axisRef = useRef<TextInput>(null);
+  const addRef = useRef<TextInput>(null);
   return (
     <View style={styles.eye}>
       <Text style={styles.label}>{label}</Text>
@@ -438,6 +492,8 @@ function EyeBlock({
         value={eye.sphere}
         error={issues[`${side}.sphere`]}
         field="sphere"
+        inputRef={sphereRef}
+        nextField={cylinderRef}
         onChange={(value) => onChange({ ...eye, sphere: value })}
       />
       <Reading
@@ -445,6 +501,8 @@ function EyeBlock({
         value={eye.cylinder}
         error={issues[`${side}.cylinder`]}
         field="cylinder"
+        inputRef={cylinderRef}
+        nextField={axisRef}
         onChange={(value) => onChange({ ...eye, cylinder: value })}
       />
       <Reading
@@ -452,6 +510,8 @@ function EyeBlock({
         value={eye.axis}
         error={issues[`${side}.axis`]}
         field="axis"
+        inputRef={axisRef}
+        nextField={addRef}
         onChange={(value) => onChange({ ...eye, axis: value })}
       />
       <Reading
@@ -459,6 +519,7 @@ function EyeBlock({
         value={eye.add ?? ''}
         error={issues[`${side}.add`]}
         field="add"
+        inputRef={addRef}
         onChange={(value) => onChange({ ...eye, add: value })}
       />
     </View>
@@ -470,18 +531,23 @@ function Reading({
   value,
   error,
   field,
+  inputRef,
+  nextField,
   onChange,
 }: {
   label: string;
   value: string;
   error?: string;
   field: 'sphere' | 'cylinder' | 'axis' | 'add' | 'pd';
+  inputRef?: FieldRef;
+  nextField?: NextFieldTarget;
   onChange: (value: string) => void;
 }): ReactElement {
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
+        ref={inputRef}
         accessibilityLabel={label}
         autoCapitalize="none"
         onChangeText={(next) => {
@@ -493,6 +559,7 @@ function Reading({
         placeholderTextColor={colors.ink3}
         style={styles.input}
         value={value}
+        {...nextFieldProps(nextField)}
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
@@ -505,17 +572,22 @@ function Field({
   onChange,
   multiline,
   keyboard,
+  inputRef,
+  nextField,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   multiline?: boolean;
   keyboard?: 'phone-pad' | 'decimal-pad';
+  inputRef?: FieldRef;
+  nextField?: NextFieldTarget;
 }): ReactElement {
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
+        ref={inputRef}
         accessibilityLabel={label}
         keyboardType={keyboard}
         multiline={multiline}
@@ -524,6 +596,7 @@ function Field({
         placeholderTextColor={colors.ink3}
         style={[styles.input, multiline ? styles.multiline : null]}
         value={value}
+        {...nextFieldProps(nextField)}
       />
     </View>
   );
@@ -533,16 +606,26 @@ function SuggestionField({
   label,
   value,
   suggestions,
+  inputRef,
+  nextField,
   onChange,
 }: {
   label: string;
   value: string;
   suggestions: readonly string[];
+  inputRef?: FieldRef;
+  nextField?: NextFieldTarget;
   onChange: (value: string) => void;
 }): ReactElement {
   return (
     <View style={styles.field}>
-      <Field label={label} value={value} onChange={onChange} />
+      <Field
+        label={label}
+        value={value}
+        inputRef={inputRef}
+        nextField={nextField}
+        onChange={onChange}
+      />
       <View style={styles.wrap}>
         {suggestions.map((suggestion) => (
           <Chip

@@ -17,6 +17,7 @@ import {
 } from '../../services/feature-api';
 import { colors } from '../../theme/colors';
 import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
+import { nextFieldProps } from '../../utils/next-field';
 
 const STATUS_LABEL: Record<ShopLabOrderStatus, string> = {
   NEW: 'New Order',
@@ -198,6 +199,7 @@ export function ShopLabOrdersScreen({ onBack }: { onBack: () => void }): ReactEl
           placeholder="Invoice number or customer"
           placeholderTextColor={colors.ink3}
           style={styles.search}
+          {...nextFieldProps()}
         />
         <View style={styles.chips}>
           <Chip
@@ -339,6 +341,7 @@ export function ShopLabOrdersScreen({ onBack }: { onBack: () => void }): ReactEl
                               onChangeText={setAmount}
                               keyboardType="decimal-pad"
                               style={styles.input}
+                              {...nextFieldProps()}
                             />
                           )}
                           <Pressable
@@ -416,6 +419,7 @@ export function ShopLabOrdersScreen({ onBack }: { onBack: () => void }): ReactEl
               placeholder="Note for this step"
               placeholderTextColor={colors.ink3}
               style={styles.noteInput}
+              {...nextFieldProps()}
             />
             <View style={styles.promptActions}>
               <Pressable

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   JOB_STATUS_LABEL,
@@ -26,6 +26,12 @@ import {
   updateMobilePrescription,
 } from '../../services/pos-billing';
 import { mobileOrgType } from '../../services/shop-scope';
+import {
+  mappedFieldRef,
+  nextFieldProps,
+  type FieldRef,
+  type NextFieldTarget,
+} from '../../utils/next-field';
 
 const SHOP_LAB_STATUS_LABEL: Record<ShopLabOrderStatus, string> = {
   NEW: 'New Order',
@@ -69,6 +75,7 @@ export function SaleLabPanel({
   const [busy, setBusy] = useState(false);
   const [cancelLab, setCancelLab] = useState(false);
   const [reason, setReason] = useState('');
+  const fieldRefs = useRef<Record<string, FieldRef>>({});
 
   useEffect(() => {
     const next: Record<string, ReceiptPrescription> = {};
@@ -180,12 +187,26 @@ export function SaleLabPanel({
         if (!draft) {
           return null;
         }
+        const titleRef = mappedFieldRef(fieldRefs, `${item.id}-title`);
+        const rightSphereRef = mappedFieldRef(fieldRefs, `${item.id}-rs`);
+        const rightCylinderRef = mappedFieldRef(fieldRefs, `${item.id}-rc`);
+        const rightAxisRef = mappedFieldRef(fieldRefs, `${item.id}-ra`);
+        const rightAddRef = mappedFieldRef(fieldRefs, `${item.id}-radd`);
+        const leftSphereRef = mappedFieldRef(fieldRefs, `${item.id}-ls`);
+        const leftCylinderRef = mappedFieldRef(fieldRefs, `${item.id}-lc`);
+        const leftAxisRef = mappedFieldRef(fieldRefs, `${item.id}-la`);
+        const leftAddRef = mappedFieldRef(fieldRefs, `${item.id}-ladd`);
+        const addRef = mappedFieldRef(fieldRefs, `${item.id}-add`);
+        const pdRef = mappedFieldRef(fieldRefs, `${item.id}-pd`);
+        const notesRef = mappedFieldRef(fieldRefs, `${item.id}-notes`);
         return (
           <View key={item.id} style={styles.block}>
             <Text style={styles.section}>{item.productName}</Text>
             <Field
               editable={canEditPrescription}
               label="Title"
+              inputRef={titleRef}
+              nextField={rightSphereRef}
               onChange={(title) =>
                 setDrafts((current) => ({ ...current, [item.id]: { ...draft, title } }))
               }
@@ -195,6 +216,11 @@ export function SaleLabPanel({
             <EyeFields
               editable={canEditPrescription}
               eye={draft.right}
+              sphereRef={rightSphereRef}
+              cylinderRef={rightCylinderRef}
+              axisRef={rightAxisRef}
+              addRef={rightAddRef}
+              nextAfterAdd={leftSphereRef}
               onChange={(right) =>
                 setDrafts((current) => ({ ...current, [item.id]: { ...draft, right } }))
               }
@@ -203,6 +229,11 @@ export function SaleLabPanel({
             <EyeFields
               editable={canEditPrescription}
               eye={draft.left}
+              sphereRef={leftSphereRef}
+              cylinderRef={leftCylinderRef}
+              axisRef={leftAxisRef}
+              addRef={leftAddRef}
+              nextAfterAdd={addRef}
               onChange={(left) =>
                 setDrafts((current) => ({ ...current, [item.id]: { ...draft, left } }))
               }
@@ -210,6 +241,8 @@ export function SaleLabPanel({
             <Field
               editable={canEditPrescription}
               label="Add"
+              inputRef={addRef}
+              nextField={pdRef}
               onChange={(add) =>
                 setDrafts((current) => ({ ...current, [item.id]: { ...draft, add } }))
               }
@@ -218,6 +251,8 @@ export function SaleLabPanel({
             <Field
               editable={canEditPrescription}
               label="PD"
+              inputRef={pdRef}
+              nextField={notesRef}
               onChange={(pd) =>
                 setDrafts((current) => ({ ...current, [item.id]: { ...draft, pd } }))
               }
@@ -226,6 +261,7 @@ export function SaleLabPanel({
             <Field
               editable={canEditPrescription}
               label="Notes"
+              inputRef={notesRef}
               onChange={(notes) =>
                 setDrafts((current) => ({ ...current, [item.id]: { ...draft, notes } }))
               }
@@ -366,6 +402,7 @@ export function SaleLabPanel({
                       placeholderTextColor={colors.ink3}
                       style={styles.input}
                       value={reason}
+                      {...nextFieldProps()}
                     />
                     <Pressable
                       accessibilityRole="button"
@@ -406,22 +443,28 @@ function Field({
   label,
   value,
   editable,
+  inputRef,
+  nextField,
   onChange,
 }: {
   label: string;
   value: string;
   editable: boolean;
+  inputRef?: FieldRef;
+  nextField?: NextFieldTarget;
   onChange: (value: string) => void;
 }): React.ReactElement {
   return (
     <View style={styles.field}>
       <Text style={styles.hint}>{label}</Text>
       <TextInput
+        ref={inputRef}
         editable={editable}
         onChangeText={onChange}
         placeholderTextColor={colors.ink3}
         style={styles.input}
         value={value}
+        {...nextFieldProps(nextField)}
       />
     </View>
   );
@@ -430,10 +473,20 @@ function Field({
 function EyeFields({
   eye,
   editable,
+  sphereRef,
+  cylinderRef,
+  axisRef,
+  addRef,
+  nextAfterAdd,
   onChange,
 }: {
   eye: ReceiptPrescription['right'];
   editable: boolean;
+  sphereRef: FieldRef;
+  cylinderRef: FieldRef;
+  axisRef: FieldRef;
+  addRef: FieldRef;
+  nextAfterAdd: FieldRef;
   onChange: (eye: ReceiptPrescription['right']) => void;
 }): React.ReactElement {
   return (
@@ -441,24 +494,32 @@ function EyeFields({
       <Field
         editable={editable}
         label="SPH"
+        inputRef={sphereRef}
+        nextField={cylinderRef}
         onChange={(sphere) => onChange({ ...eye, sphere })}
         value={eye.sphere}
       />
       <Field
         editable={editable}
         label="CYL"
+        inputRef={cylinderRef}
+        nextField={axisRef}
         onChange={(cylinder) => onChange({ ...eye, cylinder })}
         value={eye.cylinder}
       />
       <Field
         editable={editable}
         label="Axis"
+        inputRef={axisRef}
+        nextField={addRef}
         onChange={(axis) => onChange({ ...eye, axis })}
         value={eye.axis}
       />
       <Field
         editable={editable}
         label="Add"
+        inputRef={addRef}
+        nextField={nextAfterAdd}
         onChange={(add) => onChange({ ...eye, add })}
         value={eye.add ?? ''}
       />

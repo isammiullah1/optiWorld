@@ -23,9 +23,11 @@ import {
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 
 import { MoreMenu } from './MoreMenu';
+import { goBackFromMoreScreen, moreTabIsAwayFromMenu } from './more-back';
 import { OrgShell } from './OrgShell';
 import { useSignedInUser } from './session';
 import { TabIcon, tabScreenOptions, tabTone } from './tab-options';
+import { wholesalerOrderIsPurchase } from '../services/catalog-orders';
 import { loadAllowedFeatures } from '../services/feature-api';
 import { loadWholesalerShell } from '../services/mobile-directory';
 import { CatalogListScreen } from '../screens/wholesaler/CatalogListScreen';
@@ -34,16 +36,30 @@ import { OrderDetailScreen } from '../screens/wholesaler/OrderDetailScreen';
 import { OrdersScreen } from '../screens/wholesaler/OrdersScreen';
 import { ActivityScreen } from '../screens/wholesaler/ActivityScreen';
 import { RetailersScreen } from '../screens/wholesaler/RetailersScreen';
+import { ShopKhaataScreen } from '../screens/shop/ShopKhaataScreen';
 import { CustomerListScreen } from '../screens/retailer/CustomerListScreen';
 import { CustomerProfileScreen } from '../screens/retailer/CustomerProfileScreen';
+import { LabConnectionsScreen } from '../screens/retailer/LabConnectionsScreen';
+import { LabJobScreen } from '../screens/retailer/LabJobScreen';
+import { LabJobsScreen } from '../screens/retailer/LabJobsScreen';
+import { AgingReportScreen, CustomerReportScreen } from '../screens/shop/ShopReports';
+import { ShopProfileScreen } from '../screens/shop/ShopProfile';
+import { RetailerOrderScreen } from '../screens/retailer/RetailerOrderScreen';
+import { RetailerOrdersScreen } from '../screens/retailer/RetailerOrdersScreen';
+import { WholesalerCatalogScreen } from '../screens/retailer/WholesalerCatalogScreen';
+import { WholesalerListScreen } from '../screens/retailer/WholesalerListScreen';
 import { SaleRecordScreen } from '../screens/shop/SaleRecordScreen';
 import { InventoryBatchScreen } from '../screens/retailer/InventoryBatchScreen';
 import { POSScreen } from '../screens/retailer/POSScreen';
 import { ShopLabOrdersScreen } from '../screens/retailer/ShopLabOrdersScreen';
+import { PendingOrdersScreen } from '../screens/shop/PendingOrdersScreen';
 import { ShopLabServicesScreen } from '../screens/retailer/ShopLabServicesScreen';
 import { ReceiptScreen } from '../screens/retailer/ReceiptScreen';
 import {
   BillPadScreen,
+  BookLedgerScreen,
+  DeliveriesScreen,
+  BillsScreen,
   LedgerScreen,
   ListingScreen,
   PriceControlScreen,
@@ -71,10 +87,13 @@ export type WholesalerMoreParamList = {
   Sales: undefined;
   SalesReports: undefined;
   LabOrders: undefined;
+  PendingOrders: undefined;
   LabServices: undefined;
   Sale: { invoiceId: string; intent?: 'view' | 'edit' | 'pay' | 'cancel' };
   SaleReceipt: { invoiceId: string };
   Ledger: undefined;
+  Book: undefined;
+  Khaata: undefined;
   Stock: undefined;
   Batch: { batchId: string };
   Customers: undefined;
@@ -83,6 +102,18 @@ export type WholesalerMoreParamList = {
   Price: undefined;
   Listing: undefined;
   Team: undefined;
+  CustomerReport: undefined;
+  Aging: undefined;
+  Deliveries: undefined;
+  LabBills: undefined;
+  Laboratories: undefined;
+  LabJobs: undefined;
+  LabJob: { jobId: string };
+  ShopProfile: undefined;
+  Wholesalers: undefined;
+  CatalogShop: { wholesalerId: string };
+  Purchases: undefined;
+  Purchase: { orderId: string };
 };
 
 export type WholesalerTabParamList = {
@@ -118,7 +149,7 @@ export function WholesalerTabs(): ReactElement {
   return (
     <RefreshPending.Provider value={refresh}>
       <OrgShell>
-        <Tabs.Navigator screenOptions={tabScreenOptions}>
+        <Tabs.Navigator backBehavior="history" screenOptions={tabScreenOptions}>
           <Tabs.Screen
             name="Dashboard"
             component={DashboardRoute}
@@ -158,11 +189,14 @@ export function WholesalerTabs(): ReactElement {
             component={MoreStack}
             listeners={({ navigation }) => ({
               tabPress: (event) => {
-                const route = navigation.getState().routes.find((item) => item.name === 'More');
-                const index = route?.state && 'index' in route.state ? (route.state.index ?? 0) : 0;
-                if (index > 0) {
+                const route = navigation
+                  .getState()
+                  .routes.find((item: { name: string }) => item.name === 'More');
+                if (moreTabIsAwayFromMenu(route)) {
                   event.preventDefault();
-                  navigation.navigate('More', { screen: 'Menu' });
+                  navigation.navigate('More', {
+                    state: { index: 0, routes: [{ name: 'Menu' }] },
+                  });
                 }
               },
             })}
@@ -186,7 +220,12 @@ function DashboardRoute(): ReactElement {
       }
       onNewOrder={() => navigation.navigate('Orders', { screen: 'Inbox' })}
       onNewSale={() =>
-        navigation.navigate('More', { screen: 'POS', params: { draftId: freshDraftId() } })
+        navigation.navigate('More', {
+          state: {
+            index: 0,
+            routes: [{ name: 'POS', params: { draftId: freshDraftId() } }],
+          },
+        })
       }
     />
   );
@@ -223,17 +262,32 @@ function MoreStack(): ReactElement {
     <More.Navigator screenOptions={stackOptions}>
       <More.Screen name="Menu" component={MoreMenuRoute} />
       <More.Screen name="Alerts" component={AlertsRoute} />
-      <More.Screen name="Reports" component={ActivityScreen} />
-      <More.Screen name="Settings" component={SettingsScreen} />
+      <More.Screen name="Reports" component={ActivityRoute} />
+      <More.Screen name="Settings" component={SettingsRoute} />
       <More.Screen name="POS" component={PosRoute} />
       <More.Screen name="Receipt" component={ReceiptRoute} options={{ gestureEnabled: false }} />
       <More.Screen name="Sales" component={SalesRoute} />
+      <More.Screen name="PendingOrders" component={PendingOrdersRoute} />
       <More.Screen name="LabOrders" component={LabOrdersRoute} />
       <More.Screen name="LabServices" component={LabServicesRoute} />
       <More.Screen name="SalesReports" component={SalesReportsRoute} />
       <More.Screen name="Sale" component={SaleRoute} />
       <More.Screen name="SaleReceipt" component={SaleReceiptRoute} />
       <More.Screen name="Ledger" component={LedgerRoute} />
+      <More.Screen name="Book" component={BookRoute} />
+      <More.Screen name="Khaata" component={KhaataRoute} />
+      <More.Screen name="CustomerReport" component={CustomerReportRoute} />
+      <More.Screen name="Aging" component={AgingRoute} />
+      <More.Screen name="Deliveries" component={DeliveriesRoute} />
+      <More.Screen name="LabBills" component={LabBillsRoute} />
+      <More.Screen name="Laboratories" component={LaboratoriesRoute} />
+      <More.Screen name="LabJobs" component={LabJobsRoute} />
+      <More.Screen name="LabJob" component={LabJobRoute} />
+      <More.Screen name="ShopProfile" component={ShopProfileRoute} />
+      <More.Screen name="Wholesalers" component={WholesalersRoute} />
+      <More.Screen name="CatalogShop" component={CatalogShopRoute} />
+      <More.Screen name="Purchases" component={PurchasesRoute} />
+      <More.Screen name="Purchase" component={PurchaseRoute} />
       <More.Screen name="Stock" component={StockRoute} />
       <More.Screen name="Batch" component={StockBatchRoute} />
       <More.Screen name="Customers" component={CustomersRoute} />
@@ -251,12 +305,47 @@ function AlertsRoute(): ReactElement {
   const tabs = navigation.getParent<BottomTabNavigationProp<WholesalerTabParamList>>();
   return (
     <AlertsScreen
+      onBack={() => goBackFromMoreScreen(navigation)}
       onAction={(alert) => {
+        if (alert.type === 'LOW_STOCK') {
+          if (alert.relatedEntityId) {
+            navigation.navigate('Batch', { batchId: alert.relatedEntityId });
+          } else {
+            navigation.navigate('Stock');
+          }
+          return;
+        }
+        if (
+          (alert.type === 'PAYMENT_DUE' || alert.type === 'PAYMENT_OVERDUE') &&
+          alert.relatedEntityType === 'Customer' &&
+          alert.relatedEntityId
+        ) {
+          navigation.navigate('Customer', { customerId: alert.relatedEntityId });
+          return;
+        }
         if (alert.type.startsWith('ORDER_') && alert.relatedEntityId) {
-          tabs?.navigate('Orders', {
-            screen: 'Detail',
-            params: { orderId: alert.relatedEntityId },
-          });
+          const orderId = alert.relatedEntityId;
+          void wholesalerOrderIsPurchase(orderId)
+            .then((purchase) => {
+              if (purchase) {
+                navigation.navigate('Purchase', { orderId });
+                return;
+              }
+              tabs?.navigate('Orders', {
+                screen: 'Detail',
+                params: { orderId },
+              });
+            })
+            .catch(() => {
+              tabs?.navigate('Orders', {
+                screen: 'Detail',
+                params: { orderId },
+              });
+            });
+          return;
+        }
+        if (alert.type.startsWith('LAB_') && alert.relatedEntityId) {
+          navigation.navigate('LabJob', { jobId: alert.relatedEntityId });
         }
       }}
     />
@@ -293,6 +382,14 @@ function MoreMenuRoute(): ReactElement {
     show('billing')
       ? {
           section: 'Shop',
+          icon: 'orders' as const,
+          label: 'Pending orders',
+          onPress: () => navigation.navigate('PendingOrders'),
+        }
+      : null,
+    show('billing')
+      ? {
+          section: 'Shop',
           icon: 'laboratories' as const,
           label: 'Orders in Lab',
           onPress: () => navigation.navigate('LabOrders'),
@@ -322,12 +419,92 @@ function MoreMenuRoute(): ReactElement {
           onPress: () => navigation.navigate('SalesReports'),
         }
       : null,
-    show('ledger')
+    user.role === 'ADMIN'
       ? {
           section: 'Shop',
           icon: 'ledger' as const,
           label: 'Ledger',
           onPress: () => navigation.navigate('Ledger'),
+        }
+      : null,
+    show('sales')
+      ? {
+          section: 'Shop',
+          icon: 'customers' as const,
+          label: 'Customer report',
+          onPress: () => navigation.navigate('CustomerReport'),
+        }
+      : null,
+    user.role === 'ADMIN'
+      ? {
+          section: 'Shop',
+          icon: 'ledger' as const,
+          label: 'Aging report',
+          onPress: () => navigation.navigate('Aging'),
+        }
+      : null,
+    show('billing')
+      ? {
+          section: 'Shop',
+          icon: 'labJobs' as const,
+          label: 'Lab jobs',
+          onPress: () => navigation.navigate('LabJobs'),
+        }
+      : null,
+    show('billing')
+      ? {
+          section: 'Shop',
+          icon: 'deliveries' as const,
+          label: 'Deliveries',
+          onPress: () => navigation.navigate('Deliveries'),
+        }
+      : null,
+    show('billing')
+      ? {
+          section: 'Shop',
+          icon: 'laboratories' as const,
+          label: 'Laboratories',
+          onPress: () => navigation.navigate('Laboratories'),
+        }
+      : null,
+    show('billing')
+      ? {
+          section: 'Shop',
+          icon: 'billing' as const,
+          label: 'Lab bills',
+          onPress: () => navigation.navigate('LabBills'),
+        }
+      : null,
+    show('orders')
+      ? {
+          section: 'Catalog',
+          icon: 'wholesalers' as const,
+          label: 'Wholesalers',
+          onPress: () => navigation.navigate('Wholesalers'),
+        }
+      : null,
+    show('orders')
+      ? {
+          section: 'Catalog',
+          icon: 'orders' as const,
+          label: 'Purchases',
+          onPress: () => navigation.navigate('Purchases'),
+        }
+      : null,
+    show('ledger')
+      ? {
+          section: 'Catalog',
+          icon: 'ledger' as const,
+          label: 'Retailer accounts',
+          onPress: () => navigation.navigate('Book'),
+        }
+      : null,
+    user.role === 'ADMIN'
+      ? {
+          section: 'Shop',
+          icon: 'ledger' as const,
+          label: 'Khaata',
+          onPress: () => navigation.navigate('Khaata'),
         }
       : null,
     show('inventory')
@@ -371,6 +548,12 @@ function MoreMenuRoute(): ReactElement {
         }
       : null,
     {
+      section: 'Account',
+      icon: 'profile' as const,
+      label: 'Shop profile',
+      onPress: () => navigation.navigate('ShopProfile'),
+    },
+    {
       section: 'Insights',
       icon: 'profile' as const,
       label: 'Listing profile',
@@ -395,14 +578,24 @@ function MoreMenuRoute(): ReactElement {
 }
 
 function back(navigation: NativeStackNavigationProp<WholesalerMoreParamList>): () => void {
-  return () => navigation.goBack();
+  return () => goBackFromMoreScreen(navigation);
+}
+
+function SettingsRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <SettingsScreen onBack={back(navigation)} />;
+}
+
+function ActivityRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <ActivityScreen onBack={back(navigation)} />;
 }
 
 function PosRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList, 'POS'>>();
   const route = useRoute<RouteProp<WholesalerMoreParamList, 'POS'>>();
   const leaveBill = useCallback((): void => {
-    navigation.goBack();
+    goBackFromMoreScreen(navigation);
     navigation.setParams({ draftId: freshDraftId() });
   }, [navigation]);
   return (
@@ -482,6 +675,16 @@ function LabServicesRoute(): ReactElement {
   return <ShopLabServicesScreen canEdit={user.role === 'ADMIN'} onBack={back(navigation)} />;
 }
 
+function PendingOrdersRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return (
+    <PendingOrdersScreen
+      onBack={back(navigation)}
+      onOpenBill={(invoiceId, intent) => navigation.navigate('Sale', { invoiceId, intent })}
+    />
+  );
+}
+
 function LabOrdersRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
   return <ShopLabOrdersScreen onBack={back(navigation)} />;
@@ -526,15 +729,121 @@ function SaleReceiptRoute(): ReactElement {
   return (
     <ReceiptScreen
       invoiceId={route.params.invoiceId}
-      onBack={() => navigation.goBack()}
-      onNewInvoice={() => navigation.goBack()}
+      onBack={() => goBackFromMoreScreen(navigation)}
+      onNewInvoice={() => goBackFromMoreScreen(navigation)}
     />
   );
 }
 
+function KhaataRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <ShopKhaataScreen onBack={back(navigation)} />;
+}
+
 function LedgerRoute(): ReactElement {
   const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
-  return <LedgerScreen onBack={back(navigation)} />;
+  return (
+    <LedgerScreen
+      onBack={back(navigation)}
+      onOpenCustomer={(customerId) => navigation.navigate('Customer', { customerId })}
+      onOpenInvoice={(invoiceId) => navigation.navigate('Sale', { invoiceId, intent: 'view' })}
+    />
+  );
+}
+
+function BookRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <BookLedgerScreen onBack={back(navigation)} />;
+}
+
+function CustomerReportRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <CustomerReportScreen onBack={back(navigation)} />;
+}
+
+function AgingRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <AgingReportScreen onBack={back(navigation)} />;
+}
+
+function DeliveriesRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <DeliveriesScreen onBack={back(navigation)} />;
+}
+
+function LabBillsRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  const user = useSignedInUser();
+  return (
+    <BillsScreen canExport={user.role === 'ADMIN'} kind="retailer" onBack={back(navigation)} />
+  );
+}
+
+function ShopProfileRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <ShopProfileScreen onBack={back(navigation)} />;
+}
+
+function LaboratoriesRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return <LabConnectionsScreen onBack={back(navigation)} />;
+}
+
+function LabJobsRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return (
+    <LabJobsScreen
+      onBack={back(navigation)}
+      onLabs={() => navigation.navigate('Laboratories')}
+      onOpen={(jobId) => navigation.navigate('LabJob', { jobId })}
+    />
+  );
+}
+
+function LabJobRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList, 'LabJob'>>();
+  const route = useRoute<RouteProp<WholesalerMoreParamList, 'LabJob'>>();
+  return <LabJobScreen jobId={route.params.jobId} onBack={back(navigation)} />;
+}
+
+function WholesalersRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return (
+    <WholesalerListScreen
+      onBack={back(navigation)}
+      onOpen={(wholesalerId) => navigation.navigate('CatalogShop', { wholesalerId })}
+    />
+  );
+}
+
+function CatalogShopRoute(): ReactElement {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<WholesalerMoreParamList, 'CatalogShop'>>();
+  const route = useRoute<RouteProp<WholesalerMoreParamList, 'CatalogShop'>>();
+  return (
+    <WholesalerCatalogScreen
+      wholesalerId={route.params.wholesalerId}
+      onBack={back(navigation)}
+      onOrdered={(orderId) => navigation.navigate('Purchase', { orderId })}
+    />
+  );
+}
+
+function PurchasesRoute(): ReactElement {
+  const navigation = useNavigation<NativeStackNavigationProp<WholesalerMoreParamList>>();
+  return (
+    <RetailerOrdersScreen
+      onBack={back(navigation)}
+      onOpen={(orderId) => navigation.navigate('Purchase', { orderId })}
+    />
+  );
+}
+
+function PurchaseRoute(): ReactElement {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<WholesalerMoreParamList, 'Purchase'>>();
+  const route = useRoute<RouteProp<WholesalerMoreParamList, 'Purchase'>>();
+  return <RetailerOrderScreen orderId={route.params.orderId} onBack={back(navigation)} />;
 }
 
 function StockRoute(): ReactElement {

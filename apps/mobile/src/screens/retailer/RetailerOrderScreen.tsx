@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { RetailerOrderDetail } from '@optiworld/shared';
 
@@ -12,6 +12,7 @@ import {
 } from '../../services/order-chat';
 import { AppHeader } from '../../components/shared';
 import { colors } from '../../theme/colors';
+import { mappedFieldRef, nextFieldProps, type FieldRef } from '../../utils/next-field';
 
 const STEPS = ['PENDING', 'CONFIRMED', 'DISPATCHED', 'DELIVERED'] as const;
 
@@ -26,6 +27,7 @@ export function RetailerOrderScreen({
   const [draft, setDraft] = useState('');
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const qtyRefs = useRef<Record<string, FieldRef>>({});
 
   useEffect(() => {
     void loadRetailerOrder(orderId).then((next) => {
@@ -90,6 +92,7 @@ export function RetailerOrderScreen({
           placeholder="Message"
           placeholderTextColor={colors.ink3}
           style={styles.input}
+          {...nextFieldProps()}
         />
         <Pressable
           style={styles.primary}
@@ -115,19 +118,28 @@ export function RetailerOrderScreen({
         {!locked && order?.pricesVisible ? (
           <View style={styles.card}>
             <Text style={styles.body}>Propose changes</Text>
-            {order.items.map((item) =>
-              item.agreedPrice && item.catalogProductId ? (
+            {order.items.map((item, index) => {
+              if (!(item.agreedPrice && item.catalogProductId)) {
+                return null;
+              }
+              const qtyRef = mappedFieldRef(qtyRefs, item.id);
+              const nextItem = order.items
+                .slice(index + 1)
+                .find((entry) => entry.agreedPrice && entry.catalogProductId);
+              return (
                 <TextInput
                   key={item.id}
+                  ref={qtyRef}
                   value={quantities[item.id] ?? String(item.quantity)}
                   keyboardType="number-pad"
                   onChangeText={(value) =>
                     setQuantities((current) => ({ ...current, [item.id]: value }))
                   }
                   style={styles.input}
+                  {...nextFieldProps(nextItem ? mappedFieldRef(qtyRefs, nextItem.id) : undefined)}
                 />
-              ) : null,
-            )}
+              );
+            })}
             <Pressable
               style={styles.back}
               onPress={() => {

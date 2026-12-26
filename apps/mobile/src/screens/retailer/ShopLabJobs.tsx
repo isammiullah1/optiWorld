@@ -4,6 +4,7 @@ import { centsToMoney, moneyToCents, type ShopLabService } from '@optiworld/shar
 
 import { colors } from '../../theme/colors';
 import { billFieldBorder, glass } from '../../theme/glass';
+import { nextFieldProps } from '../../utils/next-field';
 import { RevealSection } from '../../utils/reveal-section';
 
 const PRICE = /^\d{1,10}(\.\d{1,2})?$/;
@@ -81,6 +82,7 @@ export function ShopLabJobs({
                   placeholderTextColor={colors.ink3}
                   style={styles.price}
                   value={prices[service.id] ?? ''}
+                  {...nextFieldProps()}
                 />
               </View>
             );

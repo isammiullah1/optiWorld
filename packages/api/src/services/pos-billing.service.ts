@@ -12,6 +12,7 @@ import {
   receiptSendDigits,
   readingsForLabQuantity,
   saleWithinStockFloor,
+  withReceiptPrescriptionTitle,
   type AuthSessionUser,
   type ConnectedLab,
   type CreatePosInvoiceRequest,
@@ -29,6 +30,7 @@ import { AppError } from '../lib/errors.js';
 import { isShopOwner, requiredShopOrgId } from '../lib/shop-org.js';
 import { openLabBill } from './lab-bills.service.js';
 import { deliveryChargeCents, recordInvoiceDelivery } from './deliveries.service.js';
+import { invoiceHoldsHandover } from './pending-orders.service.js';
 import {
   ensureShopLabOrder,
   ensureShopLabServices,
@@ -40,6 +42,7 @@ import { persistLinePrescription } from './customers.service.js';
 import { receiptLabJobsByItem } from './receipt-lab-jobs.js';
 import { frameJson, labJobAssignedAlert, prescriptionJson } from './lab-jobs.service.js';
 import { recordSaleMovements } from './inventory.service.js';
+import { syncInvoiceToKhaata } from './khaata-book.service.js';
 import { logger } from '../lib/logger.js';
 
 const SEARCH_LIMIT = 24;
@@ -357,6 +360,7 @@ export async function createPosInvoice(
         syncedAt: new Date(),
         needsReview: false,
         reviewReason: null,
+        handoverPending: invoiceHoldsHandover(input),
         items: { create: lines },
       },
       select: {
@@ -455,6 +459,7 @@ export async function createPosInvoice(
         metadata: { invoiceNumber: created.invoiceNumber, localId: input.localId },
       },
     });
+    await syncInvoiceToKhaata(tx, orgId, created.id);
 
     return created.id;
   });
@@ -475,6 +480,8 @@ export async function getPosReceipt(auth: AuthSessionUser, invoiceId: string): P
       total: true,
       discount: true,
       paymentType: true,
+      handoverPending: true,
+      handedOverAt: true,
       delivery: { select: { charge: true, address: true } },
       payments: {
         select: { amount: true, recordedAt: true, notes: true },
@@ -574,6 +581,8 @@ export async function getPosReceipt(auth: AuthSessionUser, invoiceId: string): P
     discount: centsToMoney(discountCents),
     deliveryCharge: centsToMoney(deliveryCents),
     deliveryAddress: invoice.delivery?.address ?? null,
+    handoverPending: invoice.handoverPending,
+    handedOverAt: invoice.handedOverAt?.toISOString() ?? null,
     total: centsToMoney(totalCents),
     labReference: invoice.labJobs.map((job) => job.referenceNumber).join(', ') || null,
     cancelledAt: invoice.cancelledAt?.toISOString() ?? null,
@@ -1324,8 +1333,9 @@ function prescriptionBody(value: unknown): string | null {
     return null;
   }
   const record = value as Record<string, unknown>;
+  const title = typeof record.title === 'string' ? record.title : '';
   if (typeof record.summary === 'string' && record.summary.length > 0) {
-    return record.summary;
+    return withReceiptPrescriptionTitle(title, record.summary) ?? record.summary;
   }
   const sharedAdd = typeof record.add === 'string' ? record.add : '';
   const rightAdd = eyeAdd(record.right, sharedAdd);
@@ -1348,7 +1358,7 @@ function prescriptionBody(value: unknown): string | null {
   if (typeof record.notes === 'string' && record.notes.trim()) {
     parts.push(record.notes.trim());
   }
-  return parts.join(' · ');
+  return withReceiptPrescriptionTitle(title, parts.join(' · ')) ?? parts.join(' · ');
 }
 
 function eyeText(value: unknown): string | null {
