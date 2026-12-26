@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useSignedInUser } from '../../navigation/session';
@@ -11,6 +11,7 @@ import {
   uploadShopLogo,
 } from '../../services/feature-api';
 import { issuesFromZod } from '../../utils/field-issues';
+import { nextFieldProps, type FieldRef, type NextFieldTarget } from '../../utils/next-field';
 import { colors } from '../../theme/colors';
 import { ScreenScaffold } from '../shared/ScreenScaffold';
 import { ShopPhoneField } from '../../components/shared';
@@ -18,7 +19,7 @@ import { BillLogoControls } from './BillLogo';
 
 export function ShopProfileScreen({ onBack }: { onBack: () => void }): React.ReactElement {
   const user = useSignedInUser();
-  const canEdit = user.role === 'OWNER';
+  const canEdit = user.role === 'OWNER' || user.role === 'ADMIN';
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [phone, setPhone] = useState('');
@@ -31,6 +32,12 @@ export function ShopProfileScreen({ onBack }: { onBack: () => void }): React.Rea
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [issues, setIssues] = useState<Record<string, string>>({});
+  const nameRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const whatsappRef = useRef<TextInput>(null);
+  const cityRef = useRef<TextInput>(null);
+  const addressRef = useRef<TextInput>(null);
+  const aboutRef = useRef<TextInput>(null);
 
   useEffect(() => {
     void loadRetailerSession()
@@ -84,6 +91,8 @@ export function ShopProfileScreen({ onBack }: { onBack: () => void }): React.Rea
           editable={canEdit}
           error={issues.name}
           maxLength={160}
+          inputRef={nameRef}
+          nextField={phoneRef}
           onChange={setName}
         />
         <Field label="Username" value={username} editable={false} onChange={() => undefined} />
@@ -93,6 +102,8 @@ export function ShopProfileScreen({ onBack }: { onBack: () => void }): React.Rea
           editable={canEdit}
           error={issues.phone}
           maxLength={30}
+          inputRef={phoneRef}
+          nextField={whatsappRef}
           onChange={setPhone}
         />
         <ShopPhoneField
@@ -101,6 +112,8 @@ export function ShopProfileScreen({ onBack }: { onBack: () => void }): React.Rea
           editable={canEdit}
           value={whatsappNumber}
           error={issues.whatsappNumber}
+          inputRef={whatsappRef}
+          nextField={cityRef}
           onChange={setWhatsappNumber}
         />
         <Field
@@ -109,6 +122,8 @@ export function ShopProfileScreen({ onBack }: { onBack: () => void }): React.Rea
           editable={canEdit}
           error={issues.city}
           maxLength={80}
+          inputRef={cityRef}
+          nextField={addressRef}
           onChange={setCity}
         />
         <Field
@@ -117,6 +132,8 @@ export function ShopProfileScreen({ onBack }: { onBack: () => void }): React.Rea
           editable={canEdit}
           error={issues.address}
           maxLength={300}
+          inputRef={addressRef}
+          nextField={aboutRef}
           onChange={setAddress}
         />
         <Field
@@ -126,6 +143,7 @@ export function ShopProfileScreen({ onBack }: { onBack: () => void }): React.Rea
           error={issues.about}
           maxLength={1000}
           multiline
+          inputRef={aboutRef}
           onChange={setAbout}
         />
         <Text style={styles.help}>
@@ -185,6 +203,8 @@ function Field({
   multiline = false,
   error,
   maxLength,
+  inputRef,
+  nextField,
   onChange,
 }: {
   label: string;
@@ -193,16 +213,20 @@ function Field({
   multiline?: boolean;
   error?: string;
   maxLength?: number;
+  inputRef?: FieldRef;
+  nextField?: NextFieldTarget;
   onChange: (value: string) => void;
 }): React.ReactElement {
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
+        ref={inputRef}
         editable={editable}
         maxLength={maxLength}
         multiline={multiline}
         onChangeText={onChange}
+        {...nextFieldProps(nextField)}
         style={[
           styles.input,
           multiline ? styles.area : null,

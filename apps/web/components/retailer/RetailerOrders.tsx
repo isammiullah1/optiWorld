@@ -27,6 +27,7 @@ import { PageHeading } from '@/components/PageHeading';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { shopPagePath } from '@/lib/shop-scope';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -395,7 +396,9 @@ export function RetailerOrders(): React.ReactElement {
                     onChange={(event) => {
                       const next = event.target.value;
                       router.replace(
-                        next ? `/retailer/orders?wholesaler=${next}` : '/retailer/orders',
+                        next
+                          ? shopPagePath(`/retailer/orders?wholesaler=${next}`)
+                          : shopPagePath('/retailer/orders'),
                       );
                     }}
                     className="h-9 max-w-[16rem] rounded-lg border border-line bg-white px-2 text-sm text-ink outline-none focus:border-action"
@@ -531,7 +534,7 @@ function OrderRow({
   return (
     <tr className="border-b border-line last:border-0">
       <td className="px-3 py-2 text-sm font-semibold">
-        <Link href={`/retailer/orders/${row.id}`} className="text-action">
+        <Link href={shopPagePath(`/retailer/orders/${row.id}`)} className="text-action">
           #{row.reference}
         </Link>
       </td>
@@ -560,7 +563,7 @@ function OrderRow({
       <td className="px-3 py-2">
         <div className="flex flex-wrap items-center gap-1">
           <Link
-            href={`/retailer/orders/${row.id}`}
+            href={shopPagePath(`/retailer/orders/${row.id}`)}
             className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-xs font-medium text-action"
           >
             <Eye size={14} aria-hidden="true" />
@@ -579,7 +582,7 @@ function OrderRow({
           {row.status === 'PENDING' ? (
             <>
               <Link
-                href={`/retailer/orders/${row.id}#edit`}
+                href={shopPagePath(`/retailer/orders/${row.id}#edit`)}
                 className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-xs font-medium text-action"
               >
                 <Pencil size={14} aria-hidden="true" />
@@ -598,7 +601,7 @@ function OrderRow({
           {row.status === 'CONFIRMED' ? (
             <>
               <Link
-                href={`/retailer/orders/${row.id}#propose`}
+                href={shopPagePath(`/retailer/orders/${row.id}#propose`)}
                 className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-xs font-medium text-action"
               >
                 <Pencil size={14} aria-hidden="true" />
@@ -763,7 +766,7 @@ function NewOrderDialog({
           if (!chosen || catalogHidden) {
             return;
           }
-          router.push(`/retailer/wholesalers/${chosen.wholesalerOrgId}/catalog`);
+          router.push(shopPagePath(`/retailer/wholesalers/${chosen.wholesalerOrgId}/catalog`));
         }}
       >
         <div>
@@ -787,7 +790,7 @@ function NewOrderDialog({
           <p className="rounded-lg border border-line bg-canvas p-3 text-sm text-ink2">
             No connected wholesalers yet.{' '}
             <Link
-              href="/retailer/wholesalers"
+              href={shopPagePath('/retailer/wholesalers')}
               className="font-medium text-action"
               onClick={onClose}
             >
@@ -1144,7 +1147,10 @@ function OrderBriefList({
 function OrderBrief({ row }: { row: RetailerOrderRow }): React.ReactElement {
   const products = (row.products ?? []).join(', ');
   return (
-    <Link href={`/retailer/orders/${row.id}`} className="grid gap-0.5 text-sm text-ink">
+    <Link
+      href={shopPagePath(`/retailer/orders/${row.id}`)}
+      className="grid gap-0.5 text-sm text-ink"
+    >
       <span className="font-medium text-action">#{row.reference}</span>
       <span className="text-ink2">
         {[

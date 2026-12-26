@@ -6,6 +6,7 @@ import {
   chunkForPush,
   createCartSale,
   createLocalSale,
+  customerCacheMissingBillDetails,
   invoicesToPush,
   withCustomerDetails,
   markInvoicesSyncing,
@@ -68,6 +69,7 @@ export async function recordCartSale(input: {
   billLabOrgId?: string;
   assignAllToLab?: boolean;
   sendPrescriptionToLab?: boolean;
+  handoverPending?: boolean;
 }): Promise<PosInvoice> {
   const snapshot = await readPosSnapshot();
   const created = createCartSale({
@@ -88,6 +90,7 @@ export async function recordCartSale(input: {
     ...(input.billLabOrgId ? { billLabOrgId: input.billLabOrgId } : {}),
     ...(input.assignAllToLab ? { assignAllToLab: true } : {}),
     ...(input.sendPrescriptionToLab ? { sendPrescriptionToLab: true } : {}),
+    ...(input.handoverPending ? { handoverPending: true } : {}),
   });
   if (!created.ok) {
     throw new Error(created.message);
@@ -135,9 +138,10 @@ async function runSync(accessToken: string): Promise<PosSnapshot> {
       }
     }
 
-    const since = snapshot.lastSyncedAt
-      ? `?since=${encodeURIComponent(snapshot.lastSyncedAt)}`
-      : '';
+    const since =
+      snapshot.lastSyncedAt && !customerCacheMissingBillDetails(snapshot.customers)
+        ? `?since=${encodeURIComponent(snapshot.lastSyncedAt)}`
+        : '';
     const pulled = await getJson(`/api/v1/sync/pull${since}`, accessToken, SyncPullResponseSchema);
     const next = applyPull(
       { customers: snapshot.customers, batches: snapshot.batches, invoices },

@@ -17,8 +17,8 @@ export function createOrderChatRouter(): Router {
   const catalog = createCatalogOrdersController();
   const retailer = [
     ...sessionChain,
-    requireOrgType('RETAILER'),
-    requireRole('OWNER', 'STAFF'),
+    requireOrgType('RETAILER', 'WHOLESALER'),
+    requireRole('OWNER', 'STAFF', 'ADMIN', 'ORDER_HANDLER'),
   ] as const;
 
   router.post('/', ...retailer, catalog.createOrder);

@@ -2,6 +2,8 @@ import {
   moneyToCents,
   receiptContactNumber,
   receiptPrescriptionLines,
+  titledReceiptPrescriptionFallback,
+  titledReceiptPrescriptionSummaries,
   type PosReceipt,
 } from '@optiworld/shared';
 import * as Print from 'expo-print';
@@ -33,9 +35,9 @@ export function saleReceiptHtml(receipt: PosReceipt): string {
     .map((item, itemIndex) => {
       const shade = itemIndex % 2 === 0 ? '#F5F7FB' : '#FFFFFF';
       const readings = receiptPrescriptionLines(
-        item.prescriptionSummaries,
+        titledReceiptPrescriptionSummaries(item),
         item.prescriptionLabJobs,
-        item.prescriptionSummary,
+        titledReceiptPrescriptionFallback(item),
       )
         .map(
           (line) =>

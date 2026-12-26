@@ -268,6 +268,10 @@ function fromCustomerRow(row: LocalCustomerRow): CustomerCache {
     email: row.email,
     creditLimit: row.creditLimit,
     updatedAt: row.updatedAt,
+    ...(row.whatsappNumber !== undefined ? { whatsappNumber: row.whatsappNumber } : {}),
+    ...(row.gender !== undefined ? { gender: row.gender } : {}),
+    ...(row.dateOfBirth !== undefined ? { dateOfBirth: row.dateOfBirth } : {}),
+    ...(row.referredBy !== undefined ? { referredBy: row.referredBy } : {}),
   };
 }
 

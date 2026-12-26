@@ -28,6 +28,7 @@ import {
 import { AppHeader, ShopIdentity } from '../../components/shared';
 import { colors } from '../../theme/colors';
 import { glass } from '../../theme/glass';
+import { nextFieldProps } from '../../utils/next-field';
 
 const TABS = [
   { id: 'new', label: 'New', statuses: ['SUBMITTED', 'CONFIRMED', 'REJECTED'] },
@@ -224,6 +225,7 @@ function JobDetail({
           multiline
           style={styles.input}
           placeholder="Internal lab notes"
+          {...nextFieldProps()}
         />
         <Pressable
           onPress={() => {

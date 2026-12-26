@@ -8,7 +8,9 @@ import {
   Scissors,
   BookOpen,
   ClipboardList,
+  FlaskConical,
   LayoutDashboard,
+  ListChecks,
   Package,
   Receipt,
   ScrollText,
@@ -16,6 +18,7 @@ import {
   SlidersHorizontal,
   Store,
   Tags,
+  Truck,
   Users,
 } from 'lucide-react';
 
@@ -59,9 +62,23 @@ export const WHOLESALER_NAV = [
     feature: 'billing',
   },
   {
+    href: '/wholesaler/pending-orders',
+    label: 'Pending orders',
+    icon: ClipboardList,
+    section: 'Shop',
+    feature: 'billing',
+  },
+  {
     href: '/wholesaler/lab-orders',
     label: 'Orders in Lab',
     icon: Clock,
+    section: 'Shop',
+    feature: 'billing',
+  },
+  {
+    href: '/wholesaler/deliveries',
+    label: 'Deliveries',
+    icon: Truck,
     section: 'Shop',
     feature: 'billing',
   },
@@ -81,11 +98,39 @@ export const WHOLESALER_NAV = [
     feature: 'sales',
   },
   {
+    href: '/wholesaler/reports/customers',
+    label: 'Customer report',
+    icon: Users,
+    section: 'Shop',
+    feature: 'sales',
+  },
+  {
+    href: '/wholesaler/reports/aging',
+    label: 'Aging report',
+    icon: Clock,
+    section: 'Shop',
+    feature: 'ledger',
+  },
+  {
     href: '/wholesaler/ledger',
     label: 'Ledger',
     icon: BookOpen,
     section: 'Shop',
     feature: 'ledger',
+  },
+  {
+    href: '/wholesaler/retailer-accounts',
+    label: 'Retailer accounts',
+    icon: Users,
+    section: 'Catalog',
+    feature: 'ledger',
+  },
+  {
+    href: '/wholesaler/khaata',
+    label: 'Khaata',
+    icon: ScrollText,
+    section: 'Shop',
+    feature: 'customers',
   },
   {
     href: '/wholesaler/inventory',
@@ -123,6 +168,48 @@ export const WHOLESALER_NAV = [
     feature: 'retailers',
   },
   {
+    href: '/wholesaler/wholesalers',
+    label: 'Wholesalers',
+    icon: Store,
+    section: 'Catalog',
+    feature: 'orders',
+  },
+  {
+    href: '/wholesaler/purchases',
+    label: 'Purchases',
+    icon: ClipboardList,
+    section: 'Catalog',
+    feature: 'orders',
+  },
+  {
+    href: '/wholesaler/laboratories',
+    label: 'Laboratories',
+    icon: FlaskConical,
+    section: 'Shop',
+    feature: 'billing',
+  },
+  {
+    href: '/wholesaler/lab-jobs',
+    label: 'Lab jobs',
+    icon: ListChecks,
+    section: 'Shop',
+    feature: 'billing',
+  },
+  {
+    href: '/wholesaler/lab-bills',
+    label: 'Lab bills',
+    icon: Receipt,
+    section: 'Shop',
+    feature: 'billing',
+  },
+  {
+    href: '/wholesaler/alerts',
+    label: 'Alerts',
+    icon: Bell,
+    section: 'Overview',
+    feature: 'notifications',
+  },
+  {
     href: '/wholesaler/price-control',
     label: 'Price Control',
     icon: SlidersHorizontal,
@@ -137,8 +224,15 @@ export const WHOLESALER_NAV = [
     feature: 'reports',
   },
   {
+    href: '/wholesaler/shop-profile',
+    label: 'Shop profile',
+    icon: Store,
+    section: 'Insights',
+    feature: null,
+  },
+  {
     href: '/wholesaler/profile',
-    label: 'Profile',
+    label: 'Listing profile',
     icon: Store,
     section: 'Insights',
     feature: null,
@@ -149,7 +243,16 @@ export function canSeeWholesalerNav(
   feature: WholesalerFeature | null,
   role: string,
   features: readonly WholesalerFeature[] | null,
+  href?: string,
 ): boolean {
+  if (
+    (href === '/wholesaler/khaata' ||
+      href === '/wholesaler/ledger' ||
+      href === '/wholesaler/reports/aging') &&
+    role !== 'ADMIN'
+  ) {
+    return false;
+  }
   if (feature === null || role === 'ADMIN') {
     return true;
   }
@@ -186,6 +289,15 @@ export function wholesalerPageTitle(pathname: string): string {
   }
   if (pathname.startsWith('/wholesaler/customers/')) {
     return 'Customer';
+  }
+  if (pathname.startsWith('/wholesaler/lab-jobs/')) {
+    return 'Lab job';
+  }
+  if (pathname.startsWith('/wholesaler/purchases/')) {
+    return 'Purchase';
+  }
+  if (pathname.includes('/wholesalers/') && pathname.endsWith('/catalog')) {
+    return 'Catalog';
   }
   const match = WHOLESALER_NAV.find((item) => isWholesalerNavActive(pathname, item.href));
   return match?.label ?? 'Wholesaler';

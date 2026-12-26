@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -23,6 +23,7 @@ import { loadShopSales } from '../../services/feature-api';
 import { removeMobileSale } from '../../services/pos-billing';
 import { colors } from '../../theme/colors';
 import { glass } from '../../theme/glass';
+import { nextFieldProps, type NextFieldTarget } from '../../utils/next-field';
 import { ExportButtons } from '../shared/ExportButtons';
 import { ScreenScaffold, StatTile } from '../shared/ScreenScaffold';
 import { SaleMenuButton, SaleMenuSheet, type SaleMenuAction } from './SaleMenu';
@@ -94,6 +95,8 @@ export function SalesScreen({
   const [removing, setRemoving] = useState<Sale | null>(null);
   const [removeReason, setRemoveReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const minAmountRef = useRef<TextInput>(null);
+  const maxAmountRef = useRef<TextInput>(null);
   const screen = useWindowDimensions();
   const promptMaxHeight = Math.max(320, screen.height - 48);
 
@@ -221,6 +224,7 @@ export function SalesScreen({
           placeholderTextColor={colors.ink2}
           style={[styles.input, styles.inputGlass]}
           value={query}
+          {...nextFieldProps()}
         />
         <View style={styles.paymentLine}>
           <View style={styles.paymentTags}>
@@ -408,6 +412,7 @@ export function SalesScreen({
               placeholderTextColor={colors.ink2}
               style={[styles.input, styles.inputGlass]}
               value={removeReason}
+              {...nextFieldProps()}
             />
             <View style={styles.row}>
               <Pressable
@@ -458,12 +463,14 @@ export function SalesScreen({
                 <DateField
                   glassLook
                   label="From"
+                  nextField={minAmountRef}
                   onChange={(fromDate) => setDraft((current) => ({ ...current, from: fromDate }))}
                   value={draft.from}
                 />
                 <DateField
                   glassLook
                   label="To"
+                  nextField={minAmountRef}
                   onChange={(toDate) => setDraft((current) => ({ ...current, to: toDate }))}
                   value={draft.to}
                 />
@@ -489,6 +496,7 @@ export function SalesScreen({
               </View>
               <View style={styles.row}>
                 <TextInput
+                  ref={minAmountRef}
                   accessibilityLabel="Amount from"
                   keyboardType="decimal-pad"
                   onChangeText={(value) =>
@@ -498,8 +506,10 @@ export function SalesScreen({
                   placeholderTextColor={colors.ink2}
                   style={[styles.input, styles.inputGlass, styles.grow]}
                   value={draft.minAmount}
+                  {...nextFieldProps(maxAmountRef)}
                 />
                 <TextInput
+                  ref={maxAmountRef}
                   accessibilityLabel="Amount up to"
                   keyboardType="decimal-pad"
                   onChangeText={(value) =>
@@ -509,6 +519,7 @@ export function SalesScreen({
                   placeholderTextColor={colors.ink2}
                   style={[styles.input, styles.inputGlass, styles.grow]}
                   value={draft.maxAmount}
+                  {...nextFieldProps()}
                 />
               </View>
               <Pressable
@@ -745,11 +756,13 @@ function DateField({
   value,
   onChange,
   glassLook = false,
+  nextField,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   glassLook?: boolean;
+  nextField?: NextFieldTarget;
 }): React.ReactElement {
   return (
     <View style={styles.grow}>
@@ -762,6 +775,7 @@ function DateField({
         placeholderTextColor={glassLook ? colors.ink2 : colors.ink3}
         style={[styles.input, glassLook ? styles.inputGlass : null]}
         value={value}
+        {...nextFieldProps(nextField)}
       />
     </View>
   );
@@ -811,6 +825,28 @@ function SalesReports({ report }: { report: SalesReport }): React.ReactElement {
     <View style={styles.reports}>
       <Text style={styles.section}>Reports</Text>
       <ReportBlock
+        title="Invoices"
+        tone="navy"
+        note="Each active bill in this period. Sale is the bill total. Cash and credit use the same split as Daily summary. Profit is that sale, minus item cost, minus issued lab bills."
+        empty="No sales in this period."
+        rows={report.invoices
+          .filter((invoice) => !invoice.cancelled)
+          .map((invoice) => ({
+            key: invoice.id,
+            title: `#${invoice.invoiceNumber} · ${invoice.customerName}`,
+            lines: [
+              `${invoice.status === 'PAID' ? 'Paid' : 'Credit'} · ${invoice.issuedAt.slice(0, 10)} · sale ${rupee(invoice.total)}`,
+              `Discount ${rupee(invoice.discount)} · cash ${rupee(invoice.cash)} · credit ${rupee(invoice.credit)}`,
+              ...(owner
+                ? [
+                    `Cost ${moneyOrDash(invoice.cost)}${invoice.costMissing ? ' · no cost price' : ''} · lab ${moneyOrDash(invoice.labExpense)}`,
+                    `Profit ${moneyOrDash(invoice.profit)} · margin ${percent(invoice.margin)}`,
+                  ]
+                : []),
+            ],
+          }))}
+      />
+      <ReportBlock
         title="Daily summary"
         tone="blue"
         note="Sale is the bill total. Profit is that sale, minus item cost, minus issued lab bills."
@@ -830,6 +866,37 @@ function SalesReports({ report }: { report: SalesReport }): React.ReactElement {
           ],
         }))}
       />
+      {report.labExpenseRows ? (
+        <ReportBlock
+          title="Lab expenses"
+          tone="amber"
+          note={labExpenseNote(report)}
+          empty="No lab expenses in this period."
+          rows={report.labExpenseRows.map((row) => ({
+            key: row.id,
+            title: `#${row.invoiceNumber} · ${row.customerName}`,
+            lines: [
+              `${row.issuedAt.slice(0, 10)} · ${row.laboratoryName}${row.reference ? ` · ${row.reference}` : ''}`,
+              row.services || 'No services recorded',
+              `${moneyOrDash(row.amount)} · ${labExpenseStatusLabel(row.status)}${
+                row.countsInProfit ? '' : ' · not in profit yet'
+              }`,
+            ],
+          }))}
+        />
+      ) : null}
+      {report.labExpenseRows && report.labExpenseRows.length > 0 ? (
+        <RecordCard
+          tone="amber"
+          title="Issued lab expense"
+          lines={[
+            rupee(report.labExpense ?? '0.00'),
+            ...(report.labExpensePending && report.labExpensePending !== '0.00'
+              ? [`Pending ${rupee(report.labExpensePending)} · not in profit yet`]
+              : []),
+          ]}
+        />
+      ) : null}
       <ReportBlock
         title="By product"
         tone="teal"
@@ -937,6 +1004,24 @@ function ReportBlock({
       ))}
     </View>
   );
+}
+
+function labExpenseNote(report: SalesReport): string {
+  const pending =
+    report.labExpensePending && report.labExpensePending !== '0.00'
+      ? ` Pending lab bills total ${rupee(report.labExpensePending)} and stay out of profit until they are issued.`
+      : '';
+  return `Each lab bill or shop lab charge on a sale in this period, with the sale invoice number. Issued amounts match Lab expense ${rupee(report.labExpense ?? '0.00')}.${pending}`;
+}
+
+function labExpenseStatusLabel(status: 'PENDING' | 'ISSUED' | 'PAID'): string {
+  if (status === 'PENDING') {
+    return 'Pending';
+  }
+  if (status === 'PAID') {
+    return 'Paid';
+  }
+  return 'Issued';
 }
 
 function moneyOrDash(value: string | null): string {

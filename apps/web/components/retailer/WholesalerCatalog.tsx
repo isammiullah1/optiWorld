@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 
 import { WhatsAppLabel } from '@/components/WhatsAppMark';
+import { shopPagePath } from '@/lib/shop-scope';
 import { CatalogRequestError, loadWholesalerCatalog, submitRetailerOrder } from './catalog-api';
 import { formatRupee } from './dashboard-format';
 import { OrderBuilder, type DraftLine } from './OrderBuilder';
@@ -44,7 +45,7 @@ export function WholesalerCatalogView({
       })
       .catch((caught: unknown) => {
         if (caught instanceof CatalogRequestError && caught.code === 'CONNECTION_REQUIRED') {
-          router.replace('/retailer/wholesalers');
+          router.replace(shopPagePath('/retailer/wholesalers'));
           return;
         }
         if (caught instanceof CatalogRequestError && caught.code === 'CATALOG_HIDDEN') {
@@ -326,7 +327,7 @@ export function WholesalerCatalogView({
               notes: notes.trim() || undefined,
               items: lines.map((line) => ({ catalogProductId: line.id, quantity: line.quantity })),
             })
-              .then((orderId) => router.push(`/retailer/orders/${orderId}`))
+              .then((orderId) => router.push(shopPagePath(`/retailer/orders/${orderId}`)))
               .catch((caught: unknown) => {
                 setError(
                   caught instanceof Error ? caught.message : 'The order could not be submitted',

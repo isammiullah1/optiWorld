@@ -5,7 +5,11 @@ import { requireAuth } from '../middleware/require-auth.middleware.js';
 import { requireOrgType } from '../middleware/require-org-type.middleware.js';
 import { requireRole } from '../middleware/require-role.middleware.js';
 
-const retailerOwner = [requireAuth, requireOrgType('RETAILER'), requireRole('OWNER')] as const;
+const retailerOwner = [
+  requireAuth,
+  requireOrgType('RETAILER', 'WHOLESALER'),
+  requireRole('OWNER', 'ADMIN'),
+] as const;
 
 export function createImportRouter(): Router {
   const router = Router();

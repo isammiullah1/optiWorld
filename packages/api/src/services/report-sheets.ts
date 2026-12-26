@@ -5,6 +5,7 @@ import type { PdfTable } from '../lib/text-pdf.js';
 import { pdfWhen } from '../lib/text-pdf.js';
 
 export function addSalesSheets(workbook: ExcelJS.Workbook, report: SalesReport): void {
+  const owner = report.profit !== null;
   addSheet(
     workbook,
     'Daily',
@@ -15,10 +16,7 @@ export function addSalesSheets(workbook: ExcelJS.Workbook, report: SalesReport):
       'Discount',
       'Cash',
       'Credit',
-      'Cost',
-      'Lab expense',
-      'Profit',
-      'Margin %',
+      ...(owner ? ['Cost', 'Lab expense', 'Profit', 'Margin %'] : []),
     ],
     report.dailySummary.map((row) => [
       row.date,
@@ -27,39 +25,50 @@ export function addSalesSheets(workbook: ExcelJS.Workbook, report: SalesReport):
       row.discount,
       row.cash,
       row.credit,
-      costText(row.cost, row.costMissing),
-      row.labExpense ?? '',
-      row.profit ?? '',
-      marginText(row.margin),
+      ...(owner
+        ? [
+            costText(row.cost, row.costMissing),
+            row.labExpense ?? '',
+            row.profit ?? '',
+            marginText(row.margin),
+          ]
+        : []),
     ]),
   );
   addSheet(
     workbook,
     'Products',
-    ['Product', 'Category', 'Quantity', 'Sale', 'Discount', 'Cost', 'Profit', 'Margin %'],
+    [
+      'Product',
+      'Category',
+      'Quantity',
+      'Sale',
+      'Discount',
+      ...(owner ? ['Cost', 'Profit', 'Margin %'] : []),
+    ],
     report.byProduct.map((row) => [
       row.productName,
       row.category,
       String(row.quantity),
       row.sale,
       row.discount,
-      costText(row.cost, row.costMissing),
-      row.profit ?? '',
-      marginText(row.margin),
+      ...(owner
+        ? [costText(row.cost, row.costMissing), row.profit ?? '', marginText(row.margin)]
+        : []),
     ]),
   );
   addSheet(
     workbook,
     'Categories',
-    ['Category', 'Quantity', 'Sale', 'Discount', 'Cost', 'Profit', 'Margin %'],
+    ['Category', 'Quantity', 'Sale', 'Discount', ...(owner ? ['Cost', 'Profit', 'Margin %'] : [])],
     report.byCategory.map((row) => [
       row.category,
       String(row.quantity),
       row.sale,
       row.discount,
-      costText(row.cost, row.costMissing),
-      row.profit ?? '',
-      marginText(row.margin),
+      ...(owner
+        ? [costText(row.cost, row.costMissing), row.profit ?? '', marginText(row.margin)]
+        : []),
     ]),
   );
   addSheet(
@@ -85,6 +94,23 @@ export function addSalesSheets(workbook: ExcelJS.Workbook, report: SalesReport):
       row.total,
     ]),
   );
+  if (report.labExpenseRows) {
+    addSheet(
+      workbook,
+      'Lab expenses',
+      ['Invoice', 'Date', 'Customer', 'Laboratory', 'Job', 'Services', 'Amount', 'Status'],
+      report.labExpenseRows.map((row) => [
+        String(row.invoiceNumber),
+        row.issuedAt.slice(0, 10),
+        row.customerName,
+        row.laboratoryName,
+        row.reference ?? '',
+        row.services,
+        row.amount,
+        labExpenseStatusLabel(row.status),
+      ]),
+    );
+  }
   addSheet(
     workbook,
     'Returns',
@@ -101,11 +127,14 @@ export function addSalesSheets(workbook: ExcelJS.Workbook, report: SalesReport):
 }
 
 export function salesPdfTables(report: SalesReport): PdfTable[] {
+  const owner = report.profit !== null;
   return [
     {
       heading: 'Daily summary',
-      columns: ['Date', 'Bills', 'Sale', 'Discount', 'Cash', 'Credit', 'Profit', 'Margin %'],
-      widths: [1, 0.6, 0.9, 0.8, 0.8, 0.8, 0.9, 0.7],
+      columns: owner
+        ? ['Date', 'Bills', 'Sale', 'Discount', 'Cash', 'Credit', 'Profit', 'Margin %']
+        : ['Date', 'Bills', 'Sale', 'Discount', 'Cash', 'Credit'],
+      widths: owner ? [1, 0.6, 0.9, 0.8, 0.8, 0.8, 0.9, 0.7] : [1, 0.7, 1, 1, 1, 1],
       empty: 'No sales in this range.',
       rows: report.dailySummary.map((row) => [
         row.date,
@@ -114,14 +143,15 @@ export function salesPdfTables(report: SalesReport): PdfTable[] {
         row.discount,
         row.cash,
         row.credit,
-        row.profit ?? '',
-        marginText(row.margin),
+        ...(owner ? [row.profit ?? '', marginText(row.margin)] : []),
       ]),
     },
     {
       heading: 'By product',
-      columns: ['Product', 'Category', 'Qty', 'Sale', 'Discount', 'Profit', 'Margin %'],
-      widths: [1.6, 1.1, 0.5, 0.8, 0.8, 0.8, 0.7],
+      columns: owner
+        ? ['Product', 'Category', 'Qty', 'Sale', 'Discount', 'Profit', 'Margin %']
+        : ['Product', 'Category', 'Qty', 'Sale', 'Discount'],
+      widths: owner ? [1.6, 1.1, 0.5, 0.8, 0.8, 0.8, 0.7] : [1.8, 1.3, 0.6, 1, 1],
       empty: 'No products sold in this range.',
       rows: report.byProduct.map((row) => [
         row.productName,
@@ -129,22 +159,22 @@ export function salesPdfTables(report: SalesReport): PdfTable[] {
         String(row.quantity),
         row.sale,
         row.discount,
-        row.profit ?? '',
-        marginText(row.margin),
+        ...(owner ? [row.profit ?? '', marginText(row.margin)] : []),
       ]),
     },
     {
       heading: 'By category',
-      columns: ['Category', 'Qty', 'Sale', 'Discount', 'Profit', 'Margin %'],
-      widths: [1.6, 0.6, 1, 1, 1, 0.8],
+      columns: owner
+        ? ['Category', 'Qty', 'Sale', 'Discount', 'Profit', 'Margin %']
+        : ['Category', 'Qty', 'Sale', 'Discount'],
+      widths: owner ? [1.6, 0.6, 1, 1, 1, 0.8] : [2, 0.8, 1.2, 1.2],
       empty: 'No categories in this range.',
       rows: report.byCategory.map((row) => [
         row.category,
         String(row.quantity),
         row.sale,
         row.discount,
-        row.profit ?? '',
-        marginText(row.margin),
+        ...(owner ? [row.profit ?? '', marginText(row.margin)] : []),
       ]),
     },
     {
@@ -172,6 +202,35 @@ export function salesPdfTables(report: SalesReport): PdfTable[] {
         row.total,
       ]),
     },
+    ...(report.labExpenseRows
+      ? [
+          {
+            heading: 'Lab expenses',
+            columns: [
+              'Invoice',
+              'Date',
+              'Customer',
+              'Laboratory',
+              'Job',
+              'Services',
+              'Amount',
+              'Status',
+            ],
+            widths: [0.7, 0.9, 1.3, 1.3, 1.1, 1.6, 0.8, 0.8],
+            empty: 'No lab expenses in this range.',
+            rows: report.labExpenseRows.map((row) => [
+              String(row.invoiceNumber),
+              row.issuedAt.slice(0, 10),
+              row.customerName,
+              row.laboratoryName,
+              row.reference ?? '',
+              row.services,
+              row.amount,
+              labExpenseStatusLabel(row.status),
+            ]),
+          },
+        ]
+      : []),
     {
       heading: 'Returns',
       columns: ['Invoice', 'Customer', 'Status', 'Return', 'Reason', 'By'],
@@ -455,6 +514,16 @@ function costText(value: string | null, missing: boolean): string {
 
 function marginText(value: string | null): string {
   return value ?? '';
+}
+
+function labExpenseStatusLabel(status: 'PENDING' | 'ISSUED' | 'PAID'): string {
+  if (status === 'PENDING') {
+    return 'Pending';
+  }
+  if (status === 'PAID') {
+    return 'Paid';
+  }
+  return 'Issued';
 }
 
 function agingStatus(status: 'CURRENT' | 'DAYS_31_60' | 'OVERDUE'): string {

@@ -81,22 +81,26 @@ export function ReportTable({
   rows,
   empty,
   tone,
+  wide = false,
 }: {
   columns: readonly string[];
   rows: readonly (readonly ReportCell[])[];
   empty: string;
   tone?: ReportTone;
+  wide?: boolean;
 }): React.ReactElement {
   const paint = tone ? TONES[tone] : null;
   return (
     <div className="max-h-[28rem] overflow-auto">
-      <table className="w-full min-w-[720px] border-collapse text-left">
+      <table
+        className={`w-full border-collapse text-left ${wide ? 'min-w-[1280px]' : 'min-w-[720px]'}`}
+      >
         <thead className="sticky top-0">
           <tr className={paint ? paint.header : 'bg-navy text-left'}>
             {columns.map((heading) => (
               <th
                 key={heading}
-                className={`border px-3 py-2 text-xs font-medium uppercase tracking-wide ${
+                className={`border px-3 py-2 text-xs font-medium uppercase tracking-wide whitespace-nowrap ${
                   paint ? 'border-white/70 text-ink' : 'border-navy text-white'
                 }`}
               >

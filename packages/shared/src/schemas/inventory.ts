@@ -208,7 +208,7 @@ export const InventoryListSchema = z.object({
 export type InventoryList = z.infer<typeof InventoryListSchema>;
 
 const InventoryFieldsSchema = z.object({
-  prefix: z.string().trim().min(1).max(12),
+  prefix: z.string().trim().max(12).optional().default(''),
   pricePart: z.string().trim().max(24).optional().default(''),
   priceCode: z.string().trim().max(40).optional().default(''),
   manualPriceCode: z.boolean().optional().default(false),
@@ -232,6 +232,9 @@ export const CreateInventorySchema = InventoryFieldsSchema.extend({
       ctx.addIssue({ code: 'custom', path: ['priceCode'], message: 'Enter a product code' });
     }
     return;
+  }
+  if (!value.prefix) {
+    ctx.addIssue({ code: 'custom', path: ['prefix'], message: 'Enter a prefix' });
   }
   if (!value.pricePart) {
     ctx.addIssue({ code: 'custom', path: ['pricePart'], message: 'Enter the suffix code' });

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -20,6 +20,7 @@ import { readLocalCatalog } from '../../services/pos-sync';
 import { colors } from '../../theme/colors';
 import { glass } from '../../theme/glass';
 import { MONEY, WHOLE } from '../../utils/field-issues';
+import { nextFieldProps, type FieldRef, type NextFieldTarget } from '../../utils/next-field';
 import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
 
 const QUICK = [
@@ -73,6 +74,8 @@ const VISIBLE_TAGS = [
 
 const MORE_CATEGORY_LIMIT = 4;
 
+type BatchFieldTone = 'identity' | 'code' | 'pricing' | 'stock' | 'category';
+
 export function InventoryScreen({
   onOpen,
   canEdit,
@@ -101,6 +104,20 @@ export function InventoryScreen({
   const [threshold, setThreshold] = useState('5');
   const [cost, setCost] = useState('');
   const [issues, setIssues] = useState<Record<string, string>>({});
+  const nameRef = useRef<TextInput>(null);
+  const prefixRef = useRef<TextInput>(null);
+  const suffixRef = useRef<TextInput>(null);
+  const priceCodeRef = useRef<TextInput>(null);
+  const brandRef = useRef<TextInput>(null);
+  const categoryRef = useRef<TextInput>(null);
+  const priceRef = useRef<TextInput>(null);
+  const qtyRef = useRef<TextInput>(null);
+  const thresholdRef = useRef<TextInput>(null);
+  const costRef = useRef<TextInput>(null);
+  const minPriceRef = useRef<TextInput>(null);
+  const maxPriceRef = useRef<TextInput>(null);
+  const minStockRef = useRef<TextInput>(null);
+  const maxStockRef = useRef<TextInput>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -109,8 +126,12 @@ export function InventoryScreen({
 
   function inventoryIssues(): Record<string, string> {
     const next: Record<string, string> = {};
-    if (prefix.trim().length === 0) {
-      next.prefix = 'Enter a prefix';
+    if (!manualCode) {
+      if (prefix.trim().length === 0) {
+        next.prefix = 'Enter a prefix';
+      } else if (prefix.trim().length > 12) {
+        next.prefix = 'Prefix must be 12 characters or fewer.';
+      }
     } else if (prefix.trim().length > 12) {
       next.prefix = 'Prefix must be 12 characters or fewer.';
     }
@@ -298,6 +319,7 @@ export function InventoryScreen({
           placeholderTextColor={colors.ink3}
           style={styles.input}
           value={query}
+          {...nextFieldProps()}
         />
         <View style={styles.tagLine}>
           <View style={styles.tagGroup}>
@@ -397,7 +419,7 @@ export function InventoryScreen({
           />
           <View
             accessibilityViewIsModal
-            style={[styles.promptCard, { maxHeight: promptMaxHeight }]}
+            style={[styles.promptCard, styles.addBatchCard, { maxHeight: promptMaxHeight }]}
           >
             <View style={styles.promptHeader}>
               <Text accessibilityRole="header" style={styles.promptHeaderTitle}>
@@ -418,27 +440,38 @@ export function InventoryScreen({
             >
               <Field
                 label="Product name"
+                tone="identity"
                 value={name}
                 error={issues.productName}
                 maxLength={160}
+                inputRef={nameRef}
+                nextField={[prefixRef, priceCodeRef, brandRef]}
                 onChange={setName}
               />
               <View style={styles.row}>
                 <View style={styles.grow}>
                   <Field
                     label="Prefix"
+                    required={!manualCode}
+                    tone="code"
                     value={prefix}
                     error={issues.prefix}
                     maxLength={12}
+                    inputRef={prefixRef}
+                    nextField={suffixRef}
                     onChange={setPrefix}
                   />
                 </View>
                 <View style={styles.grow}>
                   <Field
                     label="Suffix code"
+                    required={!manualCode}
+                    tone="code"
                     value={suffix}
                     error={issues.pricePart}
                     maxLength={24}
+                    inputRef={suffixRef}
+                    nextField={brandRef}
                     onChange={setSuffix}
                   />
                 </View>
@@ -446,32 +479,39 @@ export function InventoryScreen({
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setManualCode((current) => !current)}
-                style={styles.check}
+                style={styles.batchCheck}
               >
-                <Text style={styles.meta}>
+                <Text style={styles.batchCheckText}>
                   {manualCode ? '☑' : '☐'} Set the product code manually
                 </Text>
               </Pressable>
               <RevealSection open={manualCode}>
                 <Field
                   label="Product code"
+                  required
+                  tone="code"
                   value={priceCode}
                   error={issues.priceCode}
                   maxLength={40}
+                  inputRef={priceCodeRef}
+                  nextField={brandRef}
                   onChange={setPriceCode}
                 />
               </RevealSection>
               {manualCode ? null : (
-                <Text style={styles.meta}>
+                <Text style={styles.batchCodePreview}>
                   Product code:{' '}
                   {prefix.trim() || suffix.trim() ? `${prefix.trim()}${suffix.trim()}` : '—'}
                 </Text>
               )}
               <Field
                 label="Brand"
+                tone="identity"
                 value={brand}
                 error={issues.brand}
                 maxLength={80}
+                inputRef={brandRef}
+                nextField={categoryRef}
                 onChange={setBrand}
               />
               <View style={styles.row}>
@@ -480,9 +520,11 @@ export function InventoryScreen({
                     key={item}
                     accessibilityRole="button"
                     onPress={() => setNewCategory(item)}
-                    style={[styles.chip, newCategory === item ? styles.chipOn : null]}
+                    style={[styles.batchChip, newCategory === item ? styles.batchChipOn : null]}
                   >
-                    <Text style={newCategory === item ? styles.chipOnText : styles.chipText}>
+                    <Text
+                      style={newCategory === item ? styles.batchChipOnText : styles.batchChipText}
+                    >
                       {item}
                     </Text>
                   </Pressable>
@@ -490,38 +532,52 @@ export function InventoryScreen({
               </View>
               <Field
                 label="Category"
+                tone="category"
                 value={newCategory}
                 error={issues.category}
                 maxLength={40}
+                inputRef={categoryRef}
+                nextField={priceRef}
                 onChange={setNewCategory}
               />
               <Field
                 label="Sale price"
+                tone="pricing"
                 value={price}
                 error={issues.salePrice}
                 keyboard="decimal-pad"
+                inputRef={priceRef}
+                nextField={qtyRef}
                 onChange={setPrice}
               />
               <Field
                 label="Initial stock qty"
+                tone="stock"
                 value={qty}
                 error={issues.stockQty}
                 keyboard="number-pad"
+                inputRef={qtyRef}
+                nextField={thresholdRef}
                 onChange={setQty}
               />
               <Field
                 label="Low stock threshold"
+                tone="stock"
                 value={threshold}
                 error={issues.lowStockThreshold}
                 keyboard="number-pad"
+                inputRef={thresholdRef}
+                nextField={costRef}
                 onChange={setThreshold}
               />
               {canEdit ? (
                 <Field
                   label="Cost price"
+                  tone="pricing"
                   value={cost}
                   error={issues.costPrice}
                   keyboard="decimal-pad"
+                  inputRef={costRef}
                   onChange={setCost}
                 />
               ) : null}
@@ -610,6 +666,8 @@ export function InventoryScreen({
                     label="Price from"
                     value={draft.minPrice}
                     keyboard="decimal-pad"
+                    inputRef={minPriceRef}
+                    nextField={maxPriceRef}
                     onChange={(minPrice) => setDraft((current) => ({ ...current, minPrice }))}
                   />
                 </View>
@@ -618,6 +676,8 @@ export function InventoryScreen({
                     label="Price up to"
                     value={draft.maxPrice}
                     keyboard="decimal-pad"
+                    inputRef={maxPriceRef}
+                    nextField={minStockRef}
                     onChange={(maxPrice) => setDraft((current) => ({ ...current, maxPrice }))}
                   />
                 </View>
@@ -628,6 +688,8 @@ export function InventoryScreen({
                     label="Stock from"
                     value={draft.minStock}
                     keyboard="number-pad"
+                    inputRef={minStockRef}
+                    nextField={maxStockRef}
                     onChange={(minStock) =>
                       setDraft((current) => ({
                         ...current,
@@ -641,6 +703,7 @@ export function InventoryScreen({
                     label="Stock up to"
                     value={draft.maxStock}
                     keyboard="number-pad"
+                    inputRef={maxStockRef}
                     onChange={(maxStock) =>
                       setDraft((current) => ({
                         ...current,
@@ -739,6 +802,10 @@ function Field({
   error,
   maxLength,
   keyboard,
+  required = false,
+  tone,
+  inputRef,
+  nextField,
   onChange,
 }: {
   label: string;
@@ -746,20 +813,28 @@ function Field({
   error?: string;
   maxLength?: number;
   keyboard?: 'decimal-pad' | 'number-pad';
+  required?: boolean;
+  tone?: BatchFieldTone;
+  inputRef?: FieldRef;
+  nextField?: NextFieldTarget;
   onChange: (value: string) => void;
 }): React.ReactElement {
+  const shown = required ? `${label} *` : label;
+  const look = tone ? batchFieldLook(tone) : null;
   return (
     <View style={{ gap: 4 }}>
-      <Text style={styles.meta}>{label}</Text>
+      <Text style={look ? look.label : styles.meta}>{shown}</Text>
       <TextInput
-        accessibilityLabel={label}
+        ref={inputRef}
+        accessibilityLabel={required ? `${label}, required` : label}
         keyboardType={keyboard}
         maxLength={maxLength}
         onChangeText={onChange}
         placeholder={label}
         placeholderTextColor={colors.ink3}
-        style={[styles.input, error ? styles.inputBad : null]}
+        style={[look ? look.input : styles.input, error ? styles.inputBad : null]}
         value={value}
+        {...nextFieldProps(nextField)}
       />
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>
@@ -837,6 +912,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: 'hidden',
   },
+  addBatchCard: {
+    backgroundColor: colors.white,
+  },
   promptTitle: {
     backgroundColor: colors.navy,
     color: colors.white,
@@ -904,7 +982,76 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   applyFiltersText: { color: colors.white, fontSize: 14, fontWeight: '600' },
-  check: { minHeight: 44, justifyContent: 'center' },
+  batchCheck: {
+    backgroundColor: colors.blueSoft,
+    borderColor: colors.blue,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  batchCheckText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
+  batchCodePreview: {
+    backgroundColor: colors.blueSoft,
+    borderColor: colors.blue,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    color: colors.ink,
+    fontSize: 14,
+    fontWeight: '500',
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  batchInput: {
+    backgroundColor: colors.white,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    color: colors.ink,
+    fontSize: 16,
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  batchInputIdentity: {
+    backgroundColor: colors.navySoft,
+    borderColor: colors.navy,
+  },
+  batchInputCode: {
+    backgroundColor: colors.blueSoft,
+    borderColor: colors.blue,
+  },
+  batchInputPricing: {
+    backgroundColor: colors.tealSoft,
+    borderColor: colors.teal,
+  },
+  batchInputStock: {
+    backgroundColor: colors.amberSoft,
+    borderColor: colors.amber,
+  },
+  batchInputCategory: {
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+    borderWidth: 2,
+  },
+  batchLabelIdentity: { color: colors.navy, fontSize: 14, fontWeight: '600' },
+  batchLabelCode: { color: colors.blue, fontSize: 14, fontWeight: '600' },
+  batchLabelPricing: { color: colors.teal, fontSize: 14, fontWeight: '600' },
+  batchLabelStock: { color: colors.ink, fontSize: 14, fontWeight: '600' },
+  batchLabelCategory: { color: colors.ink, fontSize: 14, fontWeight: '600' },
+  batchChip: {
+    backgroundColor: colors.white,
+    borderColor: colors.line,
+    borderRadius: 999,
+    borderWidth: 2,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  batchChipOn: { backgroundColor: colors.navy, borderColor: colors.navy },
+  batchChipText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
+  batchChipOnText: { color: colors.white, fontSize: 14, fontWeight: '700' },
   input: {
     backgroundColor: glass.cardStrong,
     borderColor: glass.edge,
@@ -947,3 +1094,36 @@ const styles = StyleSheet.create({
   meta: { color: colors.ink2, fontSize: 14 },
   error: { color: colors.red, fontSize: 14 },
 });
+
+function batchFieldLook(tone: BatchFieldTone): {
+  input: Array<(typeof styles)[keyof typeof styles]>;
+  label: (typeof styles)[keyof typeof styles];
+} {
+  switch (tone) {
+    case 'identity':
+      return {
+        input: [styles.batchInput, styles.batchInputIdentity],
+        label: styles.batchLabelIdentity,
+      };
+    case 'code':
+      return {
+        input: [styles.batchInput, styles.batchInputCode],
+        label: styles.batchLabelCode,
+      };
+    case 'pricing':
+      return {
+        input: [styles.batchInput, styles.batchInputPricing],
+        label: styles.batchLabelPricing,
+      };
+    case 'stock':
+      return {
+        input: [styles.batchInput, styles.batchInputStock],
+        label: styles.batchLabelStock,
+      };
+    case 'category':
+      return {
+        input: [styles.batchInput, styles.batchInputCategory],
+        label: styles.batchLabelCategory,
+      };
+  }
+}

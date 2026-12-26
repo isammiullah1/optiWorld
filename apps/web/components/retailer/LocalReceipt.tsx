@@ -4,6 +4,7 @@ import {
   centsToMoney,
   labJobNamesForIds,
   moneyToCents,
+  withReceiptPrescriptionTitle,
   type LinePrescriptionInput,
   type PosReceipt,
 } from '@optiworld/shared';
@@ -86,6 +87,8 @@ export function LocalReceipt({ localId }: { localId: string }): React.ReactEleme
         discount: invoice.discount,
         deliveryCharge: invoice.deliveryCharge ?? '0.00',
         deliveryAddress: invoice.deliveryAddress ?? null,
+        handoverPending: invoice.handoverPending === true,
+        handedOverAt: null,
         total: invoice.total,
         labReference: invoice.labJob?.referenceNumber ?? null,
         cancelledAt: null,
@@ -154,7 +157,8 @@ function localPrescriptionLines(item: {
 }): string[] {
   return localSlots(item).flatMap((slot) => {
     const text = prescriptionLabel(slot ?? null);
-    return text ? [text] : [];
+    const titled = text ? withReceiptPrescriptionTitle(slot?.title, text) : null;
+    return titled ? [titled] : [];
   });
 }
 

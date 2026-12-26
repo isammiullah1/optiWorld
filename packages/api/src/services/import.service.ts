@@ -3,6 +3,7 @@ import type { AuthSessionUser, ImportResult, ImportRowError } from '@optiworld/s
 import ExcelJS from 'exceljs';
 
 import { AppError } from '../lib/errors.js';
+import { syncInvoiceToKhaata } from './khaata-book.service.js';
 
 const PREVIEW_ROWS = 5;
 const MAX_ROWS = 500;
@@ -326,7 +327,7 @@ async function findOrCreateCustomer(
 }
 
 async function createCreditInvoice(
-  tx: Pick<typeof prisma, 'invoice' | 'invoiceSequence'>,
+  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
   orgId: string,
   customerId: string,
   total: string,
@@ -334,7 +335,7 @@ async function createCreditInvoice(
   productName: string,
 ): Promise<void> {
   const invoiceNumber = await nextInvoiceNumber(tx, orgId);
-  await tx.invoice.create({
+  const created = await tx.invoice.create({
     data: {
       orgId,
       customerId,
@@ -354,7 +355,9 @@ async function createCreditInvoice(
         },
       },
     },
+    select: { id: true },
   });
+  await syncInvoiceToKhaata(tx, orgId, created.id);
 }
 
 async function nextInvoiceNumber(

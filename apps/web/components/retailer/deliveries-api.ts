@@ -8,6 +8,8 @@ import {
 } from '@optiworld/shared';
 import { z } from 'zod';
 
+import { shopApiPath } from '@/lib/shop-scope';
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 const ListSchema = z.object({ success: z.literal(true), data: DeliveryListSchema });
@@ -22,9 +24,12 @@ export async function loadDeliveries(
     deliveredPage: String(query.deliveredPage),
     limit: String(query.limit),
   });
-  const response = await fetch(`${API_BASE}/api/v1/retailer/deliveries?${params.toString()}`, {
-    headers: { authorization: `Bearer ${accessToken}` },
-  });
+  const response = await fetch(
+    `${API_BASE}${shopApiPath(`/api/v1/retailer/deliveries?${params.toString()}`)}`,
+    {
+      headers: { authorization: `Bearer ${accessToken}` },
+    },
+  );
   const payload: unknown = await response.json().catch(() => null);
   const parsed = ListSchema.safeParse(payload);
   if (!response.ok || !parsed.success) {
@@ -37,11 +42,14 @@ export async function markDeliveryDelivered(
   accessToken: string,
   deliveryId: string,
 ): Promise<MarkDeliveredResult> {
-  const response = await fetch(`${API_BASE}/api/v1/retailer/deliveries/${deliveryId}/deliver`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
-    body: '{}',
-  });
+  const response = await fetch(
+    `${API_BASE}${shopApiPath(`/api/v1/retailer/deliveries/${deliveryId}/deliver`)}`,
+    {
+      method: 'POST',
+      headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+      body: '{}',
+    },
+  );
   const payload: unknown = await response.json().catch(() => null);
   const parsed = DeliveredSchema.safeParse(payload);
   if (!response.ok || !parsed.success) {

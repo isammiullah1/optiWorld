@@ -64,5 +64,23 @@ export const posMigrations = schemaMigrations({
         }),
       ],
     },
+    {
+      toVersion: 4,
+      steps: [
+        addColumns({
+          table: 'local_customers',
+          columns: [
+            { name: 'whatsapp_number', type: 'string', isOptional: true },
+            { name: 'gender', type: 'string', isOptional: true },
+            { name: 'date_of_birth', type: 'string', isOptional: true },
+            { name: 'referred_by', type: 'string', isOptional: true },
+          ],
+        }),
+        addColumns({
+          table: 'local_sync_state',
+          columns: [{ name: 'customer_details_cached', type: 'boolean', isOptional: true }],
+        }),
+      ],
+    },
   ],
 });

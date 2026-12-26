@@ -4,6 +4,8 @@ import {
   moneyToCents,
   receiptContactNumber,
   receiptPrescriptionLines,
+  titledReceiptPrescriptionFallback,
+  titledReceiptPrescriptionSummaries,
   type PosReceipt,
 } from '@optiworld/shared';
 import { Printer } from 'lucide-react';
@@ -242,8 +244,8 @@ export function ReceiptView({
 
 function prescriptionRows(item: PosReceipt['items'][number]): string[] {
   return receiptPrescriptionLines(
-    item.prescriptionSummaries,
+    titledReceiptPrescriptionSummaries(item),
     item.prescriptionLabJobs,
-    item.prescriptionSummary,
+    titledReceiptPrescriptionFallback(item),
   );
 }

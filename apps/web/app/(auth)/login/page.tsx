@@ -11,6 +11,7 @@ import { useForm } from 'react-hook-form';
 const REMEMBERED_EMAIL_KEY = 'optiworld.rememberedEmail';
 const INACTIVE_MESSAGE = 'Your account is currently inactive';
 const INVALID_MESSAGE = 'Incorrect email or password';
+const NETWORK_MESSAGE = 'Cannot reach the OptiWorld API. Check the connection and try again.';
 
 export default function LoginPage(): React.ReactElement {
   const router = useRouter();
@@ -54,6 +55,10 @@ export default function LoginPage(): React.ReactElement {
       setFormError(INACTIVE_MESSAGE);
       return;
     }
+    if (result?.error === 'API_UNREACHABLE') {
+      setFormError(NETWORK_MESSAGE);
+      return;
+    }
     if (!result || result.error) {
       setFormError(INVALID_MESSAGE);
       return;
@@ -67,7 +72,7 @@ export default function LoginPage(): React.ReactElement {
 
     const session = await getSession();
     if (!session?.user.userId || !session.user.role) {
-      setFormError(INVALID_MESSAGE);
+      setFormError(NETWORK_MESSAGE);
       return;
     }
 

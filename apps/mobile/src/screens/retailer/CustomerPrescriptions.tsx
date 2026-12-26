@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   prescriptionIssues,
@@ -14,6 +14,7 @@ import {
   updateMobilePrescription,
 } from '../../services/customers';
 import { colors } from '../../theme/colors';
+import { nextFieldProps, type FieldRef, type NextFieldTarget } from '../../utils/next-field';
 import { emptyItemPrescription } from './BillPrescription';
 
 type CustomerPrescriptionsProps = {
@@ -30,6 +31,17 @@ export function CustomerPrescriptions({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const titleRef = useRef<TextInput>(null);
+  const rightSphereRef = useRef<TextInput>(null);
+  const rightCylinderRef = useRef<TextInput>(null);
+  const rightAxisRef = useRef<TextInput>(null);
+  const rightAddRef = useRef<TextInput>(null);
+  const leftSphereRef = useRef<TextInput>(null);
+  const leftCylinderRef = useRef<TextInput>(null);
+  const leftAxisRef = useRef<TextInput>(null);
+  const leftAddRef = useRef<TextInput>(null);
+  const pdRef = useRef<TextInput>(null);
+  const notesRef = useRef<TextInput>(null);
 
   useEffect(() => {
     let active = true;
@@ -153,6 +165,8 @@ export function CustomerPrescriptions({
             onChange={(title) => setDraft((current) => ({ ...current, title }))}
             maxLength={40}
             placeholder="Mother, father, son"
+            inputRef={titleRef}
+            nextField={rightSphereRef}
           />
           <Text style={styles.section}>Vision</Text>
           <EyeCard
@@ -162,6 +176,11 @@ export function CustomerPrescriptions({
             sharedAdd={draft.add}
             issues={issues}
             side="right"
+            sphereRef={rightSphereRef}
+            cylinderRef={rightCylinderRef}
+            axisRef={rightAxisRef}
+            addRef={rightAddRef}
+            nextAfterAdd={leftSphereRef}
             onChange={(right) => {
               setIssues({});
               setDraft((current) => ({ ...current, right }));
@@ -174,6 +193,11 @@ export function CustomerPrescriptions({
             sharedAdd={draft.add}
             issues={issues}
             side="left"
+            sphereRef={leftSphereRef}
+            cylinderRef={leftCylinderRef}
+            axisRef={leftAxisRef}
+            addRef={leftAddRef}
+            nextAfterAdd={pdRef}
             onChange={(left) => {
               setIssues({});
               setDraft((current) => ({ ...current, left }));
@@ -184,6 +208,8 @@ export function CustomerPrescriptions({
               label="Pupillary distance (PD)"
               value={draft.pd}
               error={issues.pd}
+              inputRef={pdRef}
+              nextField={notesRef}
               onChange={(pd) => {
                 setIssues({});
                 setDraft((current) => ({ ...current, pd }));
@@ -195,6 +221,7 @@ export function CustomerPrescriptions({
             value={draft.notes}
             maxLength={500}
             multiline
+            inputRef={notesRef}
             onChange={(notes) => setDraft((current) => ({ ...current, notes }))}
           />
         </>
@@ -225,6 +252,11 @@ function EyeCard({
   sharedAdd,
   issues,
   side,
+  sphereRef,
+  cylinderRef,
+  axisRef,
+  addRef,
+  nextAfterAdd,
   onChange,
 }: {
   label: string;
@@ -233,6 +265,11 @@ function EyeCard({
   sharedAdd: string;
   issues: Partial<Record<PrescriptionIssueKey, string>>;
   side: 'right' | 'left';
+  sphereRef: FieldRef;
+  cylinderRef: FieldRef;
+  axisRef: FieldRef;
+  addRef: FieldRef;
+  nextAfterAdd: FieldRef;
   onChange: (value: EyeReading) => void;
 }): React.ReactElement {
   return (
@@ -243,12 +280,16 @@ function EyeCard({
           label="Sphere"
           value={value.sphere}
           error={issues[`${side}.sphere`]}
+          inputRef={sphereRef}
+          nextField={cylinderRef}
           onChange={(sphere) => onChange({ ...value, sphere })}
         />
         <Field
           label="Cylinder"
           value={value.cylinder}
           error={issues[`${side}.cylinder`]}
+          inputRef={cylinderRef}
+          nextField={axisRef}
           onChange={(cylinder) => onChange({ ...value, cylinder })}
         />
       </View>
@@ -257,12 +298,16 @@ function EyeCard({
           label="Axis"
           value={value.axis}
           error={issues[`${side}.axis`]}
+          inputRef={axisRef}
+          nextField={addRef}
           onChange={(axis) => onChange({ ...value, axis })}
         />
         <Field
           label="Add"
           value={value.add ?? sharedAdd}
           error={issues[`${side}.add`]}
+          inputRef={addRef}
+          nextField={nextAfterAdd}
           onChange={(add) => onChange({ ...value, add })}
         />
       </View>
@@ -277,6 +322,8 @@ function Field({
   placeholder,
   maxLength,
   multiline = false,
+  inputRef,
+  nextField,
   onChange,
 }: {
   label: string;
@@ -285,12 +332,15 @@ function Field({
   placeholder?: string;
   maxLength?: number;
   multiline?: boolean;
+  inputRef?: FieldRef;
+  nextField?: NextFieldTarget;
   onChange: (value: string) => void;
 }): React.ReactElement {
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
+        ref={inputRef}
         accessibilityLabel={label}
         maxLength={maxLength}
         multiline={multiline}
@@ -299,6 +349,7 @@ function Field({
         placeholderTextColor={colors.ink3}
         style={[styles.input, multiline ? styles.area : null, error ? styles.inputBad : null]}
         value={value}
+        {...nextFieldProps(nextField)}
       />
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>

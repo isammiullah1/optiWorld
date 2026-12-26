@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   centsToMoney,
   moneyToCents,
+  titledReceiptPrescriptionText,
   type InventorySearchHit,
   type PosReceipt,
   type RecordActivity,
@@ -27,6 +28,7 @@ import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
 import { printSaleReceipt } from './print-sale-receipt';
 import { SaleLabPanel } from './SaleLabPanel';
 import type { SaleOpenIntent } from './SalesBrowser';
+import { mappedFieldRef, nextFieldProps, type FieldRef } from '../../utils/next-field';
 
 type DraftLine = {
   itemId: string;
@@ -93,6 +95,10 @@ export function SaleRecordScreen({
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [actionNoticeError, setActionNoticeError] = useState(false);
   const [actionNoticeTick, setActionNoticeTick] = useState(0);
+  const fieldRefs = useRef<Record<string, FieldRef>>({});
+  const queryRef = useRef<TextInput>(null);
+  const discountRef = useRef<TextInput>(null);
+  const receivedRef = useRef<TextInput>(null);
 
   function showActionNotice(message: string, error: boolean): void {
     setActionNotice(message);
@@ -254,89 +260,123 @@ export function SaleRecordScreen({
                   ? 'This bill is from today. Change a rate, the discount, cash or credit, or the items.'
                   : 'This bill is from an earlier day. Change a rate, the discount, or cash and credit. A quantity can only go down.'}
               </Text>
-              {lines.map((line) => (
-                <View key={line.itemId} style={styles.block}>
-                  <Text style={styles.body}>
-                    {line.name} {line.priceCode}
-                  </Text>
-                  <View style={styles.row}>
-                    <TextInput
-                      keyboardType="number-pad"
-                      maxLength={3}
-                      onChangeText={(value) =>
-                        setLines((current) =>
-                          current.map((item) =>
-                            item.itemId === line.itemId
-                              ? { ...item, quantity: value.replace(/\D/g, '').slice(0, 3) }
-                              : item,
-                          ),
-                        )
-                      }
-                      placeholder="Qty"
-                      placeholderTextColor={colors.ink3}
-                      style={styles.input}
-                      value={line.quantity}
-                    />
-                    <TextInput
-                      keyboardType="decimal-pad"
-                      onChangeText={(value) =>
-                        setLines((current) =>
-                          current.map((item) =>
-                            item.itemId === line.itemId ? { ...item, unitPrice: value } : item,
-                          ),
-                        )
-                      }
-                      placeholder="Rate"
-                      placeholderTextColor={colors.ink3}
-                      style={styles.input}
-                      value={line.unitPrice}
-                    />
+              {lines.map((line, index) => {
+                const qtyRef = mappedFieldRef(fieldRefs, `line-${line.itemId}-qty`);
+                const rateRef = mappedFieldRef(fieldRefs, `line-${line.itemId}-rate`);
+                const nextLine = lines[index + 1];
+                const nextAfterRate = nextLine
+                  ? mappedFieldRef(fieldRefs, `line-${nextLine.itemId}-qty`)
+                  : additions[0]
+                    ? mappedFieldRef(fieldRefs, `add-${additions[0].key}-qty`)
+                    : sameDay
+                      ? queryRef
+                      : discountRef;
+                return (
+                  <View key={line.itemId} style={styles.block}>
+                    <Text style={styles.body}>
+                      {line.name} {line.priceCode}
+                    </Text>
+                    <View style={styles.row}>
+                      <TextInput
+                        ref={qtyRef}
+                        keyboardType="number-pad"
+                        maxLength={3}
+                        onChangeText={(value) =>
+                          setLines((current) =>
+                            current.map((item) =>
+                              item.itemId === line.itemId
+                                ? { ...item, quantity: value.replace(/\D/g, '').slice(0, 3) }
+                                : item,
+                            ),
+                          )
+                        }
+                        placeholder="Qty"
+                        placeholderTextColor={colors.ink3}
+                        style={styles.input}
+                        value={line.quantity}
+                        {...nextFieldProps(rateRef)}
+                      />
+                      <TextInput
+                        ref={rateRef}
+                        keyboardType="decimal-pad"
+                        onChangeText={(value) =>
+                          setLines((current) =>
+                            current.map((item) =>
+                              item.itemId === line.itemId ? { ...item, unitPrice: value } : item,
+                            ),
+                          )
+                        }
+                        placeholder="Rate"
+                        placeholderTextColor={colors.ink3}
+                        style={styles.input}
+                        value={line.unitPrice}
+                        {...nextFieldProps(nextAfterRate)}
+                      />
+                    </View>
+                    <Text style={styles.hint}>
+                      Set quantity to 0 to take the line off the bill.
+                    </Text>
                   </View>
-                  <Text style={styles.hint}>Set quantity to 0 to take the line off the bill.</Text>
-                </View>
-              ))}
-              {additions.map((line) => (
-                <View key={line.key} style={styles.block}>
-                  <Text style={styles.body}>{line.name}</Text>
-                  <View style={styles.row}>
-                    <TextInput
-                      keyboardType="number-pad"
-                      maxLength={2}
-                      onChangeText={(value) =>
-                        setAdditions((current) =>
-                          current.map((item) =>
-                            item.key === line.key
-                              ? { ...item, quantity: value.replace(/\D/g, '').slice(0, 2) }
-                              : item,
-                          ),
-                        )
-                      }
-                      style={styles.input}
-                      value={line.quantity}
-                    />
-                    <TextInput
-                      keyboardType="decimal-pad"
-                      onChangeText={(value) =>
-                        setAdditions((current) =>
-                          current.map((item) =>
-                            item.key === line.key ? { ...item, unitPrice: value } : item,
-                          ),
-                        )
-                      }
-                      style={styles.input}
-                      value={line.unitPrice}
-                    />
+                );
+              })}
+              {additions.map((line, index) => {
+                const qtyRef = mappedFieldRef(fieldRefs, `add-${line.key}-qty`);
+                const rateRef = mappedFieldRef(fieldRefs, `add-${line.key}-rate`);
+                const nextLine = additions[index + 1];
+                const nextAfterRate = nextLine
+                  ? mappedFieldRef(fieldRefs, `add-${nextLine.key}-qty`)
+                  : sameDay
+                    ? queryRef
+                    : discountRef;
+                return (
+                  <View key={line.key} style={styles.block}>
+                    <Text style={styles.body}>{line.name}</Text>
+                    <View style={styles.row}>
+                      <TextInput
+                        ref={qtyRef}
+                        keyboardType="number-pad"
+                        maxLength={2}
+                        onChangeText={(value) =>
+                          setAdditions((current) =>
+                            current.map((item) =>
+                              item.key === line.key
+                                ? { ...item, quantity: value.replace(/\D/g, '').slice(0, 2) }
+                                : item,
+                            ),
+                          )
+                        }
+                        style={styles.input}
+                        value={line.quantity}
+                        {...nextFieldProps(rateRef)}
+                      />
+                      <TextInput
+                        ref={rateRef}
+                        keyboardType="decimal-pad"
+                        onChangeText={(value) =>
+                          setAdditions((current) =>
+                            current.map((item) =>
+                              item.key === line.key ? { ...item, unitPrice: value } : item,
+                            ),
+                          )
+                        }
+                        style={styles.input}
+                        value={line.unitPrice}
+                        {...nextFieldProps(nextAfterRate)}
+                      />
+                    </View>
                   </View>
-                </View>
-              ))}
+                );
+              })}
               {sameDay ? (
                 <>
                   <TextInput
+                    ref={queryRef}
                     onChangeText={setQuery}
                     placeholder="Add a product"
                     placeholderTextColor={colors.ink3}
                     style={styles.input}
                     value={query}
+                    {...nextFieldProps(discountRef)}
                   />
                   {hits.map((hit) => (
                     <Pressable
@@ -366,12 +406,14 @@ export function SaleRecordScreen({
                 </>
               ) : null}
               <TextInput
+                ref={discountRef}
                 keyboardType="decimal-pad"
                 onChangeText={setDiscount}
                 placeholder="Discount amount"
                 placeholderTextColor={colors.ink3}
                 style={styles.input}
                 value={discount}
+                {...nextFieldProps(payment === 'CREDIT' ? receivedRef : undefined)}
               />
               <View style={styles.row}>
                 {(['CASH', 'CREDIT'] as const).map((choice) => (
@@ -389,12 +431,14 @@ export function SaleRecordScreen({
               </View>
               <RevealSection open={payment === 'CREDIT'}>
                 <TextInput
+                  ref={receivedRef}
                   keyboardType="decimal-pad"
                   onChangeText={setReceived}
                   placeholder="Amount received"
                   placeholderTextColor={colors.ink3}
                   style={styles.input}
                   value={received}
+                  {...nextFieldProps()}
                 />
               </RevealSection>
               <Pressable
@@ -472,14 +516,8 @@ export function SaleRecordScreen({
                     <Text style={styles.metaCell}>Rate {rupee(item.unitPrice)}</Text>
                     <Text style={styles.metaStrong}>Amount {rupee(item.lineTotal)}</Text>
                   </View>
-                  {item.prescriptionSummary ? (
-                    <Text style={styles.rx}>
-                      {item.prescriptionSummaries.length > 1
-                        ? item.prescriptionSummaries
-                            .map((summary, rxIndex) => `Prescription ${rxIndex + 1}: ${summary}`)
-                            .join('\n')
-                        : item.prescriptionSummary}
-                    </Text>
+                  {titledReceiptPrescriptionText(item) ? (
+                    <Text style={styles.rx}>{titledReceiptPrescriptionText(item)}</Text>
                   ) : null}
                 </View>
               ))}
@@ -488,6 +526,11 @@ export function SaleRecordScreen({
                 <AmountRow label="Discount" value={rupee(receipt.discount)} />
                 {receipt.deliveryAddress ? (
                   <AmountRow label="Delivery" value={rupee(receipt.deliveryCharge)} />
+                ) : null}
+                {receipt.handoverPending ? (
+                  <Text style={styles.hint}>
+                    This bill is still in Pending orders until the shop hands it over.
+                  </Text>
                 ) : null}
                 {receipt.deliveryAddress ? (
                   <Text style={styles.hint}>Deliver to {receipt.deliveryAddress}</Text>
@@ -585,6 +628,7 @@ export function SaleRecordScreen({
                     placeholderTextColor={colors.ink3}
                     style={styles.input}
                     value={payAmount}
+                    {...nextFieldProps()}
                   />
                   {payIssue ? (
                     <Text accessibilityRole="alert" style={styles.fieldError}>
@@ -735,6 +779,7 @@ export function SaleRecordScreen({
                         placeholderTextColor={colors.ink3}
                         style={styles.input}
                         value={reason}
+                        {...nextFieldProps()}
                       />
                       <Pressable
                         accessibilityRole="button"
@@ -782,6 +827,7 @@ export function SaleRecordScreen({
                         placeholderTextColor={colors.ink3}
                         style={styles.input}
                         value={reason}
+                        {...nextFieldProps()}
                       />
                       <Pressable
                         accessibilityRole="button"

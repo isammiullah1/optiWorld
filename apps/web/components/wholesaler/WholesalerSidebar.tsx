@@ -51,7 +51,9 @@ export function WholesalerSidebar({
       <nav className="flex-1 overflow-y-auto px-2" aria-label="Wholesaler">
         {WHOLESALER_SECTIONS.map((section) => {
           const items = WHOLESALER_NAV.filter(
-            (item) => item.section === section && canSeeWholesalerNav(item.feature, role, features),
+            (item) =>
+              item.section === section &&
+              canSeeWholesalerNav(item.feature, role, features, item.href),
           );
           if (items.length === 0) {
             return null;
@@ -110,9 +112,9 @@ export function WholesalerSidebar({
             </span>
           </Link>
           <Link
-            href="/wholesaler/profile"
-            aria-label="Profile"
-            title="Profile"
+            href="/wholesaler/settings"
+            aria-label="Settings"
+            title="Settings"
             className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white/70 hover:bg-white/[0.08] hover:text-white"
           >
             <Settings size={16} aria-hidden="true" />

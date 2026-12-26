@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { PageHeading } from '@/components/PageHeading';
+import { isShopOwnerRole, shopPagePath } from '@/lib/shop-scope';
 import { alertHref, alertIcon, stockMark } from './alert-lanes';
 
 import { loadAgingReport, sendPaymentReminders } from './ledger-api';
@@ -106,7 +107,7 @@ export function AlertsDashboard({
 }): React.ReactElement {
   const { data: session } = useSession();
   const token = session?.accessToken;
-  const isOwner = session?.user.role === 'OWNER';
+  const isOwner = isShopOwnerRole(session?.user.role);
   const [category, setCategory] = useState<AlertCategory>(initialCategory);
 
   useEffect(() => {
@@ -171,7 +172,11 @@ export function AlertsDashboard({
           {TABS.map((tab) => (
             <Link
               key={tab.id}
-              href={tab.id === 'ALL' ? '/retailer/alerts' : `/retailer/alerts?category=${tab.id}`}
+              href={
+                tab.id === 'ALL'
+                  ? shopPagePath('/retailer/alerts')
+                  : shopPagePath(`/retailer/alerts?category=${tab.id}`)
+              }
               className={`inline-flex min-h-[44px] items-center rounded-full px-3 text-sm ${
                 category === tab.id
                   ? 'bg-action text-white'
@@ -309,7 +314,7 @@ function AlertBoards({
             className={`group grid gap-2 rounded-xl border-2 p-3 ${board.card}`}
           >
             <Link
-              href={`/retailer/alerts?category=${board.id}`}
+              href={shopPagePath(`/retailer/alerts?category=${board.id}`)}
               className="flex items-center justify-between gap-2"
             >
               <span className="flex min-w-0 items-center gap-2">
@@ -470,8 +475,8 @@ function AlertAction({
 }): React.ReactElement | null {
   if (alert.type === 'LOW_STOCK') {
     const href = alert.relatedEntityId
-      ? `/retailer/inventory/${alert.relatedEntityId}`
-      : '/retailer/inventory';
+      ? shopPagePath(`/retailer/inventory/${alert.relatedEntityId}`)
+      : shopPagePath('/retailer/inventory');
     return (
       <Link href={href} className="inline-flex min-h-[44px] items-center text-sm text-action">
         View inventory
@@ -496,7 +501,7 @@ function AlertAction({
   if (alert.type === 'CONNECTION_REQUEST') {
     return (
       <Link
-        href="/retailer/laboratories"
+        href={shopPagePath('/retailer/laboratories')}
         className="inline-flex min-h-[44px] items-center text-sm text-action"
       >
         Review request
@@ -509,7 +514,7 @@ function AlertAction({
   ) {
     return (
       <Link
-        href={`/retailer/lab-jobs/${alert.relatedEntityId}`}
+        href={shopPagePath(`/retailer/lab-jobs/${alert.relatedEntityId}`)}
         className="inline-flex min-h-[44px] items-center text-sm text-action"
       >
         View job
@@ -519,7 +524,7 @@ function AlertAction({
   if (alert.type.startsWith('ORDER_') && alert.relatedEntityId) {
     return (
       <Link
-        href={`/retailer/orders/${alert.relatedEntityId}`}
+        href={shopPagePath(`/retailer/orders/${alert.relatedEntityId}`)}
         className="inline-flex min-h-[44px] items-center text-sm text-action"
       >
         View order

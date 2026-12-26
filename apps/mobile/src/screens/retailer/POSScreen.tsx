@@ -18,6 +18,7 @@ import {
   isShopPhone,
   nationalPhoneDigits,
   outOfStockPrompt,
+  customerSearchHitFromCache,
   phoneNumberMatches,
   stockFloorDialogCopy,
   unitsBeforeStockFloor,
@@ -56,6 +57,7 @@ import { useSessionValue } from '../../navigation/session';
 import { useConnectivityStore } from '../../store/connectivity.store';
 import { colors } from '../../theme/colors';
 import { billFieldBorder, glass } from '../../theme/glass';
+import { nextFieldProps } from '../../utils/next-field';
 import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
 import {
   BillCustomerFields,
@@ -108,8 +110,14 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
   const [discountMode, setDiscountMode] = useState<'AMOUNT' | 'PERCENT'>('AMOUNT');
   const [discountValue, setDiscountValue] = useState('');
   const [deliverNow, setDeliverNow] = useState(false);
+  const [handoverPending, setHandoverPending] = useState(false);
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryCharge, setDeliveryCharge] = useState('');
+  const deliveryAddressRef = useRef<TextInput>(null);
+  const deliveryChargeRef = useRef<TextInput>(null);
+  const queryRef = useRef<TextInput>(null);
+  const discountRef = useRef<TextInput>(null);
+  const amountReceivedRef = useRef<TextInput>(null);
   const [assignAll, setAssignAll] = useState(false);
   const [billLabId, setBillLabId] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -266,6 +274,12 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
       .find((issue) => issue !== null) ??
     (labsReady && labs.length === 0 && sendOwnLab ? shopServiceProblem(lines, shopServices) : null);
   const chargeOk = /^\d{1,10}(\.\d{1,2})?$/.test(deliveryCharge.trim());
+  const handoverLocked =
+    sendOwnLab ||
+    assignAll ||
+    deliverNow ||
+    lines.some((line) => line.prescriptions.some((slot) => Boolean(slot?.labOrgId)));
+  const holdHandover = handoverPending || handoverLocked;
   dirtyRef.current = billHasEnteredContent({
     query,
     draft,
@@ -334,6 +348,16 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
       return () => subscription.remove();
     }, [requestLeave]),
   );
+
+  useEffect(() => {
+    if (!deliverNow) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      deliveryAddressRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [deliverNow]);
 
   useEffect(() => {
     if (draft.id || draft.name.trim().length === 0 || !catalogReady) {
@@ -438,6 +462,36 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
         apply(linePrescription(value, undefined, chosenLab));
         setError(reason instanceof Error ? reason.message : 'The prescription could not be saved.');
       });
+  }
+
+  function fillSavedCustomer(entry: CustomerSearchHit): void {
+    setDraft(draftFromHit(entry));
+    setMatch(null);
+    setIgnoredMatch(null);
+    setCustomerIssues({});
+    if (offline) {
+      return;
+    }
+    void loadMobileCustomer(entry.id)
+      .then((profile) => {
+        setDraft((current) =>
+          current.id === profile.id
+            ? {
+                id: profile.id,
+                name: profile.name,
+                phone: profile.phone ?? '',
+                whatsappNumber: profile.whatsappNumber ?? '',
+                gender: profile.gender ?? '',
+                dateOfBirth: profile.dateOfBirth ?? '',
+                age: '',
+                referredBy: profile.referredBy ?? '',
+                creditLimit: profile.creditLimit,
+                outstanding: profile.outstanding,
+              }
+            : current,
+        );
+      })
+      .catch(() => undefined);
   }
 
   function considerContact(number: string, linkedId: string | null): void {
@@ -714,6 +768,7 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
             : {}),
           ...(sendOwn ? { sendPrescriptionToLab: true } : {}),
           ...(sendToLab ? { assignAllToLab: true, billLabOrgId: billLabId } : {}),
+          ...(holdHandover ? { handoverPending: true } : {}),
           ...deliveryFields,
         });
         allowLeaveRef.current = true;
@@ -729,6 +784,7 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
         localId,
         ...(sendOwn ? { sendPrescriptionToLab: true } : {}),
         ...(sendToLab ? { assignAllToLab: true, billLabOrgId: billLabId } : {}),
+        ...(holdHandover ? { handoverPending: true } : {}),
         ...deliveryFields,
       });
       await refreshPendingCount();
@@ -780,7 +836,7 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
                 </View>
               </View>
               <BillCustomerFields
-                compact={orgType === 'WHOLESALER'}
+                compact={false}
                 dateError={customerIssues.dateOfBirth}
                 draft={draft}
                 genderError={customerIssues.gender}
@@ -843,20 +899,14 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
                   }
                 }}
                 onPick={(entry) => {
-                  setDraft(draftFromHit(entry));
-                  setMatch(null);
-                  setIgnoredMatch(null);
-                  setCustomerIssues({});
+                  fillSavedCustomer(entry);
                   setError(null);
                 }}
                 onUseMatch={() => {
                   if (!match) {
                     return;
                   }
-                  setDraft(draftFromHit(match));
-                  setMatch(null);
-                  setIgnoredMatch(null);
-                  setCustomerIssues({});
+                  fillSavedCustomer(match);
                 }}
                 onWhatsapp={(value) => {
                   setCustomerIssues((current) => ({
@@ -952,6 +1002,7 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
                       <View style={styles.colQty}>
                         <QuantityInput
                           label={`Quantity for ${line.productName}`}
+                          nextField={queryRef}
                           quantity={line.quantity}
                           maxQuantity={maxLineQuantityForStock(
                             stockRef.current.get(line.inventoryBatchId),
@@ -1060,6 +1111,7 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
                         }
                         style={[styles.cellInput, styles.colRate]}
                         value={line.unitPrice}
+                        {...nextFieldProps(queryRef)}
                       />
                       <Text style={[styles.amount, styles.colAmount]}>
                         {rupee(centsToMoney(moneyToCents(line.unitPrice || '0') * line.quantity))}
@@ -1200,12 +1252,14 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
                   <View style={styles.addCopy}>
                     <Text style={styles.addLabel}>Add an item</Text>
                     <TextInput
+                      ref={queryRef}
                       accessibilityLabel="Add an item by name or code"
                       onChangeText={setQuery}
                       placeholder="Name or code"
                       placeholderTextColor={colors.ink3}
                       style={styles.search}
                       value={query}
+                      {...nextFieldProps(discountRef)}
                     />
                     {!catalogReady ? (
                       <Text style={styles.meta}>Syncing customers and stock…</Text>
@@ -1243,25 +1297,38 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
                   <Text style={styles.totalLabel}>Subtotal</Text>
                   <Text style={styles.totalValue}>{rupee(totals.subtotal)}</Text>
                 </View>
-                <Text style={styles.totalLabel}>Discount</Text>
-                <View style={styles.discountRow}>
+                <View style={styles.discountHead}>
+                  <Text style={styles.totalLabel}>
+                    {discountMode === 'AMOUNT' ? 'Discount Amount' : 'Discount %'}
+                  </Text>
                   <Pressable
                     accessibilityRole="button"
+                    accessibilityLabel={
+                      discountMode === 'AMOUNT'
+                        ? 'Switch discount to percent'
+                        : 'Switch discount to amount'
+                    }
                     onPress={() =>
                       setDiscountMode(discountMode === 'AMOUNT' ? 'PERCENT' : 'AMOUNT')
                     }
                     style={styles.mode}
                   >
                     <Text style={styles.modeText}>
-                      {discountMode === 'AMOUNT' ? 'Amount' : '%'}
+                      {discountMode === 'AMOUNT' ? '%' : 'Amount'}
                     </Text>
                   </Pressable>
+                </View>
+                <View style={styles.discountRow}>
                   <TextInput
-                    accessibilityLabel="Discount"
+                    ref={discountRef}
+                    accessibilityLabel={
+                      discountMode === 'AMOUNT' ? 'Discount Amount' : 'Discount percent'
+                    }
                     keyboardType="decimal-pad"
                     onChangeText={setDiscountValue}
                     style={styles.discountInput}
                     value={discountValue}
+                    {...nextFieldProps(payment === 'CREDIT' ? amountReceivedRef : undefined)}
                   />
                   <Text style={styles.totalValue}>{rupee(totals.discount)}</Text>
                 </View>
@@ -1297,6 +1364,7 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
                   <View style={styles.optionBlock}>
                     <Text style={styles.meta}>Amount received</Text>
                     <TextInput
+                      ref={amountReceivedRef}
                       accessibilityLabel="Amount received"
                       keyboardType="decimal-pad"
                       onChangeText={setAmountReceived}
@@ -1304,6 +1372,7 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
                       placeholderTextColor={colors.ink3}
                       style={styles.optionInput}
                       value={amountReceived}
+                      {...nextFieldProps(deliverNow ? deliveryAddressRef : undefined)}
                     />
                     {amountReceived.trim().length > 0 &&
                     (!/^\d{1,10}(\.\d{1,2})?$/.test(amountReceived.trim()) ||
@@ -1393,6 +1462,16 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
                   </>
                 )}
                 <CheckRow
+                  checked={holdHandover}
+                  disabled={handoverLocked}
+                  label="Not handed over yet"
+                  onChange={setHandoverPending}
+                />
+                <Text style={styles.meta}>
+                  Keep this bill in Pending orders until the customer collects it or the shop
+                  delivers it.
+                </Text>
+                <CheckRow
                   checked={deliverNow}
                   label="Make Delivery"
                   onChange={(next) => {
@@ -1406,6 +1485,7 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
                   <View style={styles.optionBlock}>
                     <Text style={styles.meta}>Address</Text>
                     <TextInput
+                      ref={deliveryAddressRef}
                       accessibilityLabel="Delivery address"
                       maxLength={300}
                       onChangeText={setDeliveryAddress}
@@ -1413,9 +1493,11 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
                       placeholderTextColor={colors.ink3}
                       style={styles.optionInput}
                       value={deliveryAddress}
+                      {...nextFieldProps(deliveryChargeRef)}
                     />
                     <Text style={styles.meta}>Delivery charges</Text>
                     <TextInput
+                      ref={deliveryChargeRef}
                       accessibilityLabel="Delivery charges"
                       keyboardType="decimal-pad"
                       onChangeText={setDeliveryCharge}
@@ -1423,6 +1505,7 @@ export function POSScreen({ onReceipt, onBack, presetCustomerId }: PosScreenProp
                       placeholderTextColor={colors.ink3}
                       style={styles.optionInput}
                       value={deliveryCharge}
+                      {...nextFieldProps()}
                     />
                     {deliveryCharge.trim().length > 0 && !chargeOk ? (
                       <Text style={styles.error}>Enter the delivery charges.</Text>
@@ -1865,18 +1948,22 @@ async function loadCustomers(
       return [];
     });
     if (rows.length > 0) {
-      return rows.map((entry) => ({
-        id: entry.id,
-        name: entry.name,
-        phone: entry.phone,
-        whatsappNumber: null,
-        gender: entry.gender,
-        dateOfBirth: entry.dateOfBirth,
-        referredBy: null,
-        creditLimit: '0.00',
-        outstanding: entry.outstanding,
-        lastPurchaseAt: entry.lastInvoice?.issuedAt ?? null,
-      }));
+      const catalog = await readLocalCatalog().catch(() => ({ customers: [], batches: [] }));
+      return rows.map((entry) => {
+        const cached = catalog.customers.find((customer) => customer.id === entry.id);
+        return {
+          id: entry.id,
+          name: entry.name,
+          phone: entry.phone,
+          whatsappNumber: cached?.whatsappNumber ?? null,
+          gender: entry.gender,
+          dateOfBirth: entry.dateOfBirth,
+          referredBy: cached?.referredBy ?? null,
+          creditLimit: cached?.creditLimit ?? '0.00',
+          outstanding: entry.outstanding,
+          lastPurchaseAt: entry.lastInvoice?.issuedAt ?? null,
+        };
+      });
     }
   }
   const catalog = await readLocalCatalog().catch(() => ({ customers: [], batches: [] }));
@@ -1886,20 +1973,13 @@ async function loadCustomers(
       if (!needle) {
         return true;
       }
-      return entry.name.toLowerCase().includes(needle) || phoneNumberMatches(entry.phone, query);
+      return (
+        entry.name.toLowerCase().includes(needle) ||
+        phoneNumberMatches(entry.phone, query) ||
+        phoneNumberMatches(entry.whatsappNumber ?? null, query)
+      );
     })
-    .map((entry) => ({
-      id: entry.id,
-      name: entry.name,
-      phone: entry.phone,
-      whatsappNumber: null,
-      gender: null,
-      dateOfBirth: null,
-      referredBy: null,
-      creditLimit: entry.creditLimit,
-      outstanding: '0.00',
-      lastPurchaseAt: null,
-    }));
+    .map(customerSearchHitFromCache);
 }
 
 async function findSavedContact(
@@ -1918,22 +1998,13 @@ async function findSavedContact(
     );
   }
   const catalog = await readLocalCatalog().catch(() => ({ customers: [], batches: [] }));
-  const found = catalog.customers.find((entry) => sameContact(entry.phone, number));
+  const found = catalog.customers.find(
+    (entry) => sameContact(entry.phone, number) || sameContact(entry.whatsappNumber, number),
+  );
   if (!found) {
     return null;
   }
-  return {
-    id: found.id,
-    name: found.name,
-    phone: found.phone,
-    whatsappNumber: null,
-    gender: null,
-    dateOfBirth: null,
-    referredBy: null,
-    creditLimit: found.creditLimit,
-    outstanding: '0.00',
-    lastPurchaseAt: null,
-  };
+  return customerSearchHitFromCache(found);
 }
 
 function sameContact(stored: string | null | undefined, query: string): boolean {
@@ -2156,6 +2227,13 @@ const styles = StyleSheet.create({
   totalRow: { flexDirection: 'row', justifyContent: 'space-between' },
   totalLabel: { color: colors.ink2, fontSize: 14 },
   totalValue: { color: colors.ink, fontSize: 14 },
+  discountHead: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    justifyContent: 'space-between',
+  },
   discountRow: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   mode: {
     backgroundColor: glass.chip,
@@ -2168,12 +2246,13 @@ const styles = StyleSheet.create({
   modeText: { color: colors.ink, fontSize: 12, fontWeight: '600' },
   discountInput: {
     backgroundColor: glass.cardStrong,
-    ...billFieldBorder,
+    borderColor: colors.ink3,
     borderRadius: 12,
+    borderWidth: 1,
     color: colors.ink,
     flex: 1,
     fontSize: 14,
-    minHeight: 40,
+    minHeight: 44,
     paddingHorizontal: 8,
   },
   grandRow: {

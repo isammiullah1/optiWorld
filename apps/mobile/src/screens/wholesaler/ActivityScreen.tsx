@@ -9,7 +9,7 @@ import { loadWholesalerActivity, recentUtcRange } from '../../services/mobile-di
 import { colors } from '../../theme/colors';
 import { ExportButtons } from '../shared/ExportButtons';
 
-export function ActivityScreen(): React.ReactElement {
+export function ActivityScreen({ onBack }: { onBack?: () => void } = {}): React.ReactElement {
   const navigation = useNavigation();
   const [data, setData] = useState<WholesalerOrderActivity | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export function ActivityScreen(): React.ReactElement {
 
   return (
     <View style={styles.screen}>
-      <AppHeader title="Order activity" onBack={() => navigation.goBack()} />
+      <AppHeader title="Order activity" onBack={onBack ?? (() => navigation.goBack())} />
       <ScrollView contentContainerStyle={styles.content}>
         <ExportButtons
           busy={exporting}

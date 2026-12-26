@@ -14,6 +14,8 @@ import {
 } from '@optiworld/shared';
 import { z } from 'zod';
 
+import { shopApiPath } from '@/lib/shop-scope';
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 export const SHOP_PROFILE_CHANGED_EVENT = 'optiworld:shop-profile-changed';
@@ -117,7 +119,7 @@ async function send<T>(
   body: unknown,
   schema: z.ZodType<T>,
 ): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetch(`${API_BASE}${shopApiPath(path)}`, {
     method,
     headers: {
       authorization: `Bearer ${token}`,

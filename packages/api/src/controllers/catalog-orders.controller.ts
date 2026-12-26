@@ -114,9 +114,15 @@ export function createCatalogOrdersController() {
       const params = OrderIdParamSchema.parse(req.params);
       const current = requireSession(req);
       if (current.orgType === 'WHOLESALER') {
-        const data = await getWholesalerOrderDetail(current, params.orderId);
-        res.status(200).json({ success: true, data });
-        return;
+        try {
+          const data = await getWholesalerOrderDetail(current, params.orderId);
+          res.status(200).json({ success: true, data });
+          return;
+        } catch (error) {
+          if (!(error instanceof AppError) || error.statusCode !== 404) {
+            throw error;
+          }
+        }
       }
       const data = await getOrderDetail(current, params.orderId);
       res.status(200).json({ success: true, data });

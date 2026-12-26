@@ -3,6 +3,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors } from '../../theme/colors';
 import { billFieldBorder, glass } from '../../theme/glass';
+import { nextFieldProps, type FieldRef, type NextFieldTarget } from '../../utils/next-field';
 
 const MAX_LINE_QUANTITY = 9999;
 const MIN_LINE_QUANTITY = 1;
@@ -22,6 +23,8 @@ export function QuantityInput({
   maxQuantity = MAX_LINE_QUANTITY,
   onOverMax,
   style,
+  inputRef,
+  nextField,
 }: {
   quantity: number;
   label: string;
@@ -29,6 +32,8 @@ export function QuantityInput({
   maxQuantity?: number;
   onOverMax?: () => void;
   style?: object;
+  inputRef?: FieldRef;
+  nextField?: NextFieldTarget;
 }): ReactElement {
   const [draft, setDraft] = useState<string | null>(null);
   const [emptyError, setEmptyError] = useState(false);
@@ -65,6 +70,7 @@ export function QuantityInput({
   return (
     <View style={styles.wrap}>
       <TextInput
+        ref={inputRef}
         accessibilityLabel={label}
         keyboardType="number-pad"
         maxLength={MAX_QUANTITY_DIGITS}
@@ -111,6 +117,7 @@ export function QuantityInput({
         }
         style={[styles.input, style, invalid ? styles.inputInvalid : null]}
         value={draft !== null ? draft : String(quantity)}
+        {...nextFieldProps(nextField)}
       />
       {invalid ? (
         <Text accessibilityRole="alert" style={styles.error}>

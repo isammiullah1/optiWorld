@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { FieldRef, NextFieldTarget } from '../../utils/next-field';
+import { advanceIfNewlyFilled, nextFieldProps, phoneDigitsComplete } from '../../utils/next-field';
 import {
   composeShopPhone,
   DEFAULT_PHONE_COUNTRY,
@@ -23,6 +25,8 @@ export function ShopPhoneField({
   glassLook = false,
   onChange,
   onBlur,
+  inputRef: forwardedRef,
+  nextField,
 }: {
   label: string;
   required?: boolean;
@@ -33,12 +37,15 @@ export function ShopPhoneField({
   glassLook?: boolean;
   onChange: (value: string) => void;
   onBlur?: () => void;
+  inputRef?: FieldRef;
+  nextField?: NextFieldTarget;
 }): ReactElement {
   const [countryCode, setCountryCode] = useState(countryFromValue(value));
   useEffect(() => {
     setCountryCode(countryFromValue(value));
   }, [value]);
-  const inputRef = useRef<TextInput>(null);
+  const localRef = useRef<TextInput>(null);
+  const inputRef = forwardedRef ?? localRef;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const selected = phoneCountry(countryCode) ?? PHONE_COUNTRIES[0];
@@ -98,6 +105,12 @@ export function ShopPhoneField({
               inputRef.current?.setNativeProps({ text: limited });
             }
             onChange(composeShopPhone(selected.code, limited));
+            advanceIfNewlyFilled(
+              national,
+              limited,
+              (value) => phoneDigitsComplete(value, selected.max),
+              nextField,
+            );
           }}
           placeholder={selected.code === DEFAULT_PHONE_COUNTRY ? '321 5550100' : 'Mobile number'}
           placeholderTextColor={colors.ink3}
@@ -108,6 +121,7 @@ export function ShopPhoneField({
             error ? styles.inputError : null,
           ]}
           value={national}
+          {...nextFieldProps(nextField)}
         />
       </View>
       <Text style={styles.hint}>
@@ -127,6 +141,7 @@ export function ShopPhoneField({
             placeholderTextColor={colors.ink3}
             style={[styles.input, glassLook ? styles.glassField : null]}
             value={query}
+            {...nextFieldProps()}
           />
           <ScrollView nestedScrollEnabled style={styles.countryScroll}>
             {matches.map((country) => (

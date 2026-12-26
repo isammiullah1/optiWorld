@@ -1,11 +1,17 @@
 'use client';
 
-import type { AgingRow, CustomerCreditBills, PosReceipt } from '@optiworld/shared';
+import {
+  titledReceiptPrescriptionText,
+  type AgingRow,
+  type CustomerCreditBills,
+  type PosReceipt,
+} from '@optiworld/shared';
 import { Bell, ChevronDown, Eye, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { Fragment, useEffect, useState } from 'react';
 
 import { RecordTrail } from '@/components/RecordTrail';
+import { shopPagePath } from '@/lib/shop-scope';
 
 import { CreditUpdate } from './CreditUpdate';
 import { formatRupee, formatShortDate } from './dashboard-format';
@@ -79,123 +85,115 @@ export function AgingTable({
   }
   return (
     <div className="min-w-0 max-w-full overflow-hidden rounded-xl border border-line bg-white">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[920px] border-collapse text-left">
-          <thead>
-            <tr className="bg-navy text-left">
-              {[
-                'Customer',
-                'Current (0-30d)',
-                '31-60d',
-                '61-90d',
-                '90+d',
-                'Total',
-                'Status',
-                'Bills',
-                'Update',
-                'Remind',
-              ].map((heading) => (
+      <table className="w-full table-fixed border-collapse text-left">
+        <colgroup>
+          <col className="w-[22%]" />
+          <col className="w-[13%]" />
+          <col className="w-[14%]" />
+          <col className="w-[13%]" />
+          <col className="w-[12%]" />
+          <col className="w-[13%]" />
+          <col className="w-[13%]" />
+        </colgroup>
+        <thead>
+          <tr className="bg-navy text-left">
+            {['Customer', 'Pending Days', 'Total', 'Status', 'Bills', 'Update', 'Remind'].map(
+              (heading) => (
                 <th
                   key={heading}
-                  className="whitespace-nowrap px-3 py-2 text-xs font-medium uppercase tracking-wide text-white"
+                  className="break-words px-2 py-2 text-xs font-medium uppercase tracking-wide text-white"
                 >
                   {heading}
                 </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <Fragment key={row.customerId}>
-                <tr className={`border-b border-line ${ROW_CLASS[row.status]}`}>
-                  <td className="px-3 py-3 text-sm font-medium">
-                    <Link href={`/retailer/customers/${row.customerId}`} className="text-action">
-                      {row.customerName}
-                    </Link>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-sm text-ink">
-                    {formatRupee(row.current)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-sm text-ink">
-                    {formatRupee(row.days31to60)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-sm text-ink">
-                    {formatRupee(row.days61to90)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-sm text-ink">
-                    {formatRupee(row.days90plus)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-sm font-medium text-ink">
-                    {formatRupee(row.total)}
-                  </td>
-                  <td className="px-3 py-3">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${BADGE_CLASS[row.status]}`}
-                    >
-                      {STATUS_LABEL[row.status]}
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    <button
-                      type="button"
-                      className="inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-line bg-white px-3 text-sm font-medium text-action"
-                      onClick={() => {
-                        void showBills(row.customerId);
-                      }}
-                    >
-                      <Eye size={14} aria-hidden="true" />
-                      View
-                    </button>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    <button
-                      type="button"
-                      className="inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-amber px-3 text-sm font-medium text-white"
-                      onClick={() =>
-                        setOpenId((current) => (current === row.customerId ? null : row.customerId))
-                      }
-                    >
-                      <Pencil size={14} aria-hidden="true" />
-                      Update
-                    </button>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 pr-4">
-                    <button
-                      type="button"
-                      className="inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-white px-3 text-sm font-medium text-action"
-                      onClick={() => onRemind(row.customerId)}
-                    >
-                      <Bell size={14} aria-hidden="true" />
-                      Remind
-                    </button>
+              ),
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <Fragment key={row.customerId}>
+              <tr className={`border-b border-line ${ROW_CLASS[row.status]}`}>
+                <td className="break-words px-2 py-3 text-sm font-medium">
+                  <Link
+                    href={shopPagePath(`/retailer/customers/${row.customerId}`)}
+                    className="text-action"
+                  >
+                    {row.customerName}
+                  </Link>
+                </td>
+                <td className="px-2 py-3 text-sm text-ink">{formatPendingDays(row.pendingDays)}</td>
+                <td className="px-2 py-3 text-sm font-medium text-ink">{formatRupee(row.total)}</td>
+                <td className="px-2 py-3">
+                  <span
+                    className={`inline-flex max-w-full rounded-full px-2 py-0.5 text-xs font-medium ${BADGE_CLASS[row.status]}`}
+                  >
+                    {STATUS_LABEL[row.status]}
+                  </span>
+                </td>
+                <td className="px-2 py-3">
+                  <button
+                    type="button"
+                    className="inline-flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-lg border border-line bg-white px-1.5 text-sm font-medium text-action"
+                    onClick={() => {
+                      void showBills(row.customerId);
+                    }}
+                  >
+                    <Eye size={14} aria-hidden="true" className="hidden sm:block" />
+                    View
+                  </button>
+                </td>
+                <td className="px-2 py-3">
+                  <button
+                    type="button"
+                    className="inline-flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-lg bg-amber px-1.5 text-sm font-medium text-white"
+                    onClick={() =>
+                      setOpenId((current) => (current === row.customerId ? null : row.customerId))
+                    }
+                  >
+                    <Pencil size={14} aria-hidden="true" className="hidden sm:block" />
+                    Update
+                  </button>
+                </td>
+                <td className="px-2 py-3">
+                  <button
+                    type="button"
+                    className="inline-flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-lg border-2 border-solid border-action bg-white px-1.5 text-sm font-medium text-action"
+                    onClick={() => onRemind(row.customerId)}
+                  >
+                    <Bell size={14} aria-hidden="true" className="hidden sm:block" />
+                    Remind
+                  </button>
+                </td>
+              </tr>
+              {billId === row.customerId ? (
+                <tr className="border-b border-line">
+                  <td colSpan={7} className="bg-white px-3 py-3">
+                    <BillSummary bills={bills} busy={billBusy} error={billError} token={token} />
                   </td>
                 </tr>
-                {billId === row.customerId ? (
-                  <tr className="border-b border-line">
-                    <td colSpan={10} className="bg-white px-3 py-3">
-                      <BillSummary bills={bills} busy={billBusy} error={billError} token={token} />
-                    </td>
-                  </tr>
-                ) : null}
-                {openId === row.customerId && token ? (
-                  <tr className="border-b border-line">
-                    <td colSpan={10} className="bg-white px-3 py-3">
-                      <CreditUpdate
-                        token={token}
-                        customerId={row.customerId}
-                        customerName={row.customerName}
-                        onSaved={onUpdated}
-                      />
-                    </td>
-                  </tr>
-                ) : null}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
+              ) : null}
+              {openId === row.customerId && token ? (
+                <tr className="border-b border-line">
+                  <td colSpan={7} className="bg-white px-3 py-3">
+                    <CreditUpdate
+                      token={token}
+                      customerId={row.customerId}
+                      customerName={row.customerName}
+                      onSaved={onUpdated}
+                    />
+                  </td>
+                </tr>
+              ) : null}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
+}
+
+function formatPendingDays(days: number): string {
+  return days === 1 ? '1 Day' : `${days} Days`;
 }
 
 function BillSummary({
@@ -327,9 +325,9 @@ function InvoiceDrop({
                 <td className="px-3 py-2 text-sm text-ink2">{index + 1}</td>
                 <td className="px-3 py-2 text-sm text-ink">
                   {item.productName} {item.priceCode}
-                  {item.prescriptionSummary ? (
+                  {titledReceiptPrescriptionText(item) ? (
                     <span className="block whitespace-pre-line text-xs text-ink3">
-                      {item.prescriptionSummary}
+                      {titledReceiptPrescriptionText(item)}
                     </span>
                   ) : null}
                 </td>

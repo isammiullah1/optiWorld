@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 
 import { PageHeading } from '@/components/PageHeading';
+import { shopScope } from '@/lib/shop-scope';
 import { CustomerPhoneField } from './CustomerPhoneField';
 import { RetailerTeam } from './RetailerTeam';
 import { SettingsPanel } from './SettingsPanel';
@@ -127,7 +128,7 @@ export function RetailerProfile(): React.ReactElement {
               icon={Users}
               tone="amber"
             >
-              <RetailerTeam />
+              {shopScope() === 'wholesaler' ? null : <RetailerTeam />}
             </SettingsPanel>
           ) : null}
         </>

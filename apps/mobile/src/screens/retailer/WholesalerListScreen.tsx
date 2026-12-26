@@ -9,6 +9,7 @@ import {
 } from '../../services/catalog-orders';
 import { AppHeader } from '../../components/shared';
 import { colors } from '../../theme/colors';
+import { nextFieldProps } from '../../utils/next-field';
 
 export function WholesalerListScreen({
   onBack,
@@ -44,6 +45,7 @@ export function WholesalerListScreen({
           placeholder="Exact username or ID"
           placeholderTextColor={colors.ink3}
           style={styles.input}
+          {...nextFieldProps()}
         />
         <Pressable
           style={styles.primary}

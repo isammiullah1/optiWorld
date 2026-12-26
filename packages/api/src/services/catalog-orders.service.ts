@@ -18,6 +18,7 @@ import {
 import { billLogoPath } from '../lib/bill-logo-store.js';
 import { orgCardSelect, retailerSearchHit, type OrgCard } from '../lib/connection-profile.js';
 import { AppError } from '../lib/errors.js';
+import { requiredShopOrgId } from '../lib/shop-org.js';
 import { orderActivity, orderLine, speakShopAction } from './record-activity.js';
 import { loadAmendments } from './order-chat.service.js';
 import { requireOrderParty } from './order-access.js';
@@ -88,7 +89,7 @@ export async function searchWholesalers(
     },
     select: orgCardSelect,
   });
-  if (!wholesaler) {
+  if (!wholesaler || wholesaler.id === retailerOrgId) {
     return [];
   }
   const connection = await prisma.retailerConnection.findUnique({
@@ -110,6 +111,9 @@ export async function requestWholesalerConnection(
   wholesalerOrgId: string,
 ): Promise<WholesalerConnection> {
   const retailerOrgId = requireRetailer(auth);
+  if (wholesalerOrgId === retailerOrgId) {
+    throw new AppError(422, 'VALIDATION_ERROR', 'A shop cannot connect to itself');
+  }
   const wholesaler = await prisma.organisation.findFirst({
     where: { id: wholesalerOrgId, type: 'WHOLESALER', status: 'ACTIVE', deletedAt: null },
     select: wholesalerCardSelect,
@@ -647,7 +651,7 @@ export async function getOrderDetail(
     record.status === 'PENDING' || record.status === 'CONFIRMED',
   );
   const pricesVisible =
-    auth.orgType === 'WHOLESALER' || record.connection.visibilityMode === 'FULL';
+    auth.orgId === record.wholesaler.id || record.connection.visibilityMode === 'FULL';
   return {
     id: record.id,
     reference: orderReference(record.id),
@@ -740,8 +744,5 @@ function orderReference(id: string): string {
 }
 
 function requireRetailer(auth: AuthSessionUser): string {
-  if (auth.orgType !== 'RETAILER' || !auth.orgId) {
-    throw new AppError(403, 'FORBIDDEN', 'Only a retailer can use this');
-  }
-  return auth.orgId;
+  return requiredShopOrgId(auth);
 }

@@ -460,11 +460,14 @@ export async function confirmOrder(
   const order = await requireOrderParty(auth, orderId);
   const openedByWholesaler = order.settlement === 'CASH' || order.settlement === 'CREDIT';
   if (openedByWholesaler) {
-    if (auth.orgType !== 'RETAILER' || auth.orgId !== order.retailerOrgId) {
+    if (
+      (auth.orgType !== 'RETAILER' && auth.orgType !== 'WHOLESALER') ||
+      auth.orgId !== order.retailerOrgId
+    ) {
       throw new AppError(
         403,
         'FORBIDDEN',
-        'The retailer confirms an order opened by the wholesaler',
+        'The buying shop confirms an order opened by the wholesaler',
       );
     }
   } else {

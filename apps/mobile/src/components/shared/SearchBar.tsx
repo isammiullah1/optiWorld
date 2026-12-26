@@ -2,11 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors } from '../../theme/colors';
+import { nextFieldProps, type NextFieldTarget } from '../../utils/next-field';
 
 type SearchBarProps = {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  nextField?: NextFieldTarget;
 };
 
 const DEBOUNCE_MS = 300;
@@ -15,6 +17,7 @@ export function SearchBar({
   value,
   onChange,
   placeholder = 'Search',
+  nextField,
 }: SearchBarProps): React.ReactElement {
   const [text, setText] = useState(value);
 
@@ -39,6 +42,7 @@ export function SearchBar({
         placeholderTextColor={colors.ink3}
         style={styles.input}
         value={text}
+        {...nextFieldProps(nextField)}
       />
       {text.length > 0 ? (
         <Pressable

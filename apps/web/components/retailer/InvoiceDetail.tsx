@@ -1,6 +1,6 @@
 'use client';
 
-import { moneyToCents, type PosReceipt } from '@optiworld/shared';
+import { moneyToCents, titledReceiptPrescriptionText, type PosReceipt } from '@optiworld/shared';
 import { Mars, UserRound, Venus } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { Fragment, useEffect, useState } from 'react';
@@ -181,17 +181,10 @@ export function InvoiceDetail({
                     <td className="px-3 py-2 text-sm text-ink">{formatRupee(item.unitPrice)}</td>
                     <td className="px-3 py-2 text-sm text-ink">{formatRupee(item.lineTotal)}</td>
                   </tr>
-                  {item.prescriptionSummary ? (
+                  {titledReceiptPrescriptionText(item) ? (
                     <tr className="border-b border-action-soft">
                       <td colSpan={5} className="whitespace-pre-line px-3 pb-3 text-xs text-ink3">
-                        {item.prescriptionSummaries.length > 1
-                          ? item.prescriptionSummaries
-                              .map(
-                                (summary, summaryIndex) =>
-                                  `Prescription ${summaryIndex + 1}: ${summary}`,
-                              )
-                              .join('\n')
-                          : item.prescriptionSummary}
+                        {titledReceiptPrescriptionText(item)}
                       </td>
                     </tr>
                   ) : null}
@@ -217,6 +210,11 @@ export function InvoiceDetail({
           payments={receipt.payments}
         />
       </SaleEditWhenClosed>
+      {receipt.handoverPending ? (
+        <p className="rounded-lg border border-amber bg-amber-soft px-3 py-2 text-sm text-ink">
+          This bill is still in Pending orders until the shop hands it over.
+        </p>
+      ) : null}
       {receipt.labReference ? (
         <p className="text-xs text-ink3">Lab {receipt.labReference}</p>
       ) : null}

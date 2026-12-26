@@ -5,6 +5,8 @@ import { useSession } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
+import { isShopOwnerRole } from '@/lib/shop-scope';
+
 import { formatMoney, formatRupee } from './dashboard-format';
 import { defaultReportRange, downloadReport, loadCreditReport } from './reports-api';
 
@@ -25,7 +27,7 @@ const RISK_CLASS: Record<CreditRisk, string> = {
 export function CreditReportSection(): React.ReactElement | null {
   const { data: session } = useSession();
   const token = session?.accessToken;
-  const isOwner = session?.user.role === 'OWNER';
+  const isOwner = isShopOwnerRole(session?.user.role);
   const [report, setReport] = useState<CreditReport | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);

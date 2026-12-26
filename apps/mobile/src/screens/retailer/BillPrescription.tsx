@@ -20,6 +20,7 @@ import {
 
 import { colors } from '../../theme/colors';
 import { billFieldBorder, glass } from '../../theme/glass';
+import { nextFieldProps, type FieldRef, type NextFieldTarget } from '../../utils/next-field';
 import { RevealSection } from '../../utils/reveal-section';
 
 export type BillLinePrescription = {
@@ -132,6 +133,17 @@ export function LinePrescriptionPanel({
   const [issues, setIssues] = useState<Partial<Record<PrescriptionIssueKey, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [mirror, setMirror] = useState(false);
+  const titleRef = useRef<TextInput>(null);
+  const rightSphereRef = useRef<TextInput>(null);
+  const rightCylinderRef = useRef<TextInput>(null);
+  const rightAxisRef = useRef<TextInput>(null);
+  const rightAddRef = useRef<TextInput>(null);
+  const leftSphereRef = useRef<TextInput>(null);
+  const leftCylinderRef = useRef<TextInput>(null);
+  const leftAxisRef = useRef<TextInput>(null);
+  const leftAddRef = useRef<TextInput>(null);
+  const pdRef = useRef<TextInput>(null);
+  const notesRef = useRef<TextInput>(null);
   const visionSummary = hasVision(draft) ? prescriptionLabel(draft) : null;
   const chooserLabel = visionSummary
     ? prescriptionChoiceLabel(draft.title, visionSummary)
@@ -295,6 +307,7 @@ export function LinePrescriptionPanel({
       </RevealSection>
       <Text style={styles.label}>Title</Text>
       <TextInput
+        ref={titleRef}
         accessibilityLabel="Prescription title"
         maxLength={40}
         onChangeText={(title) => {
@@ -305,6 +318,7 @@ export function LinePrescriptionPanel({
         placeholderTextColor={colors.ink3}
         style={styles.input}
         value={draft.title ?? ''}
+        {...nextFieldProps(rightSphereRef)}
       />
       <Text style={styles.section}>Vision</Text>
       <EyeCard
@@ -314,6 +328,11 @@ export function LinePrescriptionPanel({
         sharedAdd={draft.add}
         issues={issues}
         side="right"
+        sphereRef={rightSphereRef}
+        cylinderRef={rightCylinderRef}
+        axisRef={rightAxisRef}
+        addRef={rightAddRef}
+        nextAfterAdd={leftSphereRef}
         onChange={changeRight}
       />
       <EyeCard
@@ -323,6 +342,11 @@ export function LinePrescriptionPanel({
         sharedAdd={draft.add}
         issues={issues}
         side="left"
+        sphereRef={leftSphereRef}
+        cylinderRef={leftCylinderRef}
+        axisRef={leftAxisRef}
+        addRef={leftAddRef}
+        nextAfterAdd={pdRef}
         mirror={mirror}
         onMirror={(next) => {
           setMirror(next);
@@ -346,6 +370,8 @@ export function LinePrescriptionPanel({
           field="pd"
           value={draft.pd}
           error={issues.pd}
+          inputRef={pdRef}
+          nextField={notesRef}
           onChange={(pd) => {
             setIssues({});
             setDraft((current) => ({ ...current, pd }));
@@ -354,6 +380,7 @@ export function LinePrescriptionPanel({
       </View>
       <Text style={styles.quiet}>Notes</Text>
       <TextInput
+        ref={notesRef}
         accessibilityLabel="Notes"
         maxLength={500}
         onChangeText={(notes) => {
@@ -362,6 +389,7 @@ export function LinePrescriptionPanel({
         }}
         style={styles.input}
         value={draft.notes}
+        {...nextFieldProps()}
       />
       <Text style={styles.quiet}>
         Sphere −20.00 to +20.00 and cylinder −6.00 to +6.00, in steps of 0.25. Axis is 1–180 when a
@@ -437,6 +465,11 @@ function EyeCard({
   sharedAdd,
   issues,
   side,
+  sphereRef,
+  cylinderRef,
+  axisRef,
+  addRef,
+  nextAfterAdd,
   mirror,
   onMirror,
   onChange,
@@ -447,6 +480,11 @@ function EyeCard({
   sharedAdd: string;
   issues: Partial<Record<PrescriptionIssueKey, string>>;
   side: 'right' | 'left';
+  sphereRef: FieldRef;
+  cylinderRef: FieldRef;
+  axisRef: FieldRef;
+  addRef: FieldRef;
+  nextAfterAdd: FieldRef;
   mirror?: boolean;
   onMirror?: (next: boolean) => void;
   onChange: (value: EyeReading) => void;
@@ -467,6 +505,8 @@ function EyeCard({
         field="sphere"
         value={value.sphere}
         error={issues[`${side}.sphere`]}
+        inputRef={sphereRef}
+        nextField={cylinderRef}
         onChange={(sphere) => onChange({ ...value, sphere })}
       />
       <View style={styles.pair}>
@@ -476,6 +516,8 @@ function EyeCard({
           field="cylinder"
           value={value.cylinder}
           error={issues[`${side}.cylinder`]}
+          inputRef={cylinderRef}
+          nextField={axisRef}
           onChange={(cylinder) => onChange({ ...value, cylinder })}
         />
         <ReadingField
@@ -484,6 +526,8 @@ function EyeCard({
           field="axis"
           value={value.axis}
           error={issues[`${side}.axis`]}
+          inputRef={axisRef}
+          nextField={addRef}
           onChange={(axis) => onChange({ ...value, axis })}
         />
       </View>
@@ -493,6 +537,8 @@ function EyeCard({
         field="add"
         value={value.add ?? sharedAdd}
         error={issues[`${side}.add`]}
+        inputRef={addRef}
+        nextField={nextAfterAdd}
         onChange={(add) => onChange({ ...value, add })}
       />
     </View>
@@ -505,6 +551,8 @@ function ReadingField({
   field,
   value,
   error,
+  inputRef,
+  nextField,
   onChange,
 }: {
   label: string;
@@ -512,6 +560,8 @@ function ReadingField({
   field: ReadingFieldName;
   value: string;
   error?: string;
+  inputRef?: FieldRef;
+  nextField?: NextFieldTarget;
   onChange: (value: string) => void;
 }): ReactElement {
   const [open, setOpen] = useState(false);
@@ -529,6 +579,7 @@ function ReadingField({
       <Text style={styles.label}>{label}</Text>
       <View style={styles.combo}>
         <TextInput
+          ref={inputRef}
           accessibilityLabel={fieldName}
           accessibilityRole="combobox"
           autoCorrect={false}
@@ -552,6 +603,7 @@ function ReadingField({
           onFocus={() => setOpen(true)}
           style={[styles.input, styles.comboInput, error ? styles.inputBad : null]}
           value={value}
+          {...nextFieldProps(nextField)}
         />
         <Pressable
           accessibilityLabel={`Show ${fieldName} options`}

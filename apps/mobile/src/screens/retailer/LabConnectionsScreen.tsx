@@ -6,6 +6,7 @@ import { connectLab, loadLabConnections, searchLabs } from '../../services/lab-j
 import { AppHeader } from '../../components/shared';
 import { colors } from '../../theme/colors';
 import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
+import { nextFieldProps } from '../../utils/next-field';
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
   APPROVED: 'Accepted',
@@ -67,6 +68,7 @@ export function LabConnectionsScreen({ onBack }: { onBack: () => void }): React.
           placeholderTextColor={colors.ink3}
           style={styles.input}
           autoCapitalize="none"
+          {...nextFieldProps()}
         />
         <Pressable onPress={lookup} style={styles.action}>
           <Text style={styles.actionText}>Find laboratory</Text>

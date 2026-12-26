@@ -21,6 +21,8 @@ import {
 } from '@optiworld/shared';
 import { z } from 'zod';
 
+import { shopApiPath } from '@/lib/shop-scope';
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 const ConnectionListSchema = z.object({
@@ -123,7 +125,7 @@ export async function downloadRetailerLabBills(
     params.set('labOrgId', query.labOrgId);
   }
   const response = await fetch(
-    `${API_BASE}/api/v1/retailer/lab-bills/export?${params.toString()}`,
+    `${API_BASE}${shopApiPath(`/api/v1/retailer/lab-bills/export?${params.toString()}`)}`,
     {
       headers: { authorization: `Bearer ${accessToken}` },
     },
@@ -400,7 +402,7 @@ export async function setLabJobNotify(
 }
 
 async function getJson<T>(path: string, accessToken: string, schema: z.ZodType<T>): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetch(`${API_BASE}${shopApiPath(path)}`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
   return read(response, schema);
@@ -413,7 +415,7 @@ async function sendJson<T>(
   schema: z.ZodType<T>,
   method: 'POST' | 'PATCH' = 'POST',
 ): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetch(`${API_BASE}${shopApiPath(path)}`, {
     method,
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),

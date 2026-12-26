@@ -17,6 +17,7 @@ import { PastelWash } from '../../components/shared/PastelGlass';
 import { forgotPassword } from '../../services/auth-service';
 import { colors } from '../../theme/colors';
 import { glass } from '../../theme/glass';
+import { nextFieldProps } from '../../utils/next-field';
 
 type ForgotPasswordScreenProps = {
   onBack: () => void;
@@ -70,6 +71,7 @@ export function ForgotPasswordScreen({ onBack }: ForgotPasswordScreenProps): Rea
                       placeholderTextColor={colors.ink3}
                       style={styles.input}
                       value={field.value}
+                      {...nextFieldProps()}
                     />
                     {fieldState.error ? (
                       <Text style={styles.error}>{fieldState.error.message}</Text>

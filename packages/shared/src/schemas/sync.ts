@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   CONFLICT_RESOLUTIONS,
+  CUSTOMER_GENDERS,
   INVOICE_STATUSES,
   PAYMENT_METHODS,
   SYNC_STATUSES,
@@ -42,6 +43,7 @@ export const OfflineInvoiceSchema = z
     sendPrescriptionToLab: z.boolean().optional(),
     deliveryAddress: z.string().trim().max(300).optional(),
     deliveryCharge: money.optional(),
+    handoverPending: z.boolean().optional(),
     customerName: z.string().trim().min(1).max(120).optional(),
     customerPhone: z.string().trim().max(30).nullable().optional(),
   })
@@ -147,6 +149,7 @@ export const PosInvoiceSchema = z.object({
   sendPrescriptionToLab: z.boolean().optional(),
   deliveryAddress: z.string().trim().max(300).optional(),
   deliveryCharge: money.optional(),
+  handoverPending: z.boolean().optional(),
 });
 
 export const CustomerCacheSchema = z.object({
@@ -156,6 +159,14 @@ export const CustomerCacheSchema = z.object({
   email: z.string().nullable(),
   creditLimit: money,
   updatedAt: z.string().datetime(),
+  whatsappNumber: z.string().nullable().optional(),
+  gender: z.enum(CUSTOMER_GENDERS).nullable().optional(),
+  dateOfBirth: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  referredBy: z.string().nullable().optional(),
 });
 
 export const InventoryCacheSchema = z.object({

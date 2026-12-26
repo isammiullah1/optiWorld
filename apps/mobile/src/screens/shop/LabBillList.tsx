@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { JOB_STATUS_LABEL, type LabBill } from '@optiworld/shared';
 
@@ -8,6 +8,7 @@ import { loadLabBills, loadRetailerLabBills } from '../../services/feature-api';
 import { colors } from '../../theme/colors';
 import { ExportButtons } from '../shared/ExportButtons';
 import { ScreenScaffold } from '../shared/ScreenScaffold';
+import { nextFieldProps } from '../../utils/next-field';
 import { RevealSection } from '../../utils/reveal-section';
 
 const STATUS_LABEL: Record<LabBill['status'], string> = {
@@ -41,6 +42,8 @@ export function LabBillList({
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const fromRef = useRef<TextInput>(null);
+  const toRef = useRef<TextInput>(null);
 
   useEffect(() => {
     const load = kind === 'lab' ? loadLabBills(applied) : loadRetailerLabBills(applied);
@@ -62,20 +65,24 @@ export function LabBillList({
           : 'Charges from laboratories. An issued bill is an expense. Paid means the laboratory marked it clear.'}
       </Text>
       <TextInput
+        ref={fromRef}
         accessibilityLabel="From"
         onChangeText={setFrom}
         placeholder="From YYYY-MM-DD"
         placeholderTextColor={colors.ink3}
         style={styles.input}
         value={from}
+        {...nextFieldProps(toRef)}
       />
       <TextInput
+        ref={toRef}
         accessibilityLabel="To"
         onChangeText={setTo}
         placeholder="To YYYY-MM-DD"
         placeholderTextColor={colors.ink3}
         style={styles.input}
         value={to}
+        {...nextFieldProps()}
       />
       <Pressable
         accessibilityRole="button"

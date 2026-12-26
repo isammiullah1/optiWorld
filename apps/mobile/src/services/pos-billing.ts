@@ -46,11 +46,11 @@ export async function searchMobileCustomers(query: string): Promise<CustomerSear
 }
 
 export async function loadMobileLabs(): Promise<ConnectedLab[]> {
-  return getList('/api/v1/retailer/laboratories', z.array(ConnectedLabSchema));
+  return getList(shopApi('/laboratories'), z.array(ConnectedLabSchema));
 }
 
 export async function loadMobileLabRateCard(labOrgId: string): Promise<LabServiceRow[]> {
-  return getList(`/api/v1/retailer/laboratories/${labOrgId}/services`, z.array(LabServiceSchema));
+  return getList(shopApi(`/laboratories/${labOrgId}/services`), z.array(LabServiceSchema));
 }
 
 export async function createMobileInvoice(input: CreatePosInvoiceRequest): Promise<PosReceipt> {
@@ -140,14 +140,14 @@ export async function sendMobileInvoiceLab(
   serviceIds: readonly string[],
 ): Promise<InvoiceNotice> {
   return send(
-    `/api/v1/retailer/invoices/${invoiceId}/lab`,
+    `${shopApi('/invoices')}/${invoiceId}/lab`,
     SendInvoiceLabSchema.parse({ labOrgId, serviceIds }),
     InvoiceNoticeSchema,
   );
 }
 
 export async function unsendMobileInvoiceLab(invoiceId: string): Promise<InvoiceNotice> {
-  return send(`/api/v1/retailer/invoices/${invoiceId}/lab/unsend`, {}, InvoiceNoticeSchema);
+  return send(`${shopApi('/invoices')}/${invoiceId}/lab/unsend`, {}, InvoiceNoticeSchema);
 }
 
 export async function cancelMobileInvoiceLab(
@@ -155,7 +155,7 @@ export async function cancelMobileInvoiceLab(
   reason: string,
 ): Promise<InvoiceNotice> {
   return send(
-    `/api/v1/retailer/invoices/${invoiceId}/lab/cancel`,
+    `${shopApi('/invoices')}/${invoiceId}/lab/cancel`,
     CancelInvoiceSchema.parse({ reason }),
     InvoiceNoticeSchema,
   );
@@ -166,7 +166,7 @@ export async function finalizeMobileInvoiceLab(
   input: FinalizeInvoiceLabRequest,
 ): Promise<InvoiceNotice> {
   return send(
-    `/api/v1/retailer/invoices/${invoiceId}/finalize-lab`,
+    `${shopApi('/invoices')}/${invoiceId}/finalize-lab`,
     FinalizeInvoiceLabSchema.parse(input),
     InvoiceNoticeSchema,
   );

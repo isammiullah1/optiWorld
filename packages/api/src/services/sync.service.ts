@@ -18,7 +18,9 @@ import {
 
 import { persistLinePrescription } from './customers.service.js';
 import { recordSaleMovements } from './inventory.service.js';
+import { syncInvoiceToKhaata } from './khaata-book.service.js';
 import { recordInvoiceDelivery } from './deliveries.service.js';
+import { invoiceHoldsHandover } from './pending-orders.service.js';
 import { attachInvoiceLabJob, attachLineLabJobs, packLineReadings } from './pos-billing.service.js';
 import {
   ensureShopLabServices,
@@ -118,7 +120,11 @@ export async function pullChanges(
         id: true,
         name: true,
         phone: true,
+        whatsappNumber: true,
         email: true,
+        gender: true,
+        dateOfBirth: true,
+        referredBy: true,
         creditLimit: true,
         updatedAt: true,
       },
@@ -170,7 +176,11 @@ export async function pullChanges(
         id: customer.id,
         name: customer.name,
         phone: customer.phone,
+        whatsappNumber: customer.whatsappNumber,
         email: customer.email,
+        gender: customer.gender,
+        dateOfBirth: formatDateOnly(customer.dateOfBirth),
+        referredBy: customer.referredBy,
         creditLimit: customer.creditLimit.toFixed(2),
         updatedAt: customer.updatedAt.toISOString(),
       })),
@@ -355,6 +365,7 @@ async function syncOneInvoice(
           syncedAt: new Date(),
           needsReview: applied.needsReview,
           reviewReason: applied.reviewReason,
+          handoverPending: invoiceHoldsHandover(invoice),
           items: {
             create: applied.lines,
           },
@@ -511,6 +522,7 @@ async function syncOneInvoice(
           },
         },
       });
+      await syncInvoiceToKhaata(tx, orgId, created.id);
 
       return syncedResult(created);
     });
@@ -599,6 +611,7 @@ async function replaceOfflineInvoice(
         syncedAt: new Date(),
         needsReview: applied.needsReview,
         reviewReason: applied.reviewReason,
+        handoverPending: invoiceHoldsHandover(invoice),
         items: { create: applied.lines },
       },
       include: { items: true },
@@ -1027,6 +1040,16 @@ async function findByLocalId(orgId: string, localId: string): Promise<StoredInvo
     where: { orgId, localId },
     include: { items: true },
   });
+}
+
+function formatDateOnly(value: Date | null): string | null {
+  if (!value) {
+    return null;
+  }
+  const year = value.getUTCFullYear();
+  const month = String(value.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(value.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function requiredBatchId(inventoryBatchId: string | null): string {

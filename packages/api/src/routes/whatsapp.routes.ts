@@ -15,15 +15,15 @@ export function createWhatsAppRouter(): Router {
     '/send-receipt',
     requireAuth,
     requireActiveOrg,
-    requireOrgType('RETAILER'),
+    requireOrgType('RETAILER', 'WHOLESALER'),
     pos.sendReceipt,
   );
   router.post(
     '/send-payment-reminder',
     requireAuth,
     requireActiveOrg,
-    requireOrgType('RETAILER'),
-    requireRole('OWNER'),
+    requireOrgType('RETAILER', 'WHOLESALER'),
+    requireRole('OWNER', 'ADMIN'),
     ledger.sendWhatsApp,
   );
   return router;

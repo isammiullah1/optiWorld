@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { format } from 'date-fns';
 import { AdjustLabStockSchema, type LabInventoryItem } from '@optiworld/shared';
@@ -7,6 +7,7 @@ import { AppHeader, SkeletonCard } from '../../components/shared';
 import { adjustLabStock } from '../../services/feature-api';
 import { loadMobileLabInventory } from '../../services/mobile-directory';
 import { colors } from '../../theme/colors';
+import { nextFieldProps } from '../../utils/next-field';
 import { RevealScrollView, RevealSection } from '../../utils/reveal-section';
 
 export function LabItemScreen({
@@ -23,6 +24,8 @@ export function LabItemScreen({
   const [kind, setKind] = useState<'RECEIVED' | 'USAGE'>('RECEIVED');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const quantityRef = useRef<TextInput>(null);
+  const unitCostRef = useRef<TextInput>(null);
 
   const refresh = useCallback(async (): Promise<void> => {
     const rows = await loadMobileLabInventory();
@@ -73,21 +76,25 @@ export function LabItemScreen({
               ))}
             </View>
             <TextInput
+              ref={quantityRef}
               keyboardType="decimal-pad"
               onChangeText={setQuantity}
               placeholder="Quantity"
               placeholderTextColor={colors.ink3}
               style={styles.input}
               value={quantity}
+              {...nextFieldProps(unitCostRef)}
             />
             <RevealSection open={kind === 'RECEIVED'}>
               <TextInput
+                ref={unitCostRef}
                 keyboardType="decimal-pad"
                 onChangeText={setUnitCost}
                 placeholder="Unit cost"
                 placeholderTextColor={colors.ink3}
                 style={styles.input}
                 value={unitCost}
+                {...nextFieldProps()}
               />
             </RevealSection>
             <Pressable

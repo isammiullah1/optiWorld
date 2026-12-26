@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { AgingReport, CreditReport, CustomerReport } from '@optiworld/shared';
 
@@ -12,6 +12,7 @@ import {
   sendPaymentReminders,
 } from '../../services/feature-api';
 import { colors } from '../../theme/colors';
+import { nextFieldProps } from '../../utils/next-field';
 import { ExportButtons } from '../shared/ExportButtons';
 import { ScreenScaffold, StatTile } from '../shared/ScreenScaffold';
 
@@ -157,7 +158,10 @@ export function CustomerReportScreen({ onBack }: { onBack: () => void }): React.
                   tone="navy"
                   title={row.customerName}
                   badge={statusLabel(row.status)}
-                  lines={[`Outstanding ${rupee(row.total)}`]}
+                  lines={[
+                    `Pending Days ${row.pendingDays === 1 ? '1 Day' : `${row.pendingDays} Days`}`,
+                    `Outstanding ${rupee(row.total)}`,
+                  ]}
                 />
               ))}
             </>
@@ -238,28 +242,29 @@ export function AgingReportScreen({ onBack }: { onBack: () => void }): React.Rea
                 row.status === 'OVERDUE' ? 'red' : row.status === 'DAYS_31_60' ? 'amber' : 'teal'
               }
               lines={[
-                `Current ${rupee(row.current)} · 31–60 ${rupee(row.days31to60)}`,
-                `61–90 ${rupee(row.days61to90)} · 90+ ${rupee(row.days90plus)}`,
+                `Pending Days ${row.pendingDays === 1 ? '1 Day' : `${row.pendingDays} Days`}`,
                 `Total ${rupee(row.total)} · due ${row.dueOn}`,
               ]}
             >
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  void sendPaymentReminders([row.customerId])
-                    .then(() => setNotice(`Reminder sent to ${row.customerName}.`))
-                    .catch((caught: unknown) =>
-                      setError(
-                        caught instanceof Error
-                          ? caught.message
-                          : 'The reminder could not be sent.',
-                      ),
-                    );
-                }}
-                style={styles.remind}
-              >
-                <Text style={styles.remindText}>Send reminder</Text>
-              </Pressable>
+              <View style={styles.actionRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    void sendPaymentReminders([row.customerId])
+                      .then(() => setNotice(`Reminder sent to ${row.customerName}.`))
+                      .catch((caught: unknown) =>
+                        setError(
+                          caught instanceof Error
+                            ? caught.message
+                            : 'The reminder could not be sent.',
+                        ),
+                      );
+                  }}
+                  style={styles.remind}
+                >
+                  <Text style={styles.remindText}>Remind</Text>
+                </Pressable>
+              </View>
             </RecordCard>
           ))}
         </>
@@ -296,23 +301,29 @@ function DateRange({
   onTo: (value: string) => void;
   onApply: () => void;
 }): React.ReactElement {
+  const fromRef = useRef<TextInput>(null);
+  const toRef = useRef<TextInput>(null);
   return (
     <View style={styles.range}>
       <TextInput
+        ref={fromRef}
         accessibilityLabel="From"
         onChangeText={onFrom}
         placeholder="From YYYY-MM-DD"
         placeholderTextColor={colors.ink3}
         style={styles.input}
         value={from}
+        {...nextFieldProps(toRef)}
       />
       <TextInput
+        ref={toRef}
         accessibilityLabel="To"
         onChangeText={onTo}
         placeholder="To YYYY-MM-DD"
         placeholderTextColor={colors.ink3}
         style={styles.input}
         value={to}
+        {...nextFieldProps()}
       />
       <Pressable accessibilityRole="button" onPress={onApply} style={styles.apply}>
         <Text style={styles.applyText}>Apply</Text>
@@ -344,13 +355,13 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   applyText: { color: colors.white, fontWeight: '700' },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   remind: {
     alignSelf: 'flex-start',
     backgroundColor: colors.white,
     borderColor: colors.blue,
     borderRadius: 8,
-    borderWidth: 1,
-    marginTop: 4,
+    borderWidth: 2,
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 12,

@@ -77,6 +77,14 @@ enum CustomerGender {
   OTHER
 }
 
+enum KhaataEntryKind {
+  OPENING
+  CREDIT_SALE
+  MANUAL_DUE
+  PAYMENT
+  SALE_REVERSAL
+}
+
 enum PaymentMethod {
   CASH
   CARD
@@ -277,6 +285,8 @@ model Organisation {
   customerPrescriptions  CustomerPrescription[]
   invoiceSequence        InvoiceSequence?
   wholesalerBookAccounts WholesalerBookAccount[]
+  khaataAccounts         KhaataAccount[]
+  khaataEntries          KhaataEntry[]
 
   @@index([type, status])
   @@index([subscriptionStatus])
@@ -355,6 +365,8 @@ model Customer {
   invoices       Invoice[]
   payments       Payment[]
   prescriptions  CustomerPrescription[]
+  khaataAccount  KhaataAccount?
+  khaataEntries  KhaataEntry[]
 
   @@index([orgId])
   @@index([orgId, deletedAt])
@@ -399,6 +411,9 @@ model Invoice {
   cancelledAt   DateTime?     @map("cancelled_at")
   needsReview   Boolean       @default(false) @map("needs_review")
   reviewReason  String?       @map("review_reason") @db.Text
+  // True while the shop still holds the goods for later handover or collection.
+  handoverPending Boolean     @default(false) @map("handover_pending")
+  handedOverAt  DateTime?     @map("handed_over_at")
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
 
@@ -411,6 +426,7 @@ model Invoice {
   delivery     Delivery?
   shopLabOrder    ShopLabOrder?
   shopLabExpenses ShopLabExpense[]
+  khaataEntries   KhaataEntry[]
 
   @@unique([orgId, invoiceNumber])
   @@index([orgId])
@@ -418,6 +434,7 @@ model Invoice {
   @@index([orgId, createdAt])
   @@index([orgId, isOffline])
   @@index([orgId, needsReview])
+  @@index([orgId, handoverPending])
   @@index([customerId])
   @@map("invoices")
 }
@@ -606,12 +623,57 @@ model Payment {
   customer Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
   invoice  Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   org      Organisation @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  khaataEntries KhaataEntry[]
 
   @@index([customerId])
   @@index([invoiceId])
   @@index([orgId])
   @@index([recordedAt])
   @@map("payments")
+}
+
+model KhaataAccount {
+  id         String   @id @default(uuid()) @db.Uuid
+  orgId      String   @map("org_id") @db.Uuid
+  customerId String   @unique @map("customer_id") @db.Uuid
+  openedAt   DateTime @default(now()) @map("opened_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  org      Organisation  @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  entries  KhaataEntry[]
+
+  @@index([orgId])
+  @@map("khaata_accounts")
+}
+
+model KhaataEntry {
+  id         String          @id @default(uuid()) @db.Uuid
+  orgId      String          @map("org_id") @db.Uuid
+  accountId  String          @map("account_id") @db.Uuid
+  customerId String          @map("customer_id") @db.Uuid
+  kind       KhaataEntryKind
+  given      Decimal         @default(0) @db.Decimal(12, 2)
+  received   Decimal         @default(0) @db.Decimal(12, 2)
+  detail     String
+  note       String?         @db.Text
+  invoiceId  String?         @map("invoice_id") @db.Uuid
+  paymentId  String?         @map("payment_id") @db.Uuid
+  recordedAt DateTime        @map("recorded_at")
+  createdAt  DateTime        @default(now()) @map("created_at")
+
+  account  KhaataAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  org      Organisation  @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  invoice  Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  payment  Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([accountId, recordedAt])
+  @@index([orgId, customerId])
+  @@index([invoiceId])
+  @@index([paymentId])
+  @@map("khaata_entries")
 }
 
 // ── Wholesaler ─────────────────────────────────────────────────────────────

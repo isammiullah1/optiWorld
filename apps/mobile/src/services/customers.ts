@@ -1,4 +1,5 @@
 import {
+  CustomerCreditBillsSchema,
   CustomerLedgerSchema,
   CustomerListItemSchema,
   CustomerProfileSchema,
@@ -7,6 +8,7 @@ import {
   SavedPrescriptionSchema,
   RecordPaymentResultSchema,
   type CreateCustomerRequest,
+  type CustomerCreditBills,
   type CustomerLedger,
   type UpdateCustomerRequest,
   type CustomerListItem,
@@ -125,6 +127,14 @@ export async function loadMobileLedger(customerId: string): Promise<CustomerLedg
   const response = await getJson(
     `${shopApi('/customers')}/${customerId}/ledger`,
     z.object({ success: z.literal(true), data: CustomerLedgerSchema }),
+  );
+  return response.data;
+}
+
+export async function loadMobileCreditBills(customerId: string): Promise<CustomerCreditBills> {
+  const response = await getJson(
+    `${shopApi('/customers')}/${customerId}/credit-bills`,
+    z.object({ success: z.literal(true), data: CustomerCreditBillsSchema }),
   );
   return response.data;
 }

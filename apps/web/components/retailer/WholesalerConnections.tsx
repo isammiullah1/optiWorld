@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { PageHeading } from '@/components/PageHeading';
+import { shopPagePath } from '@/lib/shop-scope';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -332,14 +333,14 @@ export function WholesalerConnections(): React.ReactElement {
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <Link
-                    href={`/retailer/wholesalers/${row.wholesalerOrgId}/catalog`}
+                    href={shopPagePath(`/retailer/wholesalers/${row.wholesalerOrgId}/catalog`)}
                     className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-action px-4 text-sm font-semibold text-white"
                   >
                     <Eye size={16} aria-hidden="true" />
                     Open catalog
                   </Link>
                   <Link
-                    href={`/retailer/orders?wholesaler=${row.wholesalerOrgId}`}
+                    href={shopPagePath(`/retailer/orders?wholesaler=${row.wholesalerOrgId}`)}
                     className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-semibold text-ink"
                   >
                     <ClipboardList size={16} aria-hidden="true" />

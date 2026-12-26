@@ -13,10 +13,10 @@ import {
 import { AppError } from '../lib/errors.js';
 import { isShopOwner, requiredShopOrgId } from '../lib/shop-org.js';
 import { styleSheet } from '../lib/sheet-table.js';
-import { pdfWhen, renderTablePdf } from '../lib/text-pdf.js';
+import { renderTablePdf } from '../lib/text-pdf.js';
 import { getCustomerReport } from './customer-report.js';
 import { getAgingReport } from './ledger.service.js';
-import { labExpenseByInvoice } from './lab-bills.service.js';
+import { labExpenseByInvoice, labExpenseRowsForInvoices } from './lab-bills.service.js';
 import { invoiceActivityMap } from './record-activity.js';
 import {
   addCustomerSheets,
@@ -27,6 +27,7 @@ import {
   salesPdfTables,
 } from './report-sheets.js';
 import {
+  marginOf,
   salesSections,
   type ReturnSectionInput,
   type SaleSectionInput,
@@ -134,16 +135,32 @@ export async function getSalesReport(
   }
   const activeInvoices = invoices.filter((invoice) => invoice.cancelledAt === null);
   const activeIds = activeInvoices.map((invoice) => invoice.id);
-  const [labExpense, cashiers, returns] = await Promise.all([
+  const invoiceIds = invoices.map((invoice) => invoice.id);
+  const [labExpense, labExpenseRows, cashiers, returns] = await Promise.all([
     owner
-      ? labExpenseByInvoice(activeIds)
+      ? labExpenseByInvoice(invoiceIds)
       : Promise.resolve(new Map<string, { issued: number; pending: number }>()),
+    owner
+      ? labExpenseRowsForInvoices(
+          orgId,
+          activeInvoices.map((invoice) => ({
+            id: invoice.id,
+            invoiceNumber: invoice.invoiceNumber,
+            issuedAt: invoice.issuedAt,
+            customerName: invoice.customer.name,
+          })),
+        )
+      : Promise.resolve(null),
     loadCashiers(orgId, activeIds),
     loadReturns(orgId, range),
   ]);
   let labIssued = 0;
   let labPending = 0;
-  for (const value of labExpense.values()) {
+  for (const invoiceId of activeIds) {
+    const value = labExpense.get(invoiceId);
+    if (!value) {
+      continue;
+    }
     labIssued += value.issued;
     labPending += value.pending;
   }
@@ -221,6 +238,7 @@ export async function getSalesReport(
     costIncurred: owner ? centsToMoney(costIncurred) : null,
     labExpense: owner ? centsToMoney(labIssued) : null,
     labExpensePending: owner ? centsToMoney(labPending) : null,
+    labExpenseRows: owner ? labExpenseRows : null,
     profit: owner ? centsToMoney(revenue - costIncurred - labIssued) : null,
     profitRows: activeInvoices.map((invoice) => {
       let lineCost = 0;
@@ -264,6 +282,7 @@ export async function getSalesReport(
       gender: invoice.customer.gender,
       products: [...new Set(invoice.items.map((item) => item.productName))],
       total: centsToMoney(cents(invoice.total)),
+      ...invoiceBreakdown(invoice, owner, labExpense),
       outstanding: outstandingOf(invoice),
       paymentType: invoice.paymentType,
       status: invoice.status,
@@ -583,6 +602,7 @@ export async function exportReportWorkbook(
   const workbook = new ExcelJS.Workbook();
   if (reportType === 'SALES') {
     const report = await getSalesReport(auth, from, to);
+    const owner = report.profit !== null;
     const summary = workbook.addWorksheet('Summary');
     summary.columns = [
       { header: 'Item', key: 'item', width: 28 },
@@ -607,16 +627,40 @@ export async function exportReportWorkbook(
       { header: 'Customer', key: 'customer', width: 28 },
       { header: 'Status', key: 'status', width: 12 },
       { header: 'Payment', key: 'payment', width: 16 },
-      { header: 'Total', key: 'total', width: 14 },
+      { header: 'Date', key: 'date', width: 14 },
+      { header: 'Sale', key: 'sale', width: 14 },
+      { header: 'Discount', key: 'discount', width: 14 },
+      { header: 'Cash', key: 'cash', width: 14 },
+      { header: 'Credit', key: 'credit', width: 14 },
+      ...(owner
+        ? [
+            { header: 'Cost', key: 'cost', width: 14 },
+            { header: 'Lab expense', key: 'labExpense', width: 14 },
+            { header: 'Profit', key: 'profit', width: 14 },
+            { header: 'Margin %', key: 'margin', width: 12 },
+          ]
+        : []),
       { header: 'Issued', key: 'issued', width: 22 },
     ];
     for (const row of report.invoices) {
       invoices.addRow({
         invoice: row.invoiceNumber,
         customer: row.customerName,
-        status: row.status,
+        status: invoiceExportStatus(row),
         payment: row.paymentType,
-        total: row.total,
+        date: row.issuedAt.slice(0, 10),
+        sale: row.total,
+        discount: row.discount,
+        cash: row.cash,
+        credit: row.credit,
+        ...(owner
+          ? {
+              cost: ownerExportCost(row.cost, row.costMissing),
+              labExpense: row.labExpense ?? '',
+              profit: row.profit ?? '',
+              margin: row.margin ?? '',
+            }
+          : {}),
         issued: row.issuedAt,
       });
     }
@@ -711,6 +755,7 @@ export async function exportReportPdf(
 ): Promise<{ filename: string; body: Buffer }> {
   if (reportType === 'SALES') {
     const report = await getSalesReport(auth, from, to);
+    const owner = report.profit !== null;
     return {
       filename: 'sales-report.pdf',
       body: renderTablePdf({
@@ -737,16 +782,38 @@ export async function exportReportPdf(
           },
           {
             heading: 'Invoices',
-            columns: ['Invoice', 'Customer', 'Status', 'Payment', 'Total', 'Issued'],
-            widths: [0.7, 1.8, 0.9, 1, 0.9, 1.2],
+            columns: [
+              'Invoice',
+              'Customer',
+              'Status',
+              'Date',
+              'Sale',
+              'Discount',
+              'Cash',
+              'Credit',
+              ...(owner ? ['Cost', 'Lab expense', 'Profit', 'Margin %'] : []),
+            ],
+            widths: owner
+              ? [0.6, 1.3, 0.7, 0.8, 0.7, 0.7, 0.7, 0.7, 0.7, 0.8, 0.7, 0.6]
+              : [0.7, 1.8, 0.9, 1, 0.9, 0.9, 0.9, 0.9],
             empty: 'No invoices in this range.',
             rows: report.invoices.map((row) => [
               String(row.invoiceNumber),
               row.customerName,
-              row.status,
-              row.paymentType,
+              invoiceExportStatus(row),
+              row.issuedAt.slice(0, 10),
               row.total,
-              pdfWhen(row.issuedAt),
+              row.discount,
+              row.cash,
+              row.credit,
+              ...(owner
+                ? [
+                    ownerExportCost(row.cost, row.costMissing),
+                    row.labExpense ?? '',
+                    row.profit ?? '',
+                    row.margin ?? '',
+                  ]
+                : []),
             ]),
           },
           ...salesPdfTables(report),
@@ -916,6 +983,60 @@ function eachDay(range: Range): string[] {
   return days;
 }
 
+function invoiceBreakdown(
+  invoice: {
+    id: string;
+    total: { toFixed: (digits: number) => string };
+    discount: { toFixed: (digits: number) => string };
+    paymentType: string;
+    status: 'PAID' | 'CREDIT';
+    payments: readonly { amount: { toFixed: (digits: number) => string } }[];
+    items: readonly {
+      quantity: number;
+      inventoryBatch: { costPrice: { toFixed: (digits: number) => string } } | null;
+    }[];
+  },
+  owner: boolean,
+  labExpense: ReadonlyMap<string, { issued: number; pending: number }>,
+): {
+  discount: string;
+  cash: string;
+  credit: string;
+  cost: string | null;
+  labExpense: string | null;
+  profit: string | null;
+  margin: string | null;
+  costMissing: boolean;
+} {
+  const sale = cents(invoice.total);
+  const paid = invoice.payments.reduce((sum, payment) => sum + cents(payment.amount), 0);
+  const onCredit = invoice.paymentType === 'CREDIT' || invoice.status === 'CREDIT';
+  const creditPart = onCredit ? Math.max(0, sale - Math.min(paid, sale)) : 0;
+  const cashPart = sale - creditPart;
+  let lineCost = 0;
+  let costMissing = false;
+  for (const item of invoice.items) {
+    const unitCost = item.inventoryBatch ? cents(item.inventoryBatch.costPrice) : 0;
+    if (unitCost > 0) {
+      lineCost += item.quantity * unitCost;
+    } else {
+      costMissing = true;
+    }
+  }
+  const lab = labExpense.get(invoice.id) ?? { issued: 0, pending: 0 };
+  const profit = sale - lineCost - lab.issued;
+  return {
+    discount: centsToMoney(cents(invoice.discount)),
+    cash: centsToMoney(cashPart),
+    credit: centsToMoney(creditPart),
+    cost: owner ? centsToMoney(lineCost) : null,
+    labExpense: owner ? centsToMoney(lab.issued) : null,
+    profit: owner ? centsToMoney(profit) : null,
+    margin: owner ? marginOf(profit, sale) : null,
+    costMissing: owner ? costMissing : false,
+  };
+}
+
 function outstandingOf(invoice: {
   status: 'PAID' | 'CREDIT';
   total: { toFixed: (digits: number) => string };
@@ -926,6 +1047,27 @@ function outstandingOf(invoice: {
   }
   const paid = invoice.payments.reduce((sum, payment) => sum + cents(payment.amount), 0);
   return centsToMoney(Math.max(0, cents(invoice.total) - paid));
+}
+
+function invoiceExportStatus(invoice: {
+  status: 'PAID' | 'CREDIT';
+  cancelled: boolean;
+  removed: boolean;
+}): string {
+  if (invoice.removed) {
+    return 'Removed';
+  }
+  if (invoice.cancelled) {
+    return 'Cancelled';
+  }
+  return invoice.status === 'PAID' ? 'Paid' : 'Credit';
+}
+
+function ownerExportCost(cost: string | null, missing: boolean): string {
+  if (cost === null) {
+    return '';
+  }
+  return missing ? `${cost} (no cost price)` : cost;
 }
 
 function cents(value: { toFixed: (digits: number) => string }): number {

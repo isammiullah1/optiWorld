@@ -3,7 +3,10 @@
 import type { AlertType, WholesalerDashboard as DashboardData } from '@optiworld/shared';
 import {
   ArrowUpRight,
+  Banknote,
+  BarChart3,
   Bell,
+  BookOpen,
   Calendar,
   Check,
   ClipboardList,
@@ -13,9 +16,11 @@ import {
   PackageCheck,
   Plus,
   Receipt,
+  ScrollText,
   Tags,
   Truck,
   Users,
+  type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
@@ -57,6 +62,23 @@ const PIPELINE = [
     mark: 'bg-[var(--ow-navy-soft)] text-navy',
   },
 ] as const;
+
+const SHOP_SHORTCUTS: readonly {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  adminOnly?: boolean;
+}[] = [
+  { href: '/wholesaler/customers', label: 'Customers', icon: Users },
+  { href: '/wholesaler/sales', label: 'Sales', icon: Banknote },
+  { href: '/wholesaler/sales/reports', label: 'Reports', icon: BarChart3 },
+  { href: '/wholesaler/inventory', label: 'Inventory', icon: Package },
+  { href: '/wholesaler/ledger', label: 'Ledger', icon: BookOpen, adminOnly: true },
+  { href: '/wholesaler/alerts', label: 'Alerts', icon: Bell },
+  { href: '/wholesaler/deliveries', label: 'Deliveries', icon: Truck },
+  { href: '/wholesaler/khaata', label: 'Khaata', icon: ScrollText, adminOnly: true },
+  { href: '/wholesaler/lab-orders', label: 'Orders in Lab', icon: Clock },
+];
 
 export function WholesalerDashboard(): React.ReactElement {
   const router = useRouter();
@@ -133,6 +155,28 @@ export function WholesalerDashboard(): React.ReactElement {
           </Link>
         </div>
       </div>
+      <section className="ow-glass-card grid gap-3 p-3" aria-label="Shop shortcuts">
+        <p className="text-sm font-medium text-ink">Shop</p>
+        <div className="grid grid-cols-3 gap-3">
+          {SHOP_SHORTCUTS.filter((item) => !item.adminOnly || session?.user.role === 'ADMIN').map(
+            (item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="flex min-h-[5.5rem] flex-col items-center justify-center gap-2 rounded-xl border border-line bg-white px-2 py-3 text-center"
+                >
+                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-action-soft text-action">
+                    <Icon size={18} aria-hidden="true" />
+                  </span>
+                  <span className="text-sm font-medium text-ink">{item.label}</span>
+                </Link>
+              );
+            },
+          )}
+        </div>
+      </section>
       <section className="grid gap-2" aria-label="Order book">
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           {PIPELINE.map((stage) => {

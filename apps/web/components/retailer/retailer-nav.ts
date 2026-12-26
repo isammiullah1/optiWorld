@@ -49,11 +49,18 @@ export const RETAILER_SECTIONS: readonly {
         feature: 'billing',
       },
       {
+        href: '/retailer/pending-orders',
+        label: 'Pending orders',
+        icon: ClipboardList,
+        feature: 'billing',
+      },
+      {
         href: '/retailer/lab-orders',
         label: 'Orders in Lab',
         icon: Clock,
         feature: 'billing',
       },
+      { href: '/retailer/deliveries', label: 'Deliveries', icon: Truck, feature: 'labJobs' },
       {
         href: '/retailer/lab-services',
         label: 'Lab services',
@@ -70,6 +77,7 @@ export const RETAILER_SECTIONS: readonly {
       { href: '/retailer/inventory', label: 'Inventory', icon: Package, feature: 'inventory' },
       { href: '/retailer/bill-pad', label: 'Bill pad', icon: ScrollText, feature: 'billPad' },
       { href: '/retailer/ledger', label: 'Ledger', icon: BookOpen, ownerOnly: true },
+      { href: '/retailer/khaata', label: 'Khaata', icon: ScrollText, ownerOnly: true },
     ],
   },
   {
@@ -97,7 +105,6 @@ export const RETAILER_SECTIONS: readonly {
         icon: Receipt,
         feature: 'labJobs',
       },
-      { href: '/retailer/deliveries', label: 'Deliveries', icon: Truck, feature: 'labJobs' },
       { href: '/retailer/alerts', label: 'Alerts', icon: Bell, badge: 'alerts', feature: 'alerts' },
     ],
   },

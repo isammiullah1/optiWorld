@@ -1,5 +1,7 @@
 import { SYNC_PUSH_BATCH_SIZE } from '../constants/index.js';
 import type { InvoiceStatus, PaymentMethod } from '../enums/index.js';
+import { billHoldsHandover } from '../schemas/pending-orders.js';
+import type { CustomerSearchHit } from '../schemas/pos-billing.js';
 import type {
   CustomerCache,
   InventoryCache,
@@ -215,6 +217,7 @@ export type CartSaleInput = {
   amountReceived?: string;
   deliveryAddress?: string;
   deliveryCharge?: string;
+  handoverPending?: boolean;
   labJob?: PosInvoice['labJob'];
   billLabOrgId?: string;
   assignAllToLab?: boolean;
@@ -387,9 +390,38 @@ export function createCartSale(input: CartSaleInput): LocalSaleResult {
     ...(input.billLabOrgId ? { billLabOrgId: input.billLabOrgId } : {}),
     ...(input.assignAllToLab ? { assignAllToLab: true } : {}),
     ...(input.sendPrescriptionToLab ? { sendPrescriptionToLab: true } : {}),
+    ...(billHoldsHandover({
+      handoverPending: input.handoverPending,
+      sendPrescriptionToLab: input.sendPrescriptionToLab,
+      assignAllToLab: input.assignAllToLab,
+      deliveryAddress: input.deliveryAddress,
+      items: input.items,
+    })
+      ? { handoverPending: true }
+      : {}),
   };
 
   return { ok: true, invoice, batches: working };
+}
+
+/** Older device caches only stored name and phone. A later pull must refill bill details. */
+export function customerCacheMissingBillDetails(customers: readonly CustomerCache[]): boolean {
+  return customers.some((customer) => customer.whatsappNumber === undefined);
+}
+
+export function customerSearchHitFromCache(entry: CustomerCache): CustomerSearchHit {
+  return {
+    id: entry.id,
+    name: entry.name,
+    phone: entry.phone,
+    whatsappNumber: entry.whatsappNumber ?? null,
+    gender: entry.gender ?? null,
+    dateOfBirth: entry.dateOfBirth ?? null,
+    referredBy: entry.referredBy ?? null,
+    creditLimit: entry.creditLimit,
+    outstanding: '0.00',
+    lastPurchaseAt: null,
+  };
 }
 
 export function applyCustomerPull(

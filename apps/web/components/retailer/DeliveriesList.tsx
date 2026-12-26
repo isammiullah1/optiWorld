@@ -6,6 +6,8 @@ import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { Fragment, useEffect, useState } from 'react';
 
+import { shopPagePath } from '@/lib/shop-scope';
+
 import { formatRupee, formatShortDate } from './dashboard-format';
 import { loadDeliveries, markDeliveryDelivered } from './deliveries-api';
 
@@ -168,7 +170,10 @@ export function DeliveriesList(): React.ReactElement {
                 <Fragment key={row.id}>
                   <tr>
                     <td className="px-3 py-2 text-sm text-ink">
-                      <Link href={`/retailer/billing/${row.invoiceId}`} className="text-action">
+                      <Link
+                        href={shopPagePath(`/retailer/billing/${row.invoiceId}`)}
+                        className="text-action"
+                      >
                         #{row.invoiceNumber}
                       </Link>
                     </td>
@@ -185,7 +190,7 @@ export function DeliveriesList(): React.ReactElement {
                     <td className="px-3 py-2 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
-                          href={`/retailer/billing/${row.invoiceId}`}
+                          href={shopPagePath(`/retailer/billing/${row.invoiceId}`)}
                           className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-medium text-action"
                         >
                           <Eye size={16} aria-hidden="true" />

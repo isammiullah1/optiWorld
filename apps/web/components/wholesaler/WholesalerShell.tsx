@@ -176,7 +176,7 @@ export function WholesalerShell({
               item.href !== '/wholesaler/orders' &&
               item.href !== '/wholesaler/catalog' &&
               item.href !== '/wholesaler/retailers' &&
-              allowed(item.feature),
+              canSeeWholesalerNav(item.feature, role, features, item.href),
           ).map((item) => (
             <Link
               key={item.href}

@@ -1,4 +1,5 @@
 import { prisma } from '@optiworld/db';
+import { requiredShopOrgId } from '../lib/shop-org.js';
 import {
   canRedirectLabJob,
   isMarkedDoneNote,
@@ -775,7 +776,10 @@ export async function reopenDispatchedLabJob(
   jobId: string,
   reason: string,
 ): Promise<{ id: string; message: string }> {
-  if (!auth.orgId || (auth.orgType !== 'RETAILER' && auth.orgType !== 'LABORATORY')) {
+  if (
+    !auth.orgId ||
+    (auth.orgType !== 'RETAILER' && auth.orgType !== 'WHOLESALER' && auth.orgType !== 'LABORATORY')
+  ) {
     throw new AppError(403, 'FORBIDDEN', 'A shop or laboratory account is required');
   }
   const orgId = auth.orgId;
@@ -786,7 +790,7 @@ export async function reopenDispatchedLabJob(
   const job = await prisma.labJob.findFirst({
     where: {
       id: jobId,
-      ...(auth.orgType === 'RETAILER' ? { retailerOrgId: auth.orgId } : { labOrgId: auth.orgId }),
+      ...(auth.orgType === 'LABORATORY' ? { labOrgId: auth.orgId } : { retailerOrgId: auth.orgId }),
     },
     select: {
       id: true,
@@ -805,7 +809,7 @@ export async function reopenDispatchedLabJob(
     throw new AppError(409, 'ORDER_LOCKED', 'Only a dispatched job can be reopened');
   }
   const note = `Reopened. ${savedReason}`;
-  const otherOrgId = auth.orgType === 'RETAILER' ? job.labOrgId : job.retailerOrgId;
+  const otherOrgId = auth.orgType === 'LABORATORY' ? job.retailerOrgId : job.labOrgId;
   await prisma.$transaction(async (tx) => {
     await tx.labJob.update({
       where: { id: job.id },
@@ -1403,8 +1407,5 @@ function joinJobNote(current: string | null, reason: string): string {
 }
 
 function requireRetailer(auth: AuthSessionUser): string {
-  if (auth.orgType !== 'RETAILER' || !auth.orgId) {
-    throw new AppError(403, 'FORBIDDEN', 'Only a retailer can use this');
-  }
-  return auth.orgId;
+  return requiredShopOrgId(auth);
 }
