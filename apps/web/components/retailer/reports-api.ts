@@ -32,9 +32,18 @@ export async function loadSalesReport(
   accessToken: string,
   from: string,
   to: string,
+  options: { q?: string; includeOpenHandover?: boolean } = {},
 ): Promise<SalesReport> {
+  const params = new URLSearchParams({ from, to });
+  if (options.includeOpenHandover) {
+    params.set('includeOpenHandover', 'true');
+  }
+  const query = options.q?.trim() ?? '';
+  if (query.length > 0) {
+    params.set('q', query);
+  }
   const response = await getJson(
-    `/api/v1/retailer/reports/sales?from=${from}&to=${to}`,
+    `/api/v1/retailer/reports/sales?${params.toString()}`,
     accessToken,
     SalesResponseSchema,
   );

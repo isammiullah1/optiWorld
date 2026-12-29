@@ -24,6 +24,17 @@ export const ReportRangeQuerySchema = z
     message: 'The start date must be on or before the end date',
   });
 
+export const SalesReportQuerySchema = z
+  .object({
+    from: day,
+    to: day,
+    q: z.string().trim().max(80).optional(),
+    includeOpenHandover: z.enum(['true', 'false']).optional(),
+  })
+  .refine((value) => value.from <= value.to, {
+    message: 'The start date must be on or before the end date',
+  });
+
 export const InventoryReportQuerySchema = ReportRangeQuerySchema.and(
   z.object({
     quietDays: z.coerce.number().int().min(1).max(365).default(60),
@@ -116,6 +127,7 @@ export const SalesReportSchema = z.object({
       removalReason: z.string().nullable(),
       removedBy: z.string().nullable(),
       issuedAt: z.string().datetime(),
+      handoverPending: z.boolean().optional(),
       activity: z.array(RecordActivitySchema).optional(),
     }),
   ),
