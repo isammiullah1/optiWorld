@@ -29,12 +29,14 @@ export type DashboardTarget =
   | 'deliveries'
   | 'ledger'
   | 'sales'
+  | 'pending-orders'
   | { invoiceId: string };
 
 type DashboardScreenProps = {
   userName: string;
   isOwner: boolean;
   canOpenDeliveries: boolean;
+  canOpenPendingOrders: boolean;
   onOpen: (target: DashboardTarget) => void;
 };
 
@@ -42,6 +44,7 @@ export function DashboardScreen({
   userName,
   isOwner,
   canOpenDeliveries,
+  canOpenPendingOrders,
   onOpen,
 }: DashboardScreenProps): React.ReactElement {
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -127,6 +130,22 @@ export function DashboardScreen({
             <AppIcon color={colors.white} name="billing" size={20} />
             <Text style={styles.primaryText}>New bill</Text>
           </Pressable>
+          {canOpenPendingOrders ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Pending orders"
+              style={styles.pendingOrders}
+              onPress={() => onOpen('pending-orders')}
+            >
+              <View style={styles.pendingMark}>
+                <AppIcon color={colors.amber} name="orders" size={20} />
+              </View>
+              <View style={styles.pendingCopy}>
+                <Text style={styles.pendingTitle}>Pending orders</Text>
+                <Text style={styles.pendingDetail}>Bills waiting to be handed over</Text>
+              </View>
+            </Pressable>
+          ) : null}
           <View style={styles.shortcutSection}>
             <DashboardSectionHeading icon="more" title="Shortcuts" inset />
             <View style={styles.grid}>
@@ -421,6 +440,29 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryText: { color: colors.white, fontSize: 16, fontWeight: '600' },
+  pendingOrders: {
+    alignItems: 'center',
+    backgroundColor: glass.cardStrong,
+    borderColor: glass.edge,
+    borderRadius: glass.radius,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 12,
+    minHeight: 56,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  pendingMark: {
+    alignItems: 'center',
+    backgroundColor: colors.amberSoft,
+    borderRadius: 12,
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
+  },
+  pendingCopy: { flex: 1, minWidth: 0 },
+  pendingTitle: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+  pendingDetail: { color: glass.muted, fontSize: 13, marginTop: 2 },
   shortcutSection: {
     backgroundColor: glass.card,
     borderColor: glass.edge,
