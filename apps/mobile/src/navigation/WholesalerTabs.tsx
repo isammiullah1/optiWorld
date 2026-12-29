@@ -213,8 +213,16 @@ export function WholesalerTabs(): ReactElement {
 
 function DashboardRoute(): ReactElement {
   const navigation = useNavigation<BottomTabNavigationProp<WholesalerTabParamList>>();
+  const [allowed, setAllowed] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    void loadAllowedFeatures()
+      .then((features) => setAllowed(new Set(features)))
+      .catch(() => setAllowed(null));
+  }, []);
+  const canOpenPendingOrders = allowed === null || allowed.has('billing');
   return (
     <DashboardHomeScreen
+      canOpenPendingOrders={canOpenPendingOrders}
       onOpenOrder={(orderId) =>
         navigation.navigate('Orders', { screen: 'Detail', params: { orderId } })
       }
@@ -224,6 +232,14 @@ function DashboardRoute(): ReactElement {
           state: {
             index: 0,
             routes: [{ name: 'POS', params: { draftId: freshDraftId() } }],
+          },
+        })
+      }
+      onOpenPendingOrders={() =>
+        navigation.navigate('More', {
+          state: {
+            index: 0,
+            routes: [{ name: 'PendingOrders' }],
           },
         })
       }

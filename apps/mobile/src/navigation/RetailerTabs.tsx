@@ -196,11 +196,13 @@ function HomeRoute(): ReactElement {
       .catch(() => setAllowed(null));
   }, []);
   const canOpenDeliveries = allowed === null || allowed.has('labJobs');
+  const canOpenPendingOrders = allowed === null || allowed.has('billing');
   return (
     <DashboardScreen
       userName={user.name}
       isOwner={user.role === 'OWNER'}
       canOpenDeliveries={canOpenDeliveries}
+      canOpenPendingOrders={canOpenPendingOrders}
       onOpen={(target) => openDashboardTarget(navigation, target)}
     />
   );
@@ -244,6 +246,10 @@ function openDashboardTarget(
   }
   if (target === 'sales') {
     openMoreFromOutside(navigation, 'Sales');
+    return;
+  }
+  if (target === 'pending-orders') {
+    openMoreFromOutside(navigation, 'PendingOrders');
     return;
   }
   navigation.navigate('Bills', { screen: 'Receipt', params: { invoiceId: target.invoiceId } });
@@ -521,6 +527,14 @@ function MoreMenuRoute(): ReactElement {
           icon: 'orders' as const,
           label: 'Orders',
           onPress: () => navigation.navigate('Orders'),
+        }
+      : null,
+    show('billing')
+      ? {
+          section: 'Operations',
+          icon: 'orders' as const,
+          label: 'Pending orders',
+          onPress: () => navigation.navigate('PendingOrders'),
         }
       : null,
     show('billing')
