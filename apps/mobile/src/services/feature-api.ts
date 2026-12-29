@@ -143,8 +143,20 @@ export function saveShopLabOrderNotes(
   );
 }
 
-export function loadShopSales(from: string, to: string): Promise<SalesReport> {
-  return getData(shopApi(`/reports/sales?from=${from}&to=${to}`), SalesReportSchema);
+export function loadShopSales(
+  from: string,
+  to: string,
+  options: { q?: string; includeOpenHandover?: boolean } = {},
+): Promise<SalesReport> {
+  const params = new URLSearchParams({ from, to });
+  if (options.includeOpenHandover) {
+    params.set('includeOpenHandover', 'true');
+  }
+  const query = options.q?.trim() ?? '';
+  if (query.length > 0) {
+    params.set('q', query);
+  }
+  return getData(shopApi(`/reports/sales?${params.toString()}`), SalesReportSchema);
 }
 
 export function loadShopLedger(): Promise<LedgerSummary> {

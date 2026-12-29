@@ -101,7 +101,7 @@ export function SalesScreen({
   const promptMaxHeight = Math.max(320, screen.height - 48);
 
   const reload = useCallback((): void => {
-    void loadShopSales(from, to)
+    void loadShopSales(from, to, { includeOpenHandover: true, q: query })
       .then((next) => {
         setReport(next);
         setError(null);
@@ -109,12 +109,17 @@ export function SalesScreen({
       .catch((caught: unknown) =>
         setError(caught instanceof Error ? caught.message : 'Sales could not be loaded'),
       );
-  }, [from, to]);
+  }, [from, query, to]);
 
   useEffect(() => {
-    setReport(null);
-    reload();
-  }, [reload]);
+    const handle = setTimeout(
+      () => {
+        reload();
+      },
+      query.trim().length > 0 ? 250 : 0,
+    );
+    return () => clearTimeout(handle);
+  }, [query, reload]);
 
   useFocusEffect(
     useCallback(() => {
@@ -267,6 +272,15 @@ export function SalesScreen({
         </View>
         {report ? <SalesSummaryTags report={report} /> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
+        <Text style={styles.hint}>
+          Bills waiting for handover stay in this list. Search by invoice number to find a sale from
+          another date.
+        </Text>
+        {rows.length === 0 && report ? (
+          <Text style={styles.hint}>
+            No sales match these filters. Search by invoice number to find a bill from another date.
+          </Text>
+        ) : null}
         {visible.map((invoice, index) => {
           const paid = paidOf(invoice.total, invoice.outstanding);
           return (
@@ -290,6 +304,7 @@ export function SalesScreen({
                   {saleDateLabel(invoice.issuedAt)} ·{' '}
                   {invoice.paymentType === 'CREDIT' ? 'Credit' : 'Cash'} ·{' '}
                   {invoice.removed ? 'Removed' : invoice.cancelled ? 'Cancelled' : invoice.status}
+                  {invoice.handoverPending ? ' · Waiting for handover' : ''}
                 </Text>
                 <Text style={styles.hint}>{invoice.products.join(', ') || 'No products'}</Text>
                 <Text style={styles.hint}>

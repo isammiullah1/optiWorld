@@ -22,6 +22,7 @@ export function PendingOrdersScreen({
   const [openId, setOpenId] = useState<string | null>(null);
   const [amount, setAmount] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [handedOver, setHandedOver] = useState<string | null>(null);
 
   const refresh = useCallback(async (): Promise<void> => {
     try {
@@ -50,6 +51,9 @@ export function PendingOrdersScreen({
       });
       setOpenId(null);
       setAmount('');
+      setHandedOver(
+        `Invoice #${order.invoiceNumber} is in Sales. Search Sales by that invoice number.`,
+      );
       await refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The order could not be handed over');
@@ -61,9 +65,11 @@ export function PendingOrdersScreen({
   return (
     <ScreenScaffold title="Pending orders" onBack={onBack}>
       <Text style={styles.lead}>
-        Bills that are not handed over yet. Credit still due {creditDue}.
+        Bills that are not handed over yet. Each one is already a sale. After handover, find it in
+        Sales by invoice number. Credit still due {creditDue}.
       </Text>
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {handedOver ? <Text style={styles.lead}>{handedOver}</Text> : null}
       {orders.length === 0 ? (
         <View style={styles.card}>
           <Text style={styles.title}>No pending orders</Text>

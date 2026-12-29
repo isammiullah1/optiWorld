@@ -37,21 +37,33 @@ export function SalesReport({
   const [exporting, setExporting] = useState(false);
   const [revenueOpen, setRevenueOpen] = useState(false);
   const [saleOpen, setSaleOpen] = useState(false);
+  const [saleQuery, setSaleQuery] = useState('');
+  const salesView = view === 'sales';
 
   useEffect(() => {
     if (!token || from > to) {
       return;
     }
-    setReport(null);
-    void loadSalesReport(token, from, to)
-      .then((next) => {
-        setReport(next);
-        setError(null);
-      })
-      .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : 'The sales report could not be loaded');
-      });
-  }, [from, to, token]);
+    const handle = window.setTimeout(
+      () => {
+        void loadSalesReport(token, from, to, {
+          includeOpenHandover: salesView,
+          q: salesView ? saleQuery : undefined,
+        })
+          .then((next) => {
+            setReport(next);
+            setError(null);
+          })
+          .catch((caught: unknown) => {
+            setError(
+              caught instanceof Error ? caught.message : 'The sales report could not be loaded',
+            );
+          });
+      },
+      salesView && saleQuery.trim().length > 0 ? 250 : 0,
+    );
+    return () => window.clearTimeout(handle);
+  }, [from, to, token, salesView, saleQuery]);
 
   return (
     <div className="grid min-w-0 max-w-full gap-4">
@@ -61,7 +73,7 @@ export function SalesReport({
         subtitle={
           view === 'reports'
             ? 'Invoices, daily summary, products, categories, and payment mix for this shop.'
-            : 'Invoices for this shop.'
+            : 'Invoices for this shop. Bills waiting for handover stay listed, and search finds a sale by invoice number even outside these dates.'
         }
       />
       {view === 'sales' && report ? (
@@ -84,6 +96,7 @@ export function SalesReport({
           to={to}
           token={token}
           canEdit={isShopOwnerRole(session?.user.role)}
+          onQuery={setSaleQuery}
           onRange={(nextFrom, nextTo) => {
             setFrom(nextFrom);
             setTo(nextTo);
@@ -92,7 +105,10 @@ export function SalesReport({
             if (!token) {
               return;
             }
-            void loadSalesReport(token, from, to)
+            void loadSalesReport(token, from, to, {
+              includeOpenHandover: true,
+              q: saleQuery,
+            })
               .then((next) => {
                 setReport(next);
                 setError(null);

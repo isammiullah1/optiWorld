@@ -58,10 +58,39 @@ const MONTH_LABELS = [
 
 type Range = { from: string; to: string; start: Date; end: Date };
 
+export type SalesReportOptions = {
+  q?: string;
+  includeOpenHandover?: boolean;
+};
+
+const salesInvoiceSelect = {
+  id: true,
+  invoiceNumber: true,
+  status: true,
+  paymentType: true,
+  total: true,
+  discount: true,
+  issuedAt: true,
+  handoverPending: true,
+  customer: { select: { id: true, name: true, gender: true } },
+  payments: { select: { amount: true } },
+  cancelledAt: true,
+  items: {
+    select: {
+      productName: true,
+      quantity: true,
+      unitPrice: true,
+      prescription: true,
+      inventoryBatch: { select: { costPrice: true, category: true } },
+    },
+  },
+} as const;
+
 export async function getSalesReport(
   auth: AuthSessionUser,
   from: string,
   to: string,
+  options: SalesReportOptions = {},
 ): Promise<SalesReport> {
   const orgId = requiredRetailerOrgId(auth);
   const range = parseRange(from, to);
@@ -72,27 +101,7 @@ export async function getSalesReport(
         issuedAt: { gte: range.start, lt: range.end },
         ...excludeOpeningCredit,
       },
-      select: {
-        id: true,
-        invoiceNumber: true,
-        status: true,
-        paymentType: true,
-        total: true,
-        discount: true,
-        issuedAt: true,
-        customer: { select: { id: true, name: true, gender: true } },
-        payments: { select: { amount: true } },
-        cancelledAt: true,
-        items: {
-          select: {
-            productName: true,
-            quantity: true,
-            unitPrice: true,
-            prescription: true,
-            inventoryBatch: { select: { costPrice: true, category: true } },
-          },
-        },
-      },
+      select: salesInvoiceSelect,
       orderBy: { issuedAt: 'desc' },
     }),
     prisma.invoice.findMany({
@@ -274,28 +283,151 @@ export async function getSalesReport(
     toReceive: centsToMoney(toReceive),
     daily: [...byDay.entries()].map(([date, total]) => ({ date, total: centsToMoney(total) })),
     topProducts,
-    invoices: invoices.map((invoice) => ({
-      id: invoice.id,
-      invoiceNumber: invoice.invoiceNumber,
-      customerId: invoice.customer.id,
-      customerName: invoice.customer.name,
-      gender: invoice.customer.gender,
-      products: [...new Set(invoice.items.map((item) => item.productName))],
-      total: centsToMoney(cents(invoice.total)),
-      ...invoiceBreakdown(invoice, owner, labExpense),
-      outstanding: outstandingOf(invoice),
-      paymentType: invoice.paymentType,
-      status: invoice.status,
-      hasPrescription: invoice.items.some((item) => item.prescription !== null),
-      cancelled: invoice.cancelledAt !== null,
-      removed: removals.has(invoice.id),
-      removalReason: removals.get(invoice.id)?.reason ?? null,
-      removedBy: removals.get(invoice.id)?.by ?? null,
-      issuedAt: invoice.issuedAt.toISOString(),
-      activity: activity.get(invoice.id) ?? [],
-    })),
+    invoices: await listSalesInvoices({
+      orgId,
+      owner,
+      periodInvoices: invoices,
+      periodRows: invoices.map((invoice) =>
+        toSalesInvoiceRow(invoice, owner, labExpense, removals, activity),
+      ),
+      range,
+      options,
+    }),
     ...salesSections(owner, sectionBills, returns),
   };
+}
+
+type SalesInvoiceRecord = {
+  id: string;
+  invoiceNumber: number;
+  status: 'PAID' | 'CREDIT';
+  paymentType: SalesReport['invoices'][number]['paymentType'];
+  total: { toFixed: (digits: number) => string };
+  discount: { toFixed: (digits: number) => string };
+  issuedAt: Date;
+  handoverPending: boolean;
+  cancelledAt: Date | null;
+  customer: {
+    id: string;
+    name: string;
+    gender: SalesReport['invoices'][number]['gender'];
+  };
+  payments: readonly { amount: { toFixed: (digits: number) => string } }[];
+  items: readonly {
+    productName: string;
+    quantity: number;
+    unitPrice: { toFixed: (digits: number) => string };
+    prescription: unknown;
+    inventoryBatch: {
+      costPrice: { toFixed: (digits: number) => string };
+      category: string;
+    } | null;
+  }[];
+};
+
+function toSalesInvoiceRow(
+  invoice: SalesInvoiceRecord,
+  owner: boolean,
+  labExpense: ReadonlyMap<string, { issued: number; pending: number }>,
+  removals: ReadonlyMap<string, { reason: string | null; by: string | null }>,
+  activity: ReadonlyMap<string, SalesReport['invoices'][number]['activity']>,
+): SalesReport['invoices'][number] {
+  return {
+    id: invoice.id,
+    invoiceNumber: invoice.invoiceNumber,
+    customerId: invoice.customer.id,
+    customerName: invoice.customer.name,
+    gender: invoice.customer.gender,
+    products: [...new Set(invoice.items.map((item) => item.productName))],
+    total: centsToMoney(cents(invoice.total)),
+    ...invoiceBreakdown(invoice, owner, labExpense),
+    outstanding: outstandingOf(invoice),
+    paymentType: invoice.paymentType,
+    status: invoice.status,
+    hasPrescription: invoice.items.some((item) => item.prescription !== null),
+    cancelled: invoice.cancelledAt !== null,
+    removed: removals.has(invoice.id),
+    removalReason: removals.get(invoice.id)?.reason ?? null,
+    removedBy: removals.get(invoice.id)?.by ?? null,
+    issuedAt: invoice.issuedAt.toISOString(),
+    handoverPending: invoice.handoverPending,
+    activity: activity.get(invoice.id) ?? [],
+  };
+}
+
+async function listSalesInvoices(input: {
+  orgId: string;
+  owner: boolean;
+  periodInvoices: readonly SalesInvoiceRecord[];
+  periodRows: SalesReport['invoices'];
+  range: Range;
+  options: SalesReportOptions;
+}): Promise<SalesReport['invoices']> {
+  const needle = input.options.q?.trim() ?? '';
+  if (!input.options.includeOpenHandover && needle.length === 0) {
+    return input.periodRows;
+  }
+  const periodIds = new Set(input.periodInvoices.map((invoice) => invoice.id));
+  const extra = await prisma.invoice.findMany({
+    where: {
+      orgId: input.orgId,
+      ...excludeOpeningCredit,
+      OR: [{ issuedAt: { lt: input.range.start } }, { issuedAt: { gte: input.range.end } }],
+      ...(needle.length === 0 ? { handoverPending: true, cancelledAt: null } : {}),
+    },
+    select: salesInvoiceSelect,
+    orderBy: { issuedAt: 'desc' },
+  });
+  const matched = extra.filter((invoice) => {
+    if (periodIds.has(invoice.id)) {
+      return false;
+    }
+    if (
+      input.options.includeOpenHandover &&
+      invoice.handoverPending &&
+      invoice.cancelledAt === null
+    ) {
+      return true;
+    }
+    return needle.length > 0 && salesInvoiceMatches(invoice, needle);
+  });
+  if (matched.length === 0) {
+    return input.periodRows;
+  }
+  const extraIds = matched.map((invoice) => invoice.id);
+  const [labExpense, removals, activity] = await Promise.all([
+    input.owner
+      ? labExpenseByInvoice(extraIds)
+      : Promise.resolve(new Map<string, { issued: number; pending: number }>()),
+    loadRemovalNotes(input.orgId, extraIds),
+    invoiceActivityMap(
+      input.orgId,
+      extraIds,
+      new Map(
+        matched.map((invoice) => [
+          invoice.id,
+          invoice.items.map((item) => `${item.productName} × ${item.quantity}`),
+        ]),
+      ),
+    ),
+  ]);
+  return [
+    ...input.periodRows,
+    ...matched.map((invoice) =>
+      toSalesInvoiceRow(invoice, input.owner, labExpense, removals, activity),
+    ),
+  ].sort((left, right) => right.issuedAt.localeCompare(left.issuedAt));
+}
+
+function salesInvoiceMatches(invoice: SalesInvoiceRecord, needle: string): boolean {
+  const query = needle.toLowerCase();
+  if (String(invoice.invoiceNumber).includes(query)) {
+    return true;
+  }
+  if (invoice.customer.name.toLowerCase().includes(query)) {
+    return true;
+  }
+  return invoice.items.some((item) => item.productName.toLowerCase().includes(query));
 }
 
 export async function getInventoryReport(

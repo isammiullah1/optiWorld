@@ -59,6 +59,7 @@ export function SalesInvoiceList({
   canEdit,
   onRange,
   onChanged,
+  onQuery,
 }: {
   invoices: readonly Sale[];
   from: string;
@@ -67,6 +68,7 @@ export function SalesInvoiceList({
   canEdit: boolean;
   onRange: (from: string, to: string) => void;
   onChanged: () => void;
+  onQuery?: (query: string) => void;
 }): React.ReactElement {
   const [draft, setDraft] = useState<Filters>({
     query: '',
@@ -151,6 +153,7 @@ export function SalesInvoiceList({
                   const query = event.target.value;
                   setDraft((current) => ({ ...current, query }));
                   setApplied((current) => ({ ...current, query }));
+                  onQuery?.(query);
                 }}
                 placeholder="Name, invoice number, or product"
                 className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none"
@@ -266,7 +269,9 @@ export function SalesInvoiceList({
       ) : null}
       {rows.length === 0 ? (
         <p className="px-3 py-6 text-center text-sm text-ink2">
-          {showDeleted ? 'No deleted bills in this range.' : 'No sales match these filters.'}
+          {showDeleted
+            ? 'No deleted bills in this range.'
+            : 'No sales match these filters. Search by invoice number to find a bill from another date.'}
         </p>
       ) : (
         <>
@@ -449,6 +454,9 @@ function SaleRow({
           {invoice.products.length > 0 ? (
             <p className="break-words text-xs text-ink3">{invoice.products.join(', ')}</p>
           ) : null}
+          {invoice.handoverPending ? (
+            <p className="text-xs font-medium text-amber">Waiting for handover</p>
+          ) : null}
         </td>
         <td className="px-2 py-2 align-top">
           <SaleStatus invoice={invoice} />
@@ -552,6 +560,9 @@ function SaleCard({
           </Link>
           {invoice.products.length > 0 ? (
             <p className="break-words text-xs text-ink3">{invoice.products.join(', ')}</p>
+          ) : null}
+          {invoice.handoverPending ? (
+            <p className="text-xs font-medium text-amber">Waiting for handover</p>
           ) : null}
         </div>
         <p className="text-sm text-ink2">{formatShortDate(invoice.issuedAt)}</p>
@@ -871,10 +882,12 @@ function GenderFilter({
 
 function matches(invoice: Sale, filters: Filters): boolean {
   const day = invoice.issuedAt.slice(0, 10);
-  if (filters.from && day < filters.from) {
+  const query = filters.query.trim();
+  const keepOutsideRange = invoice.handoverPending || query.length > 0;
+  if (!keepOutsideRange && filters.from && day < filters.from) {
     return false;
   }
-  if (filters.to && day > filters.to) {
+  if (!keepOutsideRange && filters.to && day > filters.to) {
     return false;
   }
   if (filters.gender && invoice.gender !== filters.gender) {
@@ -895,14 +908,14 @@ function matches(invoice: Sale, filters: Filters): boolean {
   if (max !== null && total > max) {
     return false;
   }
-  const query = filters.query.trim().toLowerCase();
-  if (!query) {
+  const needle = query.toLowerCase();
+  if (!needle) {
     return true;
   }
   const haystack = [invoice.customerName, String(invoice.invoiceNumber), ...invoice.products]
     .join(' ')
     .toLowerCase();
-  return haystack.includes(query);
+  return haystack.includes(needle);
 }
 
 function paymentFilterClass(payment: PaymentFilter, selected: boolean): string {

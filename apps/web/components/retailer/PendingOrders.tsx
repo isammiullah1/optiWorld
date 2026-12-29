@@ -22,6 +22,7 @@ export function PendingOrders(): React.ReactElement {
   const [openId, setOpenId] = useState<string | null>(null);
   const [amount, setAmount] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [handedOver, setHandedOver] = useState<string | null>(null);
 
   async function reload(): Promise<void> {
     if (!token) {
@@ -77,6 +78,9 @@ export function PendingOrders(): React.ReactElement {
       });
       setOpenId(null);
       setAmount('');
+      setHandedOver(
+        `Invoice #${order.invoiceNumber} is in Sales. It was issued on ${formatShortDate(order.issuedAt)}. Search Sales by that invoice number.`,
+      );
       await reload();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The order could not be handed over.');
@@ -92,8 +96,9 @@ export function PendingOrders(): React.ReactElement {
         title="Pending orders"
         subtitle={
           <>
-            Bills that are not handed over yet. Collect any remaining balance on the bill, then mark
-            the order handed over. Credit still due {formatRupee(creditDue)}.
+            Bills that are not handed over yet. Each one is already a sale. Collect any remaining
+            balance on the bill, then mark the order handed over. After handover, find it in Sales
+            by invoice number. Credit still due {formatRupee(creditDue)}.
           </>
         }
       />
@@ -103,6 +108,11 @@ export function PendingOrders(): React.ReactElement {
           className="rounded-xl border border-line bg-white px-4 py-3 text-sm text-danger"
         >
           {error}
+        </p>
+      ) : null}
+      {handedOver ? (
+        <p className="rounded-xl border border-line bg-white px-4 py-3 text-sm text-ink">
+          {handedOver}
         </p>
       ) : null}
       {loading ? (

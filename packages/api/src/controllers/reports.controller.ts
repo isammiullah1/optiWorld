@@ -4,6 +4,7 @@ import {
   InventoryReportQuerySchema,
   ReportExportSchema,
   ReportRangeQuerySchema,
+  SalesReportQuerySchema,
 } from '@optiworld/shared';
 
 import { asyncHandler } from '../lib/async-handler.js';
@@ -21,8 +22,11 @@ import {
 export function createReportsController() {
   return {
     sales: asyncHandler(async (req: Request, res: Response) => {
-      const query = ReportRangeQuerySchema.parse(req.query);
-      const data = await getSalesReport(requireSession(req), query.from, query.to);
+      const query = SalesReportQuerySchema.parse(req.query);
+      const data = await getSalesReport(requireSession(req), query.from, query.to, {
+        q: query.q,
+        includeOpenHandover: query.includeOpenHandover === 'true',
+      });
       res.status(200).json({ success: true, data });
     }),
     inventory: asyncHandler(async (req: Request, res: Response) => {
